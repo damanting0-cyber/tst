@@ -1,0 +1,7 @@
+<resources>
+    <color name="bg">#F2F2F2</color>
+    <color name="card">#FFFFFF</color>
+    <color name="ink">#111111</color>
+    <color name="sub">#8A8A8A</color>
+    <color name="line">#D6D6D6</color>
+</resources>
