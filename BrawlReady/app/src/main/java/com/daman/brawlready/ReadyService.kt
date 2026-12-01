@@ -50,17 +50,17 @@ class ReadyService : AccessibilityService() {
         const val RADIUS_MAX = 800
         const val RADIUS_DEFAULT = 55
         const val SPEED_MIN = 1                      // 초당 0.1바퀴
-        const val SPEED_MAX = 400                    // 초당 40바퀴
+        const val SPEED_MAX = 80                     // 초당 8바퀴 (이보다 빠르면 게임이 방향을 못 따라감)
         const val SPEED_DEFAULT = 15                 // 초당 1.5바퀴
 
         private const val INTERVAL_MS = 700L
         private const val COOLDOWN_MS = 3000L
-        private const val SPIN_SEG_MS = 60L
+        private const val SPIN_SEG_MS = 200L
 
         @Volatile
         var instance: ReadyService? = null
 
-        fun speedLabel(v: Int) = "초당 %.1f바퀴".format(v / 10.0)
+        fun speedLabel(v: Int) = "초당 %.1f바퀴".format(v.coerceIn(SPEED_MIN, SPEED_MAX) / 10.0)
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -86,6 +86,8 @@ class ReadyService : AccessibilityService() {
     private var busy = false
     private var lastTap = 0L
     private var tapCount = 0
+    private var tapDone = 0
+    private var tapCancel = 0
     private var lastSeen: Pair<Int, Int>? = null
     private var foundNow = false
 
@@ -312,7 +314,7 @@ class ReadyService : AccessibilityService() {
         spinBtn = wideButton { toggleSpin() }
 
         val r0 = prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT)
-        val s0 = prefs.getInt(KEY_SPEED, SPEED_DEFAULT)
+        val s0 = prefs.getInt(KEY_SPEED, SPEED_DEFAULT).coerceIn(SPEED_MIN, SPEED_MAX)
         radiusLabel = label("", 12f, 0xFFDDDDDD.toInt()).apply { setPadding(dp(2), dp(12), 0, 0) }
         speedLabelView = label("", 12f, 0xFFDDDDDD.toInt()).apply { setPadding(dp(2), dp(8), 0, 0) }
         val radiusBar = slider(RADIUS_MIN, RADIUS_MAX, r0) {
@@ -350,8 +352,8 @@ class ReadyService : AccessibilityService() {
         styleButton(autoBtn, running, if (running) "자동 플레이 끄기" else "자동 플레이 켜기")
         autoStatus?.text = when {
             !running -> "플레이 · 다시 플레이 버튼을 찾아 자동으로 누름"
-            foundNow -> "버튼 발견 · 누른 횟수 ${tapCount}회"
-            else -> "버튼 찾는 중 · 누른 횟수 ${tapCount}회"
+            foundNow -> "버튼 발견 · 누름 ${tapDone}회" + (if (tapCancel > 0) " · 막힘 ${tapCancel}" else "")
+            else -> "버튼 찾는 중 · 누름 ${tapDone}회" + (if (tapCancel > 0) " · 막힘 ${tapCancel}" else "")
         }
         styleButton(spinBtn, spinning, if (spinning) "빙글 멈추기" else "빙글 시작")
         radiusLabel?.text = "반지름  ${prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT)}"
@@ -417,7 +419,7 @@ class ReadyService : AccessibilityService() {
         foundNow = p != null
         if (p != null && prev != null && running && inGame && !spinning) {
             val (w, _) = screenSize()
-            val near = hypot((p.first - prev.first).toDouble(), (p.second - prev.second).toDouble()) < w * 0.02
+            val near = hypot((p.first - prev.first).toDouble(), (p.second - prev.second).toDouble()) < w * 0.08   // 반짝임 효과로 덩어리가 조금 흔들려도 같은 버튼으로 봄
             val now = SystemClock.elapsedRealtime()
             if (near && now - lastTap > COOLDOWN_MS) {
                 lastTap = now
@@ -429,14 +431,36 @@ class ReadyService : AccessibilityService() {
         updateUi()
     }
 
+    /** 게임이 확실히 '누름'으로 받도록 120ms 동안 누르고, 결과를 셈 + 누른 자리에 잠깐 표시 */
     private fun tap(x: Int, y: Int) {
         if (x < 0 || y < 0) return
-        val path = Path().apply { moveTo(x.toFloat(), y.toFloat()) }
-        dispatchGesture(
+        val path = Path().apply { moveTo(x.toFloat(), y.toFloat()); lineTo(x + 1f, y.toFloat()) }
+        val ok = dispatchGesture(
             GestureDescription.Builder()
-                .addStroke(GestureDescription.StrokeDescription(path, 0, 60)).build(),
-            null, null
+                .addStroke(GestureDescription.StrokeDescription(path, 0, 120)).build(),
+            object : GestureResultCallback() {
+                override fun onCompleted(g: GestureDescription?) = safe("탭") { tapDone++; updateUi() }
+                override fun onCancelled(g: GestureDescription?) = safe("탭취소") { tapCancel++; updateUi() }
+            }, main
         )
+        if (!ok) { tapCancel++; updateUi() }
+        showMarker(x, y)
+    }
+
+    /** 누른 자리에 흰 고리를 0.6초 표시 (터치는 통과) */
+    private fun showMarker(x: Int, y: Int) {
+        val size = dp(44)
+        val v = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL; setColor(0x33FFFFFF); setStroke(dp(3), Color.WHITE)
+            }
+        }
+        val lp = overlayParams(size, size).apply {
+            this.x = x - size / 2; this.y = y - size / 2
+            flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        }
+        runCatching { wm.addView(v, lp) }
+        main.postDelayed({ runCatching { wm.removeView(v) } }, 600)
     }
 
     // ───────────────────────── 빙글빙글 ─────────────────────────
@@ -538,9 +562,9 @@ class ReadyService : AccessibilityService() {
         }
 
         // 속도(초당 바퀴 수)에 맞춰 한 조각에 돌 각도를 정함
-        val revPerSec = prefs.getInt(KEY_SPEED, SPEED_DEFAULT) / 10.0
+        val revPerSec = prefs.getInt(KEY_SPEED, SPEED_DEFAULT).coerceIn(SPEED_MIN, SPEED_MAX) / 10.0
         val segRad = 2 * Math.PI * revPerSec * SPIN_SEG_MS / 1000.0
-        val n = maxOf(3, ceil(segRad / (Math.PI / 12)).toInt()).coerceAtMost(200)
+        val n = maxOf(4, ceil(segRad / (Math.PI / 18)).toInt()).coerceAtMost(400)
         val a0 = spinAngle
         for (i in 1..n) {
             val (px, py) = spinPoint(a0 + segRad * i / n)

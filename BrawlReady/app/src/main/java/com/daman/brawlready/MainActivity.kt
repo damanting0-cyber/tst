@@ -149,10 +149,10 @@ class MainActivity : Activity() {
             prefs.edit().putInt(ReadyService.KEY_RADIUS, it).apply()
         }
         slider(sp, "속도", ReadyService.SPEED_MIN, ReadyService.SPEED_MAX,
-            prefs.getInt(ReadyService.KEY_SPEED, ReadyService.SPEED_DEFAULT), ReadyService::speedLabel) {
+            prefs.getInt(ReadyService.KEY_SPEED, ReadyService.SPEED_DEFAULT).coerceIn(ReadyService.SPEED_MIN, ReadyService.SPEED_MAX), ReadyService::speedLabel) {
             prefs.edit().putInt(ReadyService.KEY_SPEED, it).apply()
         }
-        sp.addView(tv("게임 안 패널에서도 똑같이 조절할 수 있어요.", 13f, SUB))
+        sp.addView(tv("게임 안 패널에서도 똑같이 조절할 수 있어요. 게임이 화면 방향을 1초에 몇십 번만 읽어서, 너무 빠르면 오히려 제대로 안 돌아요. 초당 3~5바퀴가 가장 잘 보여요.", 13f, SUB))
 
         // 사용법
         val how = card(col, "사용법")
