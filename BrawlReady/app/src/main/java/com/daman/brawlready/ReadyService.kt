@@ -105,6 +105,13 @@ class ReadyService : AccessibilityService() {
     private var joySeen = 0
     private var joyStatus = "조이스틱 찾는 중"
     private var resumeAngle = 0.0
+    // 사용자 터치 감지 (공격 등) → 몇 초간 '짧게 끊어 새로 누르기' 모드
+    private var watcher: View? = null
+    private var lastUserDown = 0L
+    private var lastOwnDown = 0L
+    private var lastCancel = 0L
+    private var strokeStart = 0L
+    private var restartAfterEnd = false
     private var jx = -1
     private var jy = -1
     private var jr = 0
@@ -171,8 +178,8 @@ class ReadyService : AccessibilityService() {
         running = false
         spinOn = false; spinActive = false; spinGen++
         main.removeCallbacksAndMessages(null)
-        listOf(panel, bubble, fx).forEach { v -> v?.let { runCatching { wm.removeView(it) } } }
-        panel = null; bubble = null; fx = null
+        listOf(panel, bubble, fx, watcher).forEach { v -> v?.let { runCatching { wm.removeView(it) } } }
+        panel = null; bubble = null; fx = null; watcher = null
         worker.shutdownNow()
         instance = null
         super.onDestroy()
@@ -244,6 +251,7 @@ class ReadyService : AccessibilityService() {
 
     private fun showOverlay() {
         if (fx == null) createFx()
+        if (watcher == null) createWatcher()
         fx?.visibility = View.VISIBLE
         if (bubble == null) createBubble()
         if (panel == null) createPanel()
@@ -269,6 +277,37 @@ class ReadyService : AccessibilityService() {
     }
 
     /** 화면 전체 표시층 (터치는 그대로 통과). 패널보다 먼저 붙여서 아래에 깔림 */
+    /**
+     * 1픽셀짜리 감시 창: 화면 어디든 손가락이 닿으면 ACTION_OUTSIDE 신호를 받음.
+     * 앱 자신이 누른 직후 신호는 무시하고, 나머지는 '사용자가 누름'으로 기록.
+     */
+    private fun createWatcher() {
+        val v = View(this)
+        val lp = WindowManager.LayoutParams(
+            1, 1,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = 0; y = 0 }
+        v.setOnTouchListener { _, e ->
+            if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+                val now = SystemClock.uptimeMillis()
+                if (now - lastOwnDown > 150) { lastUserDown = now; Log.i("BR", "user touch") }
+            }
+            false
+        }
+        runCatching { wm.addView(v, lp) }
+        watcher = v
+    }
+
+    /** 최근 4초 안에 사용자가 화면을 눌렀거나 앱 터치가 끊겼으면 true */
+    private fun recovering(): Boolean {
+        val now = SystemClock.uptimeMillis()
+        return now - lastUserDown < 4000 || now - lastCancel < 4000
+    }
+
     private fun createFx() {
         val v = FxView(this)
         v.fingerAt = { fingerPos() }
@@ -509,6 +548,7 @@ class ReadyService : AccessibilityService() {
             }, main
         )
         if (!ok) { tapCancel++; updateUi() }
+        lastOwnDown = SystemClock.uptimeMillis()
         fx?.ripple(x.toFloat(), y.toFloat(), big = true)
     }
 
@@ -605,10 +645,14 @@ class ReadyService : AccessibilityService() {
         spinActive = true
         wantRelease = false
         val path = Path().apply { moveTo(jx.toFloat(), jy.toFloat()); lineTo(jx + 0.5f, jy.toFloat()) }
+        // 다시 누를 때(공격 뒤 등)는 짧게, 처음엔 게임이 조이스틱을 잡도록 길게
+        val hold = if (quiet) 50L else 150L
+        lastOwnDown = SystemClock.uptimeMillis()
+        strokeStart = lastOwnDown
         lastX = jx + 0.5f; lastY = jy.toFloat()
-        setSeg(0, 0.0, 0.0, 150)
+        setSeg(0, resumeAngle, resumeAngle, hold)
         if (!quiet) fx?.ripple(jx.toFloat(), jy.toFloat(), big = false)
-        sendSpin(gen, GestureDescription.StrokeDescription(path, 0, 150, true))
+        sendSpin(gen, GestureDescription.StrokeDescription(path, 0, hold, true))
         updateUi()
     }
 
@@ -625,12 +669,20 @@ class ReadyService : AccessibilityService() {
             object : GestureResultCallback() {
                 override fun onCompleted(g: GestureDescription?) = safe("회전") {
                     if (gen != spinGen) return@safe
-                    if (s.willContinue()) nextSpin(gen) else endSpin()
+                    if (s.willContinue()) nextSpin(gen)
+                    else if (restartAfterEnd && spinOn && inGame && !wantRelease) {
+                        restartAfterEnd = false
+                        val a = segA1
+                        endSpin(quiet = true)
+                        resumeAngle = a
+                        startSpin(quiet = true)
+                    } else endSpin()
                 }
                 override fun onCancelled(g: GestureDescription?) = safe("회전취소") {
                     if (gen != spinGen) return@safe
                     // 공격 등 실제 화면 터치가 들어오면 안드로이드가 앱의 터치를 끊음.
                     // 끊긴 각도부터 0.12초마다 다시 시도 → 손가락을 떼는 즉시 이어서 돎
+                    lastCancel = SystemClock.uptimeMillis()
                     val angle = currentAngle()
                     endSpin(quiet = true)
                     if (spinOn && inGame && !wantRelease && joyMiss == 0) {
@@ -677,8 +729,18 @@ class ReadyService : AccessibilityService() {
             val (ex, ey) = pointAt(resumeAngle)
             path.lineTo(ex, ey)
             lastX = ex; lastY = ey
-            setSeg(1, resumeAngle, resumeAngle, 100)
-            sendSpin(gen, prev.continueStroke(path, 0, 100, true))
+            val drag = if (recovering()) 50L else 100L
+            setSeg(1, resumeAngle, resumeAngle, drag)
+            sendSpin(gen, prev.continueStroke(path, 0, drag, true))
+            return
+        }
+
+        // 사용자가 최근 화면을 눌렀으면, 손을 뗄 때 안드로이드가 앱 터치를 몰래 끝내버릴 수 있음
+        // → 0.5초마다 한 번씩 손을 뗐다가 바로 다시 눌러서 '죽은 터치'로 계속 도는 일을 막음
+        if (spinPhase == 2 && recovering() && SystemClock.uptimeMillis() - strokeStart > 500) {
+            path.lineTo(lastX + 0.5f, lastY)
+            restartAfterEnd = true
+            sendSpin(gen, prev.continueStroke(path, 0, 20, false))
             return
         }
 
