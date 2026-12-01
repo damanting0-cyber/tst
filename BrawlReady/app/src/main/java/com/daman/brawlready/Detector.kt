@@ -1,0 +1,115 @@
+package com.daman.brawlready
+
+import android.graphics.Bitmap
+import android.graphics.Color
+
+/**
+ * 화면 캡처에서 색 덩어리를 찾아 위치를 알아낸다.
+ *  - 노란 가로 버튼 ("플레이", "다시 플레이", "준비 완료" 등)
+ *  - 파란 이동 조이스틱
+ */
+object Detector {
+
+    data class Blob(
+        val minX: Int, val minY: Int, val maxX: Int, val maxY: Int,
+        val count: Int, val step: Int
+    ) {
+        val w get() = (maxX - minX + 1) * step
+        val h get() = (maxY - minY + 1) * step
+        val cx get() = (minX + maxX + 1) * step / 2
+        val cy get() = (minY + maxY + 1) * step / 2
+        val fill get() = count.toDouble() / ((maxX - minX + 1) * (maxY - minY + 1))
+    }
+
+    private fun isYellow(c: Int): Boolean {
+        val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
+        return r > 200 && g in 150..235 && b < 110 && r - b > 120
+    }
+
+    private fun isWhite(c: Int): Boolean =
+        Color.red(c) > 225 && Color.green(c) > 225 && Color.blue(c) > 225
+
+    private fun isJoyBlue(c: Int): Boolean {
+        val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
+        return b > 140 && b - r > 80 && g < b - 15 && r < 130
+    }
+
+    /** 일정 간격으로 샘플링한 격자에서 조건에 맞는 칸들의 연결 덩어리를 구함 */
+    private fun blobs(
+        bmp: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int, step: Int, pred: (Int) -> Boolean
+    ): List<Blob> {
+        val gx0 = x0 / step; val gy0 = y0 / step
+        val gw = (x1 - x0) / step; val gh = (y1 - y0) / step
+        if (gw <= 0 || gh <= 0) return emptyList()
+        val mask = BooleanArray(gw * gh)
+        val row = IntArray(bmp.width)
+        for (gy in 0 until gh) {
+            val y = (gy0 + gy) * step
+            if (y >= bmp.height) break
+            bmp.getPixels(row, 0, bmp.width, 0, y, bmp.width, 1)
+            for (gx in 0 until gw) {
+                val x = (gx0 + gx) * step
+                if (x < bmp.width && pred(row[x])) mask[gy * gw + gx] = true
+            }
+        }
+        val seen = BooleanArray(gw * gh)
+        val queue = IntArray(gw * gh)
+        val out = ArrayList<Blob>()
+        for (start in mask.indices) {
+            if (!mask[start] || seen[start]) continue
+            var head = 0; var tail = 0
+            queue[tail++] = start; seen[start] = true
+            var minX = Int.MAX_VALUE; var minY = Int.MAX_VALUE; var maxX = -1; var maxY = -1
+            while (head < tail) {
+                val i = queue[head++]
+                val x = i % gw; val y = i / gw
+                if (x < minX) minX = x; if (x > maxX) maxX = x
+                if (y < minY) minY = y; if (y > maxY) maxY = y
+                if (x > 0) { val n = i - 1; if (mask[n] && !seen[n]) { seen[n] = true; queue[tail++] = n } }
+                if (x < gw - 1) { val n = i + 1; if (mask[n] && !seen[n]) { seen[n] = true; queue[tail++] = n } }
+                if (y > 0) { val n = i - gw; if (mask[n] && !seen[n]) { seen[n] = true; queue[tail++] = n } }
+                if (y < gh - 1) { val n = i + gw; if (mask[n] && !seen[n]) { seen[n] = true; queue[tail++] = n } }
+            }
+            if (tail >= 6) out.add(Blob(minX + gx0, minY + gy0, maxX + gx0, maxY + gy0, tail, step))
+        }
+        return out
+    }
+
+    /** 노란 가로 버튼(플레이 계열)의 중심. 없으면 null */
+    fun findPlayButton(bmp: Bitmap): Pair<Int, Int>? {
+        val W = bmp.width; val H = bmp.height
+        val step = maxOf(4, W / 400)
+        val cands = blobs(bmp, 0, (H * 0.40).toInt(), W, H, step, ::isYellow).filter { b ->
+            val aspect = b.w.toDouble() / b.h
+            b.w >= W * 0.09 && b.h >= H * 0.05 && aspect in 1.8..7.0 && b.fill >= 0.45
+        }
+        // 안에 흰 글씨가 있는 것만
+        val withText = cands.filter { b ->
+            var white = 0; var total = 0
+            var y = b.minY * step
+            while (y <= b.maxY * step && y < H) {
+                var x = b.minX * step
+                while (x <= b.maxX * step && x < W) {
+                    total++; if (isWhite(bmp.getPixel(x, y))) white++
+                    x += step
+                }
+                y += step
+            }
+            total > 0 && white.toDouble() / total in 0.02..0.5
+        }
+        return withText.maxByOrNull { it.count }?.let { it.cx to it.cy }
+    }
+
+    /** 왼쪽 아래 파란 조이스틱의 중심. 없으면 null */
+    fun findJoystick(bmp: Bitmap): Pair<Int, Int>? {
+        val W = bmp.width; val H = bmp.height
+        val step = maxOf(3, W / 500)
+        return blobs(bmp, 0, (H * 0.45).toInt(), (W * 0.45).toInt(), H, step, ::isJoyBlue)
+            .filter { b ->
+                val aspect = b.w.toDouble() / b.h
+                b.h >= H * 0.05 && aspect in 0.6..1.7 && b.fill >= 0.4
+            }
+            .maxByOrNull { it.count }
+            ?.let { it.cx to it.cy }
+    }
+}
