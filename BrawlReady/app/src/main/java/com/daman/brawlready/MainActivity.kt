@@ -18,11 +18,18 @@ import android.widget.Toast
 class MainActivity : Activity() {
 
     private lateinit var status: TextView
+    private lateinit var crashView: TextView
+
+    private fun refreshCrash() {
+        val log = CrashLog.read(this)
+        crashView.text = if (log == null) "오류 기록 없음" else "오류 기록 (캡처해서 보내 주세요)\n\n$log"
+    }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashLog.install(this)
         val prefs = getSharedPreferences(ReadyService.PREFS, Context.MODE_PRIVATE)
 
         val col = LinearLayout(this).apply {
@@ -50,8 +57,11 @@ class MainActivity : Activity() {
                 "4. [시작] — 그 버튼이 다시 보이면 자동으로 탭 (같은 버튼 연속 탭은 3초 간격)\n" +
                 "5. 패널은 버튼과 겹치지 않는 곳에 두기\n\n" +
                 "빙글빙글\n" +
+                "• 게임 중에는 'BR' 동그라미만 보임 → 누르면 패널이 펼쳐지고 [접기]로 다시 접힘\n" +
                 "• [조이] → 파란 원을 이동 조이스틱 자리(왼쪽 아래)에 놓기 (놓으면 자동 저장)\n" +
-                "• 게임 중 [빙글] → 제자리에서 계속 회전, [멈춤] → 정지\n" +
+                "• [빙글] → 제자리에서 계속 회전, [멈춤] → 정지\n" +
+                "• [속도 N] 누를 때마다 1→5 순서로 바뀜 (5가 가장 빠름)\n" +
+                "• 동그라미 테두리: 빨강 = 자동탭 중, 파랑 = 회전 중\n" +
                 "• 빙글 중에는 직접 이동 조작이 섞이니 공격·스킬만 쓰세요"
         )
 
@@ -94,6 +104,10 @@ class MainActivity : Activity() {
             13f
         ).setTextColor(Color.DKGRAY)
 
+        // 튕김·오류 기록
+        crashView = text("", 12f).apply { setTextColor(Color.rgb(180, 30, 30)) }
+        button("오류 기록 지우기") { CrashLog.clear(this); refreshCrash() }
+
         setContentView(ScrollView(this).apply { addView(col) })
     }
 
@@ -103,5 +117,6 @@ class MainActivity : Activity() {
         status.text = if (on) "● 서비스 켜짐" else "○ 서비스 꺼짐 — 접근성에서 켜 주세요"
         status.setTextColor(if (on) Color.rgb(0, 128, 0) else Color.rgb(180, 30, 30))
         status.gravity = Gravity.START
+        refreshCrash()
     }
 }
