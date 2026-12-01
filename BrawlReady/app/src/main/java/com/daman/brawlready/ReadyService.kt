@@ -548,6 +548,16 @@ class ReadyService : AccessibilityService() {
         }
         joyMiss = 0
         joySeen++
+        // 감시 장치: 회전 중이라는데 조각이 0.5초 넘게 안 넘어가면(신호 없이 끊긴 경우) 강제로 재시작
+        if (spinActive && SystemClock.uptimeMillis() - segT0 > segDur + 500) {
+            Log.i("BR", "spin stalled -> restart")
+            resumeAngle = currentAngle()
+            spinGen++
+            endSpin(quiet = true)
+            jx = j.first; jy = j.second; jr = j.third
+            startSpin(quiet = true)
+            return
+        }
         if (!spinActive) {
             if (joySeen < 2) { joyStatus = "조이스틱 확인 중"; return }
             jx = j.first; jy = j.second; jr = j.third
