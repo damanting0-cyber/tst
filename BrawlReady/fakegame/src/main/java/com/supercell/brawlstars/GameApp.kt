@@ -25,6 +25,7 @@ class GameApp : Activity() {
         }
         private val joy = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(30, 110, 230) }
         private var taps = 0
+        private var moves = 0
         private fun btn() = RectF(width * 0.68f, height * 0.78f, width * 0.95f, height * 0.93f)
 
         override fun onDraw(c: Canvas) {
@@ -37,6 +38,11 @@ class GameApp : Activity() {
         }
 
         override fun onTouchEvent(e: MotionEvent): Boolean {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) Log.i("FAKE", "down x=${e.x.toInt()} y=${e.y.toInt()}")
+            if (e.actionMasked == MotionEvent.ACTION_MOVE && (++moves % 15 == 0)) {
+                val a = Math.toDegrees(Math.atan2((e.y - height * 0.87f).toDouble(), (e.x - width * 0.115f).toDouble())).toInt()
+                Log.i("FAKE", "move#$moves x=${e.x.toInt()} y=${e.y.toInt()} angle=$a")
+            }
             if (e.actionMasked == MotionEvent.ACTION_UP) {
                 val inBtn = btn().contains(e.x, e.y)
                 if (inBtn) taps++

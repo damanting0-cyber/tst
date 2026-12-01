@@ -40,7 +40,7 @@ jobs:
             adb install -r BrawlReady/app/build/outputs/apk/release/app-release.apk
             adb install -r BrawlReady/fakegame/build/outputs/apk/release/fakegame-release.apk
             adb shell settings put secure enabled_accessibility_services com.daman.brawlready/com.daman.brawlready.ReadyService; adb shell settings put secure accessibility_enabled 1; sleep 5
-            adb shell am start -W -n com.daman.brawlready/.MainActivity --ez test_auto true; sleep 4
+            adb shell am start -W -n com.daman.brawlready/.MainActivity --ez test_auto true --ez test_spin true; sleep 4
             adb logcat -c
             adb shell am start -W -n com.supercell.brawlstars/.GameApp; sleep 15
             adb logcat -d -b crash > crash.txt || true

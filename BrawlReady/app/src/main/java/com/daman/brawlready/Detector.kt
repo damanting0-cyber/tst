@@ -100,8 +100,8 @@ object Detector {
         return withText.maxByOrNull { it.count }?.let { it.cx to it.cy }
     }
 
-    /** 왼쪽 아래 파란 조이스틱의 중심. 없으면 null */
-    fun findJoystick(bmp: Bitmap): Pair<Int, Int>? {
+    /** 왼쪽 아래 파란 조이스틱의 (중심 x, 중심 y, 반지름). 없으면 null */
+    fun findJoystick(bmp: Bitmap): Triple<Int, Int, Int>? {
         val W = bmp.width; val H = bmp.height
         val step = maxOf(3, W / 500)
         return blobs(bmp, 0, (H * 0.45).toInt(), (W * 0.45).toInt(), H, step, ::isJoyBlue)
@@ -110,6 +110,6 @@ object Detector {
                 b.h >= H * 0.05 && aspect in 0.6..1.7 && b.fill >= 0.4
             }
             .maxByOrNull { it.count }
-            ?.let { it.cx to it.cy }
+            ?.let { Triple(it.cx, it.cy, maxOf(it.w, it.h) / 2) }
     }
 }

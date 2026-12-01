@@ -110,6 +110,9 @@ class MainActivity : Activity() {
         if (intent?.getBooleanExtra("test_auto", false) == true) {
             prefs.edit().putBoolean("test_auto", true).apply()
         }
+        if (intent?.getBooleanExtra("test_spin", false) == true) {
+            prefs.edit().putBoolean("test_spin", true).apply()
+        }
 
 
         val col = LinearLayout(this).apply {
@@ -148,7 +151,7 @@ class MainActivity : Activity() {
         // 회전 설정
         val sp = card(col, "빙글빙글")
         slider(sp, "반지름", ReadyService.RADIUS_MIN, ReadyService.RADIUS_MAX,
-            prefs.getInt(ReadyService.KEY_RADIUS, ReadyService.RADIUS_DEFAULT), { "$it" }) {
+            prefs.getInt(ReadyService.KEY_RADIUS, ReadyService.RADIUS_DEFAULT), ReadyService::radiusLabel) {
             prefs.edit().putInt(ReadyService.KEY_RADIUS, it).apply()
         }
         slider(sp, "속도", ReadyService.SPEED_MIN, ReadyService.SPEED_MAX,
@@ -163,7 +166,7 @@ class MainActivity : Activity() {
             "접근성에서 '브롤 준비 자동탭'을 켜요. 회색으로 막혀 있으면 앱 정보 → 오른쪽 위 ⋮ → 제한된 설정 허용.",
             "브롤스타즈를 켜면 왼쪽 위에 BR 동그라미가 생겨요. 누르면 패널이 펼쳐지고, 끌어서 옮길 수 있어요.",
             "자동 플레이 켜기 — 노란 '플레이', '다시 플레이' 버튼을 스스로 찾아 눌러요.",
-            "빙글 시작 — 파란 이동 조이스틱을 스스로 찾아 제자리에서 돌아요.",
+            "빙글 시작 — 파란 이동 조이스틱을 스스로 찾아 돌아요. 켜 두면 다음 판에도 조이스틱이 보일 때 알아서 다시 돌아요.",
             "패널은 플레이 버튼을 가리지 않는 곳에 두거나 접어 두세요."
         ).forEachIndexed { i, s ->
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }

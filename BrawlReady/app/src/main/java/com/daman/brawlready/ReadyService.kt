@@ -47,9 +47,9 @@ class ReadyService : AccessibilityService() {
 
         const val KEY_RADIUS = "spin_radius_dp"
         const val KEY_SPEED = "spin_speed_x10"      // 초당 바퀴 수 × 10
-        const val RADIUS_MIN = 5
+        const val RADIUS_MIN = 0                     // 0 = 자동 (조이스틱 크기에 맞춤)
         const val RADIUS_MAX = 800
-        const val RADIUS_DEFAULT = 55
+        const val RADIUS_DEFAULT = 0
         const val SPEED_MIN = 1                      // 초당 0.1바퀴
         const val SPEED_MAX = 80                     // 초당 8바퀴 (이보다 빠르면 게임이 방향을 못 따라감)
         const val SPEED_DEFAULT = 15                 // 초당 1.5바퀴
@@ -61,6 +61,7 @@ class ReadyService : AccessibilityService() {
         @Volatile
         var instance: ReadyService? = null
 
+        fun radiusLabel(v: Int) = if (v <= 0) "자동 (조이스틱 안쪽)" else "$v"
         fun speedLabel(v: Int) = "초당 %.1f바퀴".format(v.coerceIn(SPEED_MIN, SPEED_MAX) / 10.0)
     }
 
@@ -93,15 +94,26 @@ class ReadyService : AccessibilityService() {
     private var foundNow = false
 
     // 회전
-    private var spinning = false
+    private var spinOn = false            // 사용자가 켠 상태
+    private var spinActive = false        // 지금 실제로 누르고 도는 중
+    private var wantRelease = false
     private var spinGen = 0
     private var spinStroke: GestureDescription.StrokeDescription? = null
-    private var spinAngle = 0.0
-    private var spinFails = 0
     private var lastX = 0f
     private var lastY = 0f
+    private var joyMiss = 0
     private var jx = -1
     private var jy = -1
+    private var jr = 0
+    // 손가락 위치 실시간 계산용 (현재 조각 정보)
+    private var segT0 = 0L
+    private var segA0 = 0.0
+    private var segA1 = 0.0
+    private var segDur = 0L
+    private var spinPhase = 0               // 0 누르고 유지, 1 끌어내기, 2 회전
+
+    // 표시층
+    private var fx: FxView? = null
 
     private inline fun safe(where: String, block: () -> Unit) {
         try { block() } catch (e: Throwable) { CrashLog.write(this, "오류($where)", e) }
@@ -130,6 +142,11 @@ class ReadyService : AccessibilityService() {
                     prefs.edit().remove("test_auto").apply()
                     if (!running) toggleRunning()
                 }
+                if (prefs.getBoolean("test_spin", false)) {
+                    prefs.edit().remove("test_spin").apply()
+                    if (!spinOn) toggleSpin()
+                }
+                ensureLoop()
             }
             return@safe
         }
@@ -140,7 +157,7 @@ class ReadyService : AccessibilityService() {
         if (!isActivity) return@safe
         if (inGame) {
             inGame = false
-            spinning = false
+            wantRelease = true
             hideOverlay()
         }
     }
@@ -149,10 +166,10 @@ class ReadyService : AccessibilityService() {
 
     override fun onDestroy() {
         running = false
-        spinning = false; spinGen++
+        spinOn = false; spinActive = false; spinGen++
         main.removeCallbacksAndMessages(null)
-        listOf(panel, bubble).forEach { v -> v?.let { runCatching { wm.removeView(it) } } }
-        panel = null; bubble = null
+        listOf(panel, bubble, fx).forEach { v -> v?.let { runCatching { wm.removeView(it) } } }
+        panel = null; bubble = null; fx = null
         worker.shutdownNow()
         instance = null
         super.onDestroy()
@@ -223,6 +240,8 @@ class ReadyService : AccessibilityService() {
     // ───────────────────────── 접힌 버튼 / 패널 ─────────────────────────
 
     private fun showOverlay() {
+        if (fx == null) createFx()
+        fx?.visibility = View.VISIBLE
         if (bubble == null) createBubble()
         if (panel == null) createPanel()
         applyExpanded()
@@ -230,6 +249,7 @@ class ReadyService : AccessibilityService() {
     }
 
     private fun hideOverlay() {
+        fx?.visibility = View.GONE
         bubble?.visibility = View.GONE
         panel?.visibility = View.GONE
     }
@@ -243,6 +263,17 @@ class ReadyService : AccessibilityService() {
         if (p != null && pl != null) { pl.x = x; pl.y = y; runCatching { wm.updateViewLayout(p, pl) } }
         bubble?.visibility = if (expanded) View.GONE else View.VISIBLE
         panel?.visibility = if (expanded) View.VISIBLE else View.GONE
+    }
+
+    /** 화면 전체 표시층 (터치는 그대로 통과). 패널보다 먼저 붙여서 아래에 깔림 */
+    private fun createFx() {
+        val v = FxView(this)
+        v.fingerAt = { fingerPos() }
+        val lp = overlayParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT
+        ).apply { flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE }
+        wm.addView(v, lp)
+        fx = v
     }
 
     private fun createBubble() {
@@ -363,11 +394,15 @@ class ReadyService : AccessibilityService() {
             foundNow -> "버튼 발견 · 누름 ${tapDone}회" + (if (tapCancel > 0) " · 막힘 ${tapCancel}" else "")
             else -> "버튼 찾는 중 · 누름 ${tapDone}회" + (if (tapCancel > 0) " · 막힘 ${tapCancel}" else "")
         }
-        styleButton(spinBtn, spinning, if (spinning) "빙글 멈추기" else "빙글 시작")
-        radiusLabel?.text = "반지름  ${prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT)}"
+        styleButton(spinBtn, spinOn, when {
+            !spinOn -> "빙글 시작"
+            spinActive -> "빙글 멈추기 · 도는 중"
+            else -> "빙글 멈추기 · 조이스틱 찾는 중"
+        })
+        radiusLabel?.text = "반지름  ${radiusLabel(prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT))}"
         speedLabelView?.text = "속도  ${speedLabel(prefs.getInt(KEY_SPEED, SPEED_DEFAULT))}"
         (bubble?.background as? GradientDrawable)?.setStroke(
-            dp(2), if (running || spinning) Color.WHITE else 0xFF5A5A5A.toInt()
+            dp(2), if (running || spinOn) Color.WHITE else 0xFF5A5A5A.toInt()
         )
     }
 
@@ -390,29 +425,49 @@ class ReadyService : AccessibilityService() {
         } catch (e: Throwable) { cb(null) }
     }
 
-    // ───────────────────────── 자동 플레이 ─────────────────────────
+    // ───────────────────────── 감시 루프 (자동 플레이 + 조이스틱) ─────────────────────────
 
     private fun toggleRunning() {
         running = !running
         lastSeen = null; foundNow = false
-        if (running) main.post(tick) else main.removeCallbacks(tick)
+        ensureLoop()
         updateUi()
+    }
+
+    private var loopOn = false
+
+    /** 자동 플레이나 빙글이 켜져 있으면 0.7초마다 화면 확인 */
+    private fun ensureLoop() {
+        if (!loopOn && (running || spinOn)) { loopOn = true; main.post(tick) }
     }
 
     private val tick = object : Runnable {
         override fun run() {
-            if (!running) return
+            if (!running && !spinOn) { loopOn = false; return }
             safe("감시") {
                 if (inGame && !busy) {
                     busy = true
+                    val wantBtn = running
+                    val wantJoy = spinOn
                     capture { bmp ->
-                        var found: Pair<Int, Int>? = null
+                        var btn: Pair<Int, Int>? = null
+                        var joy: Triple<Int, Int, Int>? = null
                         try {
-                            if (bmp != null) found = Detector.findPlayButton(bmp)
+                            if (bmp != null) {
+                                if (wantBtn) btn = Detector.findPlayButton(bmp)
+                                if (wantJoy) joy = Detector.findJoystick(bmp)
+                            }
                         } catch (e: Throwable) {
-                            CrashLog.write(this@ReadyService, "오류(버튼찾기)", e)
+                            CrashLog.write(this@ReadyService, "오류(찾기)", e)
                         } finally { bmp?.recycle() }
-                        main.post { busy = false; safe("감시2") { onFound(found) } }
+                        main.post {
+                            busy = false
+                            safe("감시2") {
+                                if (wantBtn) onFound(btn)
+                                if (wantJoy) onJoy(joy)
+                                updateUi()
+                            }
+                        }
                     }
                 }
             }
@@ -420,25 +475,25 @@ class ReadyService : AccessibilityService() {
         }
     }
 
+    // ───────────────────────── 자동 플레이 ─────────────────────────
+
     /** 두 번 연속으로 보이면 탭 (화면 전환 중 잘못 누르기 방지) */
     private fun onFound(p: Pair<Int, Int>?) {
         val prev = lastSeen
         lastSeen = p
         foundNow = p != null
         val now = SystemClock.elapsedRealtime()
-        Log.i("BR", "found=$p prev=$prev running=$running inGame=$inGame spinning=$spinning cool=${now - lastTap}")
-        if (p != null && prev != null && running && inGame && now - lastTap > COOLDOWN_MS) {
-            if (spinning) spinning = false      // 회전 중이면 멈추고 누름
+        Log.i("BR", "found=$p prev=$prev running=$running inGame=$inGame spin=$spinActive")
+        if (p != null && prev != null && running && inGame && !spinActive && now - lastTap > COOLDOWN_MS) {
             lastTap = now
             tapCount++
             Log.i("BR", "tap ${p.first},${p.second}")
             tap(p.first, p.second)
             lastSeen = null
         }
-        updateUi()
     }
 
-    /** 게임이 확실히 '누름'으로 받도록 120ms 동안 누르고, 결과를 셈 + 누른 자리에 잠깐 표시 */
+    /** 게임이 확실히 '누름'으로 받도록 120ms 동안 누르고, 결과를 셈 + 클릭 효과 */
     private fun tap(x: Int, y: Int) {
         if (x < 0 || y < 0) return
         val path = Path().apply { moveTo(x.toFloat(), y.toFloat()); lineTo(x + 1f, y.toFloat()) }
@@ -451,134 +506,152 @@ class ReadyService : AccessibilityService() {
             }, main
         )
         if (!ok) { tapCancel++; updateUi() }
-        showMarker(x, y)
-    }
-
-    /** 누른 자리에 흰 고리를 0.6초 표시 (터치는 통과) */
-    private fun showMarker(x: Int, y: Int) {
-        val size = dp(44)
-        val v = View(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL; setColor(0x33FFFFFF); setStroke(dp(3), Color.WHITE)
-            }
-        }
-        val lp = overlayParams(size, size).apply {
-            this.x = x - size / 2; this.y = y - size / 2
-            flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        }
-        runCatching { wm.addView(v, lp) }
-        main.postDelayed({ runCatching { wm.removeView(v) } }, 600)
+        fx?.ripple(x.toFloat(), y.toFloat(), big = true)
     }
 
     // ───────────────────────── 빙글빙글 ─────────────────────────
 
     private fun toggleSpin() {
-        if (spinning) { spinning = false; updateUi(); return }   // 현재 조각이 끝나면 손을 뗌
-        spinning = true
-        spinFails = 0
+        spinOn = !spinOn
+        joyMiss = 0
+        if (!spinOn) wantRelease = true
+        ensureLoop()
         updateUi()
-        // 조이스틱 위치를 화면에서 찾은 뒤 시작
-        main.postDelayed({
-            capture { bmp ->
-                var joy: Pair<Int, Int>? = null
-                try { if (bmp != null) joy = Detector.findJoystick(bmp) }
-                catch (e: Throwable) { CrashLog.write(this@ReadyService, "오류(조이찾기)", e) }
-                finally { bmp?.recycle() }
-                main.post {
-                    safe("회전시작") {
-                        val j = joy
-                        if (j != null) {
-                            jx = j.first; jy = j.second
-                            prefs.edit().putInt("jx", jx).putInt("jy", jy).apply()
-                        } else {
-                            toast("조이스틱을 못 찾아서 ${if (jx >= 0) "지난번" else "기본"} 위치로 돌려요")
-                        }
-                        if (spinning) startSpin()
-                    }
-                }
+    }
+
+    /**
+     * 조이스틱 감지 결과 처리 (0.7초마다).
+     *  - 안 돌고 있는데 보이면: 그 자리·크기로 회전 시작 → 다음 판에도 자동으로 다시 돎
+     *  - 돌고 있는데 몇 번 연속 안 보이면(판 끝남): 손을 뗌
+     * 돌고 있는 동안은 손잡이가 손가락을 따라 움직이므로 위치는 바꾸지 않음
+     */
+    private fun onJoy(j: Triple<Int, Int, Int>?) {
+        if (!spinOn) return
+        if (j != null) {
+            joyMiss = 0
+            if (!spinActive) {
+                jx = j.first; jy = j.second; jr = j.third
+                prefs.edit().putInt("jx", jx).putInt("jy", jy).apply()
+                fx?.let { it.joyX = jx.toFloat(); it.joyY = jy.toFloat(); it.joyR = jr.toFloat(); it.invalidate() }
+                startSpin()
             }
-        }, 200)
+        } else {
+            joyMiss++
+            if (joyMiss >= 3) {
+                if (spinActive) wantRelease = true
+                fx?.let { it.joyR = 0f; it.invalidate() }
+            }
+        }
     }
 
-    private fun joyCenter(): Pair<Int, Int> {
-        if (jx >= 0) return jx to jy
-        val (w, h) = screenSize()
-        return (w * 0.115).toInt() to (h * 0.87).toInt()
+    private fun radiusPx(): Float {
+        val set = prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT)
+        // 자동: 파란 손잡이 반지름의 1.4배 → 바깥 링 안쪽에서 돎
+        return if (set <= 0) maxOf(jr * 1.4f, dp(30).toFloat()) else dp(set).toFloat()
     }
 
-    private fun spinPoint(a: Double): Pair<Float, Float> {
-        val (cx, cy) = joyCenter()
-        val r = dp(prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT))
+    private fun omega() =   // 초당 라디안
+        2 * Math.PI * prefs.getInt(KEY_SPEED, SPEED_DEFAULT).coerceIn(SPEED_MIN, SPEED_MAX) / 10.0
+
+    private fun pointAt(a: Double): Pair<Float, Float> {
+        val r = radiusPx()
         val (w, h) = screenSize()
-        val x = (cx + r * cos(a)).coerceIn(1.0, w - 2.0)
-        val y = (cy + r * sin(a)).coerceIn(1.0, h - 2.0)
+        val x = (jx + r * cos(a)).coerceIn(1.0, w - 2.0)
+        val y = (jy + r * sin(a)).coerceIn(1.0, h - 2.0)
         return x.toFloat() to y.toFloat()
     }
 
-    /** 1) 조이스틱을 꾹 누르고  2) 바깥으로 끌어낸 뒤  3) 손을 떼지 않고 계속 원 그리기 */
-    private fun startSpin() {
-        val gen = ++spinGen
-        val (cx, cy) = joyCenter()
-        spinAngle = 0.0
-        val path = Path().apply { moveTo(cx.toFloat(), cy.toFloat()); lineTo(cx + 1f, cy.toFloat()) }
-        lastX = cx + 1f; lastY = cy.toFloat()
-        sendSpin(gen, GestureDescription.StrokeDescription(path, 0, 150, true), phase = 0)
+    /** 표시층에 그릴 '지금 손가락 위치' */
+    private fun fingerPos(): Pair<Float, Float>? {
+        if (!spinActive) return null
+        val t = ((SystemClock.uptimeMillis() - segT0).toDouble() / segDur.coerceAtLeast(1)).coerceIn(0.0, 1.0)
+        return when (spinPhase) {
+            0 -> jx.toFloat() to jy.toFloat()
+            1 -> {
+                val (ex, ey) = pointAt(segA1)
+                (jx + (ex - jx) * t).toFloat() to (jy + (ey - jy) * t).toFloat()
+            }
+            else -> pointAt(segA0 + (segA1 - segA0) * t)
+        }
     }
 
-    private fun sendSpin(gen: Int, s: GestureDescription.StrokeDescription, phase: Int) {
+    /** 1) 조이스틱 중심을 정확히 누르고 잠깐 유지  2) 바깥으로 끌어낸 뒤  3) 손을 떼지 않고 계속 원 */
+    private fun startSpin() {
+        if (jx < 0) return
+        val gen = ++spinGen
+        spinActive = true
+        wantRelease = false
+        val path = Path().apply { moveTo(jx.toFloat(), jy.toFloat()); lineTo(jx + 0.5f, jy.toFloat()) }
+        lastX = jx + 0.5f; lastY = jy.toFloat()
+        setSeg(0, 0.0, 0.0, 150)
+        fx?.ripple(jx.toFloat(), jy.toFloat(), big = false)
+        sendSpin(gen, GestureDescription.StrokeDescription(path, 0, 150, true))
+        updateUi()
+    }
+
+    private fun setSeg(phase: Int, a0: Double, a1: Double, dur: Long) {
+        spinPhase = phase; segA0 = a0; segA1 = a1; segDur = dur
+        segT0 = SystemClock.uptimeMillis()
+        fx?.postInvalidateOnAnimation()
+    }
+
+    private fun sendSpin(gen: Int, s: GestureDescription.StrokeDescription) {
         spinStroke = s
         val ok = dispatchGesture(
             GestureDescription.Builder().addStroke(s).build(),
             object : GestureResultCallback() {
                 override fun onCompleted(g: GestureDescription?) = safe("회전") {
                     if (gen != spinGen) return@safe
-                    spinFails = 0
-                    if (s.willContinue()) nextSpin(gen, phase)
+                    if (s.willContinue()) nextSpin(gen) else endSpin()
                 }
                 override fun onCancelled(g: GestureDescription?) = safe("회전취소") {
                     if (gen != spinGen) return@safe
-                    spinStroke = null
-                    if (spinning && inGame && ++spinFails < 20) {
-                        main.postDelayed({ safe("회전재시작") { if (spinning) startSpin() } }, 250)
-                    } else if (spinning) {
-                        spinning = false; updateUi()
-                    }
+                    // 화면 터치·자동 탭 등으로 끊김 → 다음 감시 때 조이스틱 보이면 다시 시작
+                    endSpin()
                 }
             }, main
         )
-        if (!ok) { spinning = false; spinStroke = null; updateUi() }
+        if (!ok) endSpin()
     }
 
-    private fun nextSpin(gen: Int, phase: Int) {
-        val prev = spinStroke ?: return
+    private fun endSpin() {
+        spinActive = false
+        spinStroke = null
+        if (lastX > 0) fx?.ripple(lastX, lastY, big = false)
+        updateUi()
+    }
+
+    private fun nextSpin(gen: Int) {
+        val prev = spinStroke ?: return endSpin()
         val path = Path().apply { moveTo(lastX, lastY) }
 
-        if (!spinning || !inGame) {
-            path.lineTo(lastX + 1f, lastY)
-            sendSpin(gen, prev.continueStroke(path, 0, 30, false), phase = 9)
-            updateUi()
+        if (wantRelease || !spinOn || !inGame) {
+            path.lineTo(lastX + 0.5f, lastY)
+            sendSpin(gen, prev.continueStroke(path, 0, 30, false))
             return
         }
 
-        if (phase == 0) {
-            val (ex, ey) = spinPoint(0.0)
+        if (spinPhase == 0) {
+            val (ex, ey) = pointAt(0.0)
             path.lineTo(ex, ey)
             lastX = ex; lastY = ey
-            sendSpin(gen, prev.continueStroke(path, 0, 100, true), phase = 1)
+            setSeg(1, 0.0, 0.0, 100)
+            sendSpin(gen, prev.continueStroke(path, 0, 100, true))
             return
         }
 
-        // 속도(초당 바퀴 수)에 맞춰 한 조각에 돌 각도를 정함
-        val revPerSec = prefs.getInt(KEY_SPEED, SPEED_DEFAULT).coerceIn(SPEED_MIN, SPEED_MAX) / 10.0
-        val segRad = 2 * Math.PI * revPerSec * SPIN_SEG_MS / 1000.0
-        val n = maxOf(4, ceil(segRad / (Math.PI / 18)).toInt()).coerceAtMost(400)
-        val a0 = spinAngle
+        // 일정한 각속도 유지: 조각 사이 끊긴 시간만큼 이번 조각에서 따라잡음
+        val w = omega()
+        val lateMs = if (spinPhase == 2) (SystemClock.uptimeMillis() - segT0 - segDur).coerceIn(0, 100) else 0
+        val a0 = segA1
+        val a1 = a0 + w * (SPIN_SEG_MS + lateMs) / 1000.0
+        val n = maxOf(4, ceil((a1 - a0) / (Math.PI / 18)).toInt()).coerceAtMost(400)
         for (i in 1..n) {
-            val (px, py) = spinPoint(a0 + segRad * i / n)
+            val (px, py) = pointAt(a0 + (a1 - a0) * i / n)
             path.lineTo(px, py)
             lastX = px; lastY = py
         }
-        spinAngle = (a0 + segRad) % (2 * Math.PI)
-        sendSpin(gen, prev.continueStroke(path, 0, SPIN_SEG_MS, true), phase = 1)
+        setSeg(2, a0, a1, SPIN_SEG_MS)
+        sendSpin(gen, prev.continueStroke(path, 0, SPIN_SEG_MS, true))
     }
 }
