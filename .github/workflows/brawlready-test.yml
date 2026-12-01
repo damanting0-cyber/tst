@@ -44,7 +44,7 @@ jobs:
             adb shell am start -W -n com.daman.brawlready/.MainActivity; sleep 6
             adb logcat -d -b crash > crash.txt || true
             adb logcat -d | grep -iE "AndroidRuntime|brawlready|FATAL|Exception" | tail -150 > log.txt || true
-            adb shell dumpsys activity activities | grep -iE "mResumedActivity|topResumedActivity" > top.txt || true
+            adb shell dumpsys activity activities | grep -iE "topResumedActivity" > top.txt || true
       - name: Publish result
         if: always()
         env:

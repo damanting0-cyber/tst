@@ -108,14 +108,6 @@ class MainActivity : Activity() {
         CrashLog.install(this)
         val prefs = getSharedPreferences(ReadyService.PREFS, Context.MODE_PRIVATE)
 
-        window.statusBarColor = BG
-        window.navigationBarColor = BG
-        window.insetsController?.setSystemBarsAppearance(
-            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        )
 
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -195,6 +187,18 @@ class MainActivity : Activity() {
             }
         }
         setContentView(scroll)
+
+        // 화면이 만들어진 뒤에 상태바를 밝은 테마로 (먼저 하면 튕김)
+        runCatching {
+            window.statusBarColor = BG
+            window.navigationBarColor = BG
+            window.insetsController?.setSystemBarsAppearance(
+                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            )
+        }
     }
 
     private fun refresh() {
