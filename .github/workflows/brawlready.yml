@@ -10,6 +10,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: BrawlReady
@@ -28,3 +30,13 @@ jobs:
         with:
           name: BrawlReady-apk
           path: BrawlReady/app/build/outputs/apk/release/*.apk
+      - name: Publish to release (폰에서 바로 다운로드용)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: .
+        run: |
+          cp BrawlReady/app/build/outputs/apk/release/*.apk BrawlReady.apk
+          gh release delete brawlready-latest --yes --cleanup-tag || true
+          gh release create brawlready-latest BrawlReady.apk \
+            --target "${GITHUB_SHA}" --title "BrawlReady (브롤 준비)" \
+            --notes "브롤스타즈 준비완료 자동탭 + 빙글빙글. 최신 빌드."
