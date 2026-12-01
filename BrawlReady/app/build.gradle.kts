@@ -15,11 +15,20 @@ android {
         versionName = "1.0"
     }
 
+    // 개인용 고정 서명 키 — 빌드마다 같은 키라서 업데이트 설치(덮어쓰기)가 됨
+    signingConfigs {
+        create("fixed") {
+            storeFile = file("brawlready.jks")
+            storePassword = "brawlready"
+            keyAlias = "brawlready"
+            keyPassword = "brawlready"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // 개인용: 디버그 키로 서명해 바로 설치 가능하게
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("fixed")
         }
     }
     compileOptions {
