@@ -102,6 +102,9 @@ class ReadyService : AccessibilityService() {
     private var lastX = 0f
     private var lastY = 0f
     private var joyMiss = 0
+    private var joySeen = 0
+    private var joyStatus = "조이스틱 찾는 중"
+    private var resumeAngle = 0.0
     private var jx = -1
     private var jy = -1
     private var jr = 0
@@ -396,8 +399,8 @@ class ReadyService : AccessibilityService() {
         }
         styleButton(spinBtn, spinOn, when {
             !spinOn -> "빙글 시작"
-            spinActive -> "빙글 멈추기 · 도는 중"
-            else -> "빙글 멈추기 · 조이스틱 찾는 중"
+            spinActive -> "빙글 끄기 · 도는 중"
+            else -> "빙글 끄기 · $joyStatus"
         })
         radiusLabel?.text = "반지름  ${radiusLabel(prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT))}"
         speedLabelView?.text = "속도  ${speedLabel(prefs.getInt(KEY_SPEED, SPEED_DEFAULT))}"
@@ -447,7 +450,7 @@ class ReadyService : AccessibilityService() {
             safe("감시") {
                 if (inGame && !busy) {
                     busy = true
-                    val wantBtn = running
+                    val wantBtn = running || spinOn   // 빙글 중에도 '게임 끝' 판단용으로 버튼을 찾음
                     val wantJoy = spinOn
                     capture { bmp ->
                         var btn: Pair<Int, Int>? = null
@@ -463,8 +466,8 @@ class ReadyService : AccessibilityService() {
                         main.post {
                             busy = false
                             safe("감시2") {
-                                if (wantBtn) onFound(btn)
-                                if (wantJoy) onJoy(joy)
+                                if (wantJoy) onJoy(joy, btn)
+                                if (running) onFound(btn)
                                 updateUi()
                             }
                         }
@@ -521,26 +524,36 @@ class ReadyService : AccessibilityService() {
 
     /**
      * 조이스틱 감지 결과 처리 (0.7초마다).
-     *  - 안 돌고 있는데 보이면: 그 자리·크기로 회전 시작 → 다음 판에도 자동으로 다시 돎
-     *  - 돌고 있는데 몇 번 연속 안 보이면(판 끝남): 손을 뗌
+     *  - 노란 플레이/다시 플레이 버튼이 보이면 = 게임 끝(로비·결과 화면) → 손 떼고 다음 판까지 대기
+     *  - 조이스틱이 두 번 연속 보이면 = 게임 중 → 그 자리·크기로 회전 시작
+     *  - 조이스틱이 안 보이면 '못 찾음'으로 표시하고 돌지 않음 (예전 위치로 돌지 않음)
      * 돌고 있는 동안은 손잡이가 손가락을 따라 움직이므로 위치는 바꾸지 않음
      */
-    private fun onJoy(j: Triple<Int, Int, Int>?) {
+    private fun onJoy(j: Triple<Int, Int, Int>?, btn: Pair<Int, Int>?) {
         if (!spinOn) return
-        if (j != null) {
-            joyMiss = 0
-            if (!spinActive) {
-                jx = j.first; jy = j.second; jr = j.third
-                prefs.edit().putInt("jx", jx).putInt("jy", jy).apply()
-                fx?.let { it.joyX = jx.toFloat(); it.joyY = jy.toFloat(); it.joyR = jr.toFloat(); it.invalidate() }
-                startSpin()
-            }
-        } else {
+        if (btn != null) {
+            joySeen = 0
+            joyStatus = "게임 끝 · 다음 판 대기"
+            if (spinActive) wantRelease = true
+            fx?.let { it.joyR = 0f; it.invalidate() }
+            return
+        }
+        if (j == null) {
+            joySeen = 0
             joyMiss++
-            if (joyMiss >= 3) {
-                if (spinActive) wantRelease = true
-                fx?.let { it.joyR = 0f; it.invalidate() }
-            }
+            joyStatus = "조이스틱 못 찾음"
+            if (spinActive && joyMiss >= 2) wantRelease = true
+            fx?.let { it.joyR = 0f; it.invalidate() }
+            return
+        }
+        joyMiss = 0
+        joySeen++
+        if (!spinActive) {
+            if (joySeen < 2) { joyStatus = "조이스틱 확인 중"; return }
+            jx = j.first; jy = j.second; jr = j.third
+            fx?.let { it.joyX = jx.toFloat(); it.joyY = jy.toFloat(); it.joyR = jr.toFloat(); it.invalidate() }
+            resumeAngle = 0.0
+            startSpin()
         }
     }
 
@@ -576,7 +589,7 @@ class ReadyService : AccessibilityService() {
     }
 
     /** 1) 조이스틱 중심을 정확히 누르고 잠깐 유지  2) 바깥으로 끌어낸 뒤  3) 손을 떼지 않고 계속 원 */
-    private fun startSpin() {
+    private fun startSpin(quiet: Boolean = false) {
         if (jx < 0) return
         val gen = ++spinGen
         spinActive = true
@@ -584,7 +597,7 @@ class ReadyService : AccessibilityService() {
         val path = Path().apply { moveTo(jx.toFloat(), jy.toFloat()); lineTo(jx + 0.5f, jy.toFloat()) }
         lastX = jx + 0.5f; lastY = jy.toFloat()
         setSeg(0, 0.0, 0.0, 150)
-        fx?.ripple(jx.toFloat(), jy.toFloat(), big = false)
+        if (!quiet) fx?.ripple(jx.toFloat(), jy.toFloat(), big = false)
         sendSpin(gen, GestureDescription.StrokeDescription(path, 0, 150, true))
         updateUi()
     }
@@ -606,18 +619,37 @@ class ReadyService : AccessibilityService() {
                 }
                 override fun onCancelled(g: GestureDescription?) = safe("회전취소") {
                     if (gen != spinGen) return@safe
-                    // 화면 터치·자동 탭 등으로 끊김 → 다음 감시 때 조이스틱 보이면 다시 시작
-                    endSpin()
+                    // 공격 등 실제 화면 터치가 들어오면 안드로이드가 앱의 터치를 끊음.
+                    // 끊긴 각도부터 0.12초마다 다시 시도 → 손가락을 떼는 즉시 이어서 돎
+                    val angle = currentAngle()
+                    endSpin(quiet = true)
+                    if (spinOn && inGame && !wantRelease && joyMiss == 0) {
+                        main.postDelayed({
+                            safe("회전재개") {
+                                if (spinOn && inGame && !spinActive && !wantRelease && joyMiss == 0 && jx >= 0) {
+                                    resumeAngle = angle
+                                    startSpin(quiet = true)
+                                }
+                            }
+                        }, 120)
+                    }
                 }
             }, main
         )
         if (!ok) endSpin()
     }
 
-    private fun endSpin() {
+    /** 지금 손가락이 가 있는 각도 */
+    private fun currentAngle(): Double {
+        if (spinPhase != 2) return segA1
+        val t = ((SystemClock.uptimeMillis() - segT0).toDouble() / segDur.coerceAtLeast(1)).coerceIn(0.0, 1.0)
+        return segA0 + (segA1 - segA0) * t
+    }
+
+    private fun endSpin(quiet: Boolean = false) {
         spinActive = false
         spinStroke = null
-        if (lastX > 0) fx?.ripple(lastX, lastY, big = false)
+        if (!quiet && lastX > 0) fx?.ripple(lastX, lastY, big = false)
         updateUi()
     }
 
@@ -632,10 +664,10 @@ class ReadyService : AccessibilityService() {
         }
 
         if (spinPhase == 0) {
-            val (ex, ey) = pointAt(0.0)
+            val (ex, ey) = pointAt(resumeAngle)
             path.lineTo(ex, ey)
             lastX = ex; lastY = ey
-            setSeg(1, 0.0, 0.0, 100)
+            setSeg(1, resumeAngle, resumeAngle, 100)
             sendSpin(gen, prev.continueStroke(path, 0, 100, true))
             return
         }

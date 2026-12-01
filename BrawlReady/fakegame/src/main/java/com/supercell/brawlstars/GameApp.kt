@@ -26,26 +26,33 @@ class GameApp : Activity() {
         private val joy = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(30, 110, 230) }
         private var taps = 0
         private var moves = 0
+        private var hiddenUntil = 0L
+        private fun btnVisible() = android.os.SystemClock.uptimeMillis() > hiddenUntil
         private fun btn() = RectF(width * 0.68f, height * 0.78f, width * 0.95f, height * 0.93f)
 
         override fun onDraw(c: Canvas) {
             c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bg)
             val r = btn()
-            c.drawRoundRect(r, 14f, 14f, yellow)
-            text.textSize = r.height() * 0.45f
-            c.drawText("PLAY $taps", r.centerX(), r.centerY() + text.textSize * 0.35f, text)
+            if (btnVisible()) {
+                c.drawRoundRect(r, 14f, 14f, yellow)
+                text.textSize = r.height() * 0.45f
+                c.drawText("PLAY $taps", r.centerX(), r.centerY() + text.textSize * 0.35f, text)
+            }
+            postInvalidateDelayed(200)
             c.drawCircle(width * 0.115f, height * 0.87f, height * 0.06f, joy)
         }
 
         override fun onTouchEvent(e: MotionEvent): Boolean {
-            if (e.actionMasked == MotionEvent.ACTION_DOWN) Log.i("FAKE", "down x=${e.x.toInt()} y=${e.y.toInt()}")
+            if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_CANCEL)
+                Log.i("FAKE", "${MotionEvent.actionToString(e.action)} x=${e.x.toInt()} y=${e.y.toInt()} btnVisible=${btnVisible()}")
             if (e.actionMasked == MotionEvent.ACTION_MOVE && (++moves % 15 == 0)) {
                 val a = Math.toDegrees(Math.atan2((e.y - height * 0.87f).toDouble(), (e.x - width * 0.115f).toDouble())).toInt()
                 Log.i("FAKE", "move#$moves x=${e.x.toInt()} y=${e.y.toInt()} angle=$a")
             }
             if (e.actionMasked == MotionEvent.ACTION_UP) {
-                val inBtn = btn().contains(e.x, e.y)
-                if (inBtn) taps++
+                val inBtn = btnVisible() && btn().contains(e.x, e.y)
+                if (inBtn) { taps++; hiddenUntil = android.os.SystemClock.uptimeMillis() + 12000 }  // 12초간 '게임 중'
+
                 Log.i("FAKE", "up x=${e.x.toInt()} y=${e.y.toInt()} inButton=$inBtn taps=$taps size=${width}x$height")
                 invalidate()
             }

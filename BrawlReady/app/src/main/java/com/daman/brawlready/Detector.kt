@@ -106,8 +106,11 @@ object Detector {
         val step = maxOf(3, W / 500)
         return blobs(bmp, 0, (H * 0.45).toInt(), (W * 0.45).toInt(), H, step, ::isJoyBlue)
             .filter { b ->
+                // 동그란 모양(바운딩 박스 대비 약 78% 채움), 적당한 크기, 왼쪽 아래 구석
                 val aspect = b.w.toDouble() / b.h
-                b.h >= H * 0.05 && aspect in 0.6..1.7 && b.fill >= 0.4
+                aspect in 0.8..1.25 && b.fill in 0.62..0.92 &&
+                    b.h >= H * 0.06 && b.h <= H * 0.22 &&
+                    b.cx < W * 0.30 && b.cy > H * 0.62
             }
             .maxByOrNull { it.count }
             ?.let { Triple(it.cx, it.cy, maxOf(it.w, it.h) / 2) }
