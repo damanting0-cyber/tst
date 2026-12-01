@@ -107,6 +107,9 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         CrashLog.install(this)
         val prefs = getSharedPreferences(ReadyService.PREFS, Context.MODE_PRIVATE)
+        if (intent?.getBooleanExtra("test_auto", false) == true) {
+            prefs.edit().putBoolean("test_auto", true).apply()
+        }
 
 
         val col = LinearLayout(this).apply {

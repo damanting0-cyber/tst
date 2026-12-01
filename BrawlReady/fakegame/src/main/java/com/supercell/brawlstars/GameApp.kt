@@ -1,0 +1,49 @@
+package com.supercell.brawlstars
+
+import android.app.Activity
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.os.Bundle
+import android.util.Log
+import android.view.MotionEvent
+import android.view.View
+
+class GameApp : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(Board(this))
+    }
+
+    class Board(ctx: Context) : View(ctx) {
+        private val bg = Paint().apply { color = Color.rgb(40, 30, 80) }
+        private val yellow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(246, 200, 24) }
+        private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; textAlign = Paint.Align.CENTER; isFakeBoldText = true
+        }
+        private val joy = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(30, 110, 230) }
+        private var taps = 0
+        private fun btn() = RectF(width * 0.68f, height * 0.78f, width * 0.95f, height * 0.93f)
+
+        override fun onDraw(c: Canvas) {
+            c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bg)
+            val r = btn()
+            c.drawRoundRect(r, 14f, 14f, yellow)
+            text.textSize = r.height() * 0.45f
+            c.drawText("PLAY $taps", r.centerX(), r.centerY() + text.textSize * 0.35f, text)
+            c.drawCircle(width * 0.115f, height * 0.87f, height * 0.06f, joy)
+        }
+
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            if (e.actionMasked == MotionEvent.ACTION_UP) {
+                val inBtn = btn().contains(e.x, e.y)
+                if (inBtn) taps++
+                Log.i("FAKE", "up x=${e.x.toInt()} y=${e.y.toInt()} inButton=$inBtn taps=$taps size=${width}x$height")
+                invalidate()
+            }
+            return true
+        }
+    }
+}

@@ -15,6 +15,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
@@ -122,7 +123,14 @@ class ReadyService : AccessibilityService() {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return@safe
         val pkg = event.packageName?.toString() ?: return@safe
         if (pkg == GAME_PKG) {
-            if (!inGame) { inGame = true; showOverlay() }
+            if (!inGame) {
+                inGame = true; showOverlay()
+                // 테스트용: 앱에서 예약해 둔 경우 자동 플레이 바로 켜기
+                if (prefs.getBoolean("test_auto", false)) {
+                    prefs.edit().remove("test_auto").apply()
+                    if (!running) toggleRunning()
+                }
+            }
             return@safe
         }
         val cls = event.className?.toString() ?: return@safe
@@ -412,21 +420,20 @@ class ReadyService : AccessibilityService() {
         }
     }
 
-    /** 두 번 연속 같은 자리에서 보이면 탭 (화면 전환 중 잘못 누르기 방지) */
+    /** 두 번 연속으로 보이면 탭 (화면 전환 중 잘못 누르기 방지) */
     private fun onFound(p: Pair<Int, Int>?) {
         val prev = lastSeen
         lastSeen = p
         foundNow = p != null
-        if (p != null && prev != null && running && inGame && !spinning) {
-            val (w, _) = screenSize()
-            val near = hypot((p.first - prev.first).toDouble(), (p.second - prev.second).toDouble()) < w * 0.08   // 반짝임 효과로 덩어리가 조금 흔들려도 같은 버튼으로 봄
-            val now = SystemClock.elapsedRealtime()
-            if (near && now - lastTap > COOLDOWN_MS) {
-                lastTap = now
-                tapCount++
-                tap(p.first, p.second)
-                lastSeen = null
-            }
+        val now = SystemClock.elapsedRealtime()
+        Log.i("BR", "found=$p prev=$prev running=$running inGame=$inGame spinning=$spinning cool=${now - lastTap}")
+        if (p != null && prev != null && running && inGame && now - lastTap > COOLDOWN_MS) {
+            if (spinning) spinning = false      // 회전 중이면 멈추고 누름
+            lastTap = now
+            tapCount++
+            Log.i("BR", "tap ${p.first},${p.second}")
+            tap(p.first, p.second)
+            lastSeen = null
         }
         updateUi()
     }
@@ -439,8 +446,8 @@ class ReadyService : AccessibilityService() {
             GestureDescription.Builder()
                 .addStroke(GestureDescription.StrokeDescription(path, 0, 120)).build(),
             object : GestureResultCallback() {
-                override fun onCompleted(g: GestureDescription?) = safe("탭") { tapDone++; updateUi() }
-                override fun onCancelled(g: GestureDescription?) = safe("탭취소") { tapCancel++; updateUi() }
+                override fun onCompleted(g: GestureDescription?) = safe("탭") { tapDone++; Log.i("BR", "tap done"); updateUi() }
+                override fun onCancelled(g: GestureDescription?) = safe("탭취소") { tapCancel++; Log.i("BR", "tap cancelled"); updateUi() }
             }, main
         )
         if (!ok) { tapCancel++; updateUi() }

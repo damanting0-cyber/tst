@@ -7,3 +7,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "BrawlReady"
 include(":app")
+include(":fakegame")
