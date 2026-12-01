@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">브롤 준비</string>
+    <string name="service_label">브롤 준비 자동탭</string>
+    <string name="service_desc">브롤스타즈 화면에서 저장해 둔 준비완료 버튼이 보이면 자동으로 탭합니다. 화면 확인을 위해 스크린샷 권한을 사용하며, 화면은 기기 밖으로 전송되지 않습니다.</string>
+</resources>
