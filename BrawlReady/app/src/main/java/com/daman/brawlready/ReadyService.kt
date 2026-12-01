@@ -103,7 +103,9 @@ class ReadyService : AccessibilityService() {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         val cls = event.className?.toString() ?: return
-        // 액티비티 전환만 '앞에 있는 앱'으로 인정 (팝업·게임 도구 오버레이 등은 무시)
+        // 브롤스타즈 창이면 무조건 게임 중으로 판단
+        if (pkg == GAME_PKG) { inGame = true; showPanel(); return }
+        // 그 밖의 앱은 액티비티 전환만 '다른 앱으로 나감'으로 인정 (팝업·게임 도구 오버레이 등은 무시)
         val isActivity = try {
             packageManager.getActivityInfo(ComponentName(pkg, cls), 0); true
         } catch (e: Exception) { false }
