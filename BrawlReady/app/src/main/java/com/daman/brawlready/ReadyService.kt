@@ -116,7 +116,8 @@ class ReadyService : AccessibilityService() {
     private var strokeStart = 0L
     private var restartAfterEnd = false
     // 안드로이드 15+: 실제 손가락을 '지켜보기'만 함 (게임에는 그대로 전달)
-    private var observeTouches = false
+    var observeTouches = false
+        private set
     private var userTouching = false
     private var jx = -1
     private var jy = -1
@@ -756,9 +757,9 @@ class ReadyService : AccessibilityService() {
                     val angle = currentAngle()
                     endSpin(quiet = true)
                     // 지켜보기 가능: 손가락을 뗄 때 onMotionEvent에서 바로 재개
-                    // 불가능: 사용자가 누른 지 0.7초 지난 뒤 재시도 (바로 다시 누르면 사용자 터치가 끊김)
+                    // 불가능: 사용자가 누른 지 1초 지난 뒤 재시도 (바로 다시 누르면 사용자 터치가 끊김)
                     if (!observeTouches && spinOn && inGame && !wantRelease && joyMiss == 0) {
-                        val wait = (700 - (SystemClock.uptimeMillis() - lastUserDown)).coerceIn(120, 700)
+                        val wait = (1000 - (SystemClock.uptimeMillis() - lastUserDown)).coerceIn(120, 1000)
                         main.postDelayed({
                             safe("회전재개") {
                                 if (spinOn && inGame && !spinActive && !wantRelease && joyMiss == 0 && jx >= 0) {

@@ -209,7 +209,12 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         val on = ReadyService.instance != null
-        statusText.text = if (on) "켜져 있음" else "꺼져 있음"
+        val obs = ReadyService.instance?.observeTouches == true
+        statusText.text = when {
+            !on -> "꺼져 있음"
+            obs -> "켜져 있음 · 터치 지켜보기 지원"
+            else -> "켜져 있음 · 터치 지켜보기 미지원"
+        }
         statusDot.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(if (on) INK else Color.WHITE)
