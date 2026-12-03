@@ -36,7 +36,14 @@ jobs:
         working-directory: .
         run: |
           cp BrawlReady/app/build/outputs/apk/release/*.apk BrawlReady.apk
-          gh release delete brawlready-latest --yes --cleanup-tag || true
-          gh release create brawlready-latest BrawlReady.apk \
-            --target "${GITHUB_SHA}" --title "BrawlReady (브롤 준비)" \
-            --notes "브롤스타즈 준비완료 자동탭 + 빙글빙글. 최신 빌드."
+          # 이미 있으면 파일만 교체, 없으면 새로 만듦 (일시적 서버 오류 대비 3번 시도)
+          for i in 1 2 3; do
+            if gh release view brawlready-latest >/dev/null 2>&1; then
+              gh release upload brawlready-latest BrawlReady.apk --clobber && break
+            else
+              gh release create brawlready-latest BrawlReady.apk \
+                --title "BrawlReady (브롤 준비)" \
+                --notes "브롤스타즈 플레이 자동탭 + 빙글빙글. 최신 빌드." && break
+            fi
+            sleep 10
+          done

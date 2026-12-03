@@ -358,7 +358,7 @@ class ReadyService : AccessibilityService() {
         v.setOnTouchListener { _, e ->
             if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) {
                 val now = SystemClock.uptimeMillis()
-                if (now - lastOwnDown > 150) { lastUserDown = now; Log.i("BR", "user touch") }
+                if (now - lastOwnDown > 400) { lastUserDown = now; Log.i("BR", "user touch") }
             }
             false
         }
