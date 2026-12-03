@@ -294,12 +294,15 @@ class ReadyService : AccessibilityService() {
         if (Build.VERSION.SDK_INT < 35) return false
         val info = serviceInfo ?: return false
         return try {
+            val cls = AccessibilityServiceInfo::class.java
+            val setObs = cls.getMethod("setObservedMotionEventSources", Int::class.javaPrimitiveType)
+            val getObs = cls.getMethod("getObservedMotionEventSources")
             info.motionEventSources = InputDevice.SOURCE_TOUCHSCREEN
-            info.setObservedMotionEventSources(InputDevice.SOURCE_TOUCHSCREEN)
+            setObs.invoke(info, InputDevice.SOURCE_TOUCHSCREEN)
             serviceInfo = info
             val now = serviceInfo
             val ok = now != null &&
-                (now.observedMotionEventSources and InputDevice.SOURCE_TOUCHSCREEN) == InputDevice.SOURCE_TOUCHSCREEN &&
+                ((getObs.invoke(now) as Int) and InputDevice.SOURCE_TOUCHSCREEN) == InputDevice.SOURCE_TOUCHSCREEN &&
                 (now.motionEventSources and InputDevice.SOURCE_TOUCHSCREEN) == InputDevice.SOURCE_TOUCHSCREEN
             if (!ok) undoObserve(info)
             ok
