@@ -23,6 +23,10 @@ class FxView(ctx: Context) : View(ctx) {
     /** 손가락 위치를 알려주는 함수. null이면 표시 안 함 */
     var fingerAt: (() -> Pair<Float, Float>?)? = null
 
+    /** 조이스틱 찾는 중: 화면 전체 점들이 물결처럼 커졌다 작아짐 */
+    var loading = false
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+
     private class Ripple(val x: Float, val y: Float, val start: Long, val big: Boolean)
     private val ripples = ArrayList<Ripple>()
 
@@ -51,6 +55,24 @@ class FxView(ctx: Context) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         val now = SystemClock.uptimeMillis()
+
+        if (loading) {
+            val gap = 34f * density
+            val cx = width / 2f; val cy = height / 2f
+            val t = now / 1000.0
+            var y = gap / 2
+            while (y < height) {
+                var x = gap / 2
+                while (x < width) {
+                    val d = Math.hypot((x - cx).toDouble(), (y - cy).toDouble()) / (gap * 6)
+                    val w = (Math.sin(t * 3.2 - d * 2.2) + 1) / 2          // 0~1, 가운데서 바깥으로 퍼지는 물결
+                    dot.alpha = (25 + 55 * w).toInt()
+                    c.drawCircle(x, y, (1.2f + 2.8f * w.toFloat()) * density, dot)
+                    x += gap
+                }
+                y += gap
+            }
+        }
 
         if (joyR > 0f) {
             c.drawCircle(joyX, joyY, joyR, ringShadow)
@@ -82,6 +104,6 @@ class FxView(ctx: Context) : View(ctx) {
         }
 
         // 움직이는 게 있으면 다음 프레임도 그림
-        if (f != null || ripples.isNotEmpty()) postInvalidateOnAnimation()
+        if (loading || f != null || ripples.isNotEmpty()) postInvalidateOnAnimation()
     }
 }

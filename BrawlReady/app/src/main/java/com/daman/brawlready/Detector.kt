@@ -29,9 +29,10 @@ object Detector {
     private fun isWhite(c: Int): Boolean =
         Color.red(c) > 225 && Color.green(c) > 225 && Color.blue(c) > 225
 
+    /** 반투명 파란 조이스틱: 바닥색과 섞여도 '파랑이 빨강보다 확실히 큼'은 유지됨 */
     private fun isJoyBlue(c: Int): Boolean {
         val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
-        return b > 140 && b - r > 80 && g < b - 15 && r < 130
+        return b > 90 && b - r > 45 && b >= g - 8
     }
 
     /** 일정 간격으로 샘플링한 격자에서 조건에 맞는 칸들의 연결 덩어리를 구함 */
@@ -106,13 +107,27 @@ object Detector {
         val step = maxOf(3, W / 500)
         return blobs(bmp, 0, (H * 0.45).toInt(), (W * 0.45).toInt(), H, step, ::isJoyBlue)
             .filter { b ->
-                // 동그란 모양(바운딩 박스 대비 약 78% 채움), 적당한 크기, 왼쪽 아래 구석
                 val aspect = b.w.toDouble() / b.h
-                aspect in 0.8..1.25 && b.fill in 0.62..0.92 &&
-                    b.h >= H * 0.06 && b.h <= H * 0.22 &&
-                    b.cx < W * 0.30 && b.cy > H * 0.62
+                aspect in 0.8..1.25 && b.fill in 0.55..0.92 &&
+                    b.h >= H * 0.05 && b.h <= H * 0.22 &&
+                    b.cx < W * 0.30 && b.cy > H * 0.62 &&
+                    ringClear(bmp, b)
             }
             .maxByOrNull { it.count }
             ?.let { Triple(it.cx, it.cy, maxOf(it.w, it.h) / 2) }
+    }
+
+    /** 동그라미 바깥(반지름 1.7배)은 파랗지 않아야 함 → 물·파란 바닥 같은 넓은 파란 영역 제외 */
+    private fun ringClear(bmp: Bitmap, b: Blob): Boolean {
+        val r = maxOf(b.w, b.h) / 2.0 * 1.7
+        var hit = 0; var tot = 0
+        for (k in 0 until 24) {
+            val a = 2 * Math.PI * k / 24
+            val x = (b.cx + r * Math.cos(a)).toInt(); val y = (b.cy + r * Math.sin(a)).toInt()
+            if (x in 0 until bmp.width && y in 0 until bmp.height) {
+                tot++; if (isJoyBlue(bmp.getPixel(x, y))) hit++
+            }
+        }
+        return tot == 0 || hit.toDouble() / tot < 0.35
     }
 }

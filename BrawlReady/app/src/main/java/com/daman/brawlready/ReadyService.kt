@@ -1,7 +1,10 @@
 package com.daman.brawlready
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
+import android.os.Build
+import android.view.InputDevice
 import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
@@ -112,6 +115,9 @@ class ReadyService : AccessibilityService() {
     private var lastCancel = 0L
     private var strokeStart = 0L
     private var restartAfterEnd = false
+    // 안드로이드 15+: 실제 손가락을 '지켜보기'만 함 (게임에는 그대로 전달)
+    private var observeTouches = false
+    private var userTouching = false
     private var jx = -1
     private var jy = -1
     private var jr = 0
@@ -139,6 +145,8 @@ class ReadyService : AccessibilityService() {
             prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             jx = prefs.getInt("jx", -1); jy = prefs.getInt("jy", -1)
         }
+        safe("터치관찰") { observeTouches = tryObserveTouches() }
+        Log.i("BR", "observeTouches=$observeTouches")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) = safe("이벤트") {
@@ -194,7 +202,8 @@ class ReadyService : AccessibilityService() {
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_SPLIT_TOUCH,
         PixelFormat.TRANSLUCENT
     ).apply {
         gravity = Gravity.TOP or Gravity.START
@@ -251,7 +260,7 @@ class ReadyService : AccessibilityService() {
 
     private fun showOverlay() {
         if (fx == null) createFx()
-        if (watcher == null) createWatcher()
+        if (watcher == null && !observeTouches) createWatcher()
         fx?.visibility = View.VISIBLE
         if (bubble == null) createBubble()
         if (panel == null) createPanel()
@@ -277,6 +286,58 @@ class ReadyService : AccessibilityService() {
     }
 
     /** 화면 전체 표시층 (터치는 그대로 통과). 패널보다 먼저 붙여서 아래에 깔림 */
+    /**
+     * 실제 화면 터치를 '가로채지 않고 지켜보기'만 하도록 요청 (안드로이드 15 이상).
+     * 지켜보기가 확실히 적용됐을 때만 켬. 아니면 원래대로 되돌려서 게임 터치를 절대 막지 않음.
+     */
+    private fun tryObserveTouches(): Boolean {
+        if (Build.VERSION.SDK_INT < 35) return false
+        val info = serviceInfo ?: return false
+        return try {
+            info.motionEventSources = InputDevice.SOURCE_TOUCHSCREEN
+            info.setObservedMotionEventSources(InputDevice.SOURCE_TOUCHSCREEN)
+            serviceInfo = info
+            val now = serviceInfo
+            val ok = now != null &&
+                (now.observedMotionEventSources and InputDevice.SOURCE_TOUCHSCREEN) == InputDevice.SOURCE_TOUCHSCREEN &&
+                (now.motionEventSources and InputDevice.SOURCE_TOUCHSCREEN) == InputDevice.SOURCE_TOUCHSCREEN
+            if (!ok) undoObserve(info)
+            ok
+        } catch (e: Throwable) {
+            undoObserve(info)
+            false
+        }
+    }
+
+    private fun undoObserve(info: AccessibilityServiceInfo) {
+        runCatching {
+            info.motionEventSources = 0
+            serviceInfo = info
+        }
+    }
+
+    /** 지켜본 실제 손가락: 누르는 동안은 앱이 끼어들지 않고, 모두 떼면 바로 회전 재개 */
+    override fun onMotionEvent(event: MotionEvent) = safe("터치") {
+        if (!event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) return@safe
+        val wasTouching = userTouching
+        userTouching = when (event.actionMasked) {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> false
+            MotionEvent.ACTION_POINTER_UP -> event.pointerCount > 1
+            else -> true
+        }
+        if (userTouching && !wasTouching) {
+            lastUserDown = SystemClock.uptimeMillis()
+            Log.i("BR", "real down dev=${event.deviceId}")
+        }
+        if (!userTouching && wasTouching) {
+            Log.i("BR", "real up")
+            if (spinOn && inGame && !spinActive && !wantRelease && joyMiss == 0 && jx >= 0) {
+                resumeAngle = currentAngle()
+                startSpin(quiet = true)
+            }
+        }
+    }
+
     /**
      * 1픽셀짜리 감시 창: 화면 어디든 손가락이 닿으면 ACTION_OUTSIDE 신호를 받음.
      * 앱 자신이 누른 직후 신호는 무시하고, 나머지는 '사용자가 누름'으로 기록.
@@ -304,6 +365,7 @@ class ReadyService : AccessibilityService() {
 
     /** 최근 4초 안에 사용자가 화면을 눌렀거나 앱 터치가 끊겼으면 true */
     private fun recovering(): Boolean {
+        if (observeTouches) return false   // 정확히 알 수 있으면 끊어 누르기 불필요
         val now = SystemClock.uptimeMillis()
         return now - lastUserDown < 4000 || now - lastCancel < 4000
     }
@@ -443,6 +505,10 @@ class ReadyService : AccessibilityService() {
         })
         radiusLabel?.text = "반지름  ${radiusLabel(prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT))}"
         speedLabelView?.text = "속도  ${speedLabel(prefs.getInt(KEY_SPEED, SPEED_DEFAULT))}"
+        fx?.let {
+            val searching = spinOn && inGame && !spinActive && !joyStatus.startsWith("게임 끝")
+            if (it.loading != searching) { it.loading = searching; it.invalidate() }
+        }
         (bubble?.background as? GradientDrawable)?.setStroke(
             dp(2), if (running || spinOn) Color.WHITE else 0xFF5A5A5A.toInt()
         )
@@ -641,6 +707,7 @@ class ReadyService : AccessibilityService() {
     /** 1) 조이스틱 중심을 정확히 누르고 잠깐 유지  2) 바깥으로 끌어낸 뒤  3) 손을 떼지 않고 계속 원 */
     private fun startSpin(quiet: Boolean = false) {
         if (jx < 0) return
+        if (userTouching) return            // 사용자 손가락이 닿아 있으면 끼어들지 않음
         val gen = ++spinGen
         spinActive = true
         wantRelease = false
@@ -685,7 +752,10 @@ class ReadyService : AccessibilityService() {
                     lastCancel = SystemClock.uptimeMillis()
                     val angle = currentAngle()
                     endSpin(quiet = true)
-                    if (spinOn && inGame && !wantRelease && joyMiss == 0) {
+                    // 지켜보기 가능: 손가락을 뗄 때 onMotionEvent에서 바로 재개
+                    // 불가능: 사용자가 누른 지 0.7초 지난 뒤 재시도 (바로 다시 누르면 사용자 터치가 끊김)
+                    if (!observeTouches && spinOn && inGame && !wantRelease && joyMiss == 0) {
+                        val wait = (700 - (SystemClock.uptimeMillis() - lastUserDown)).coerceIn(120, 700)
                         main.postDelayed({
                             safe("회전재개") {
                                 if (spinOn && inGame && !spinActive && !wantRelease && joyMiss == 0 && jx >= 0) {
@@ -693,7 +763,7 @@ class ReadyService : AccessibilityService() {
                                     startSpin(quiet = true)
                                 }
                             }
-                        }, 120)
+                        }, wait)
                     }
                 }
             }, main
