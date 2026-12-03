@@ -161,6 +161,11 @@ class MainActivity : Activity() {
             prefs.getInt(ReadyService.KEY_SPEED, ReadyService.SPEED_DEFAULT).coerceIn(ReadyService.SPEED_MIN, ReadyService.SPEED_MAX), ReadyService::speedLabel) {
             prefs.edit().putInt(ReadyService.KEY_SPEED, it).apply()
         }
+        secondary(sp, "조이스틱 위치 다시 찾기") {
+            prefs.edit().remove("joy_saved").apply()
+            ReadyService.instance?.resetJoy()
+            Toast.makeText(this, "다음 판에서 조이스틱을 다시 찾아요", Toast.LENGTH_SHORT).show()
+        }
         sp.addView(tv("게임 안 패널에서도 똑같이 조절할 수 있어요. 게임이 화면 방향을 1초에 몇십 번만 읽어서, 너무 빠르면 오히려 제대로 안 돌아요. 초당 3~5바퀴가 가장 잘 보여요.", 13f, SUB))
 
         // 사용법

@@ -153,4 +153,30 @@ object Detector {
             .take(5)
             .map { it.cx to (it.cy + H * 0.075).toInt() }
     }
+
+    /** 기억해 둔 자리에 조이스틱(반투명 파랑)이 있는지: 손잡이 안쪽 점들의 절반 이상이 파랑이면 있음 */
+    fun joyAt(bmp: Bitmap, cx: Int, cy: Int, r: Int): Boolean {
+        val rr = r * 0.6
+        var hit = 0; var tot = 0
+        for (iy in -3..3) for (ix in -3..3) {
+            if (ix * ix + iy * iy > 9) continue
+            val x = (cx + rr * ix / 3).toInt(); val y = (cy + rr * iy / 3).toInt()
+            if (x in 0 until bmp.width && y in 0 until bmp.height) {
+                tot++; if (isJoyBlue(bmp.getPixel(x, y))) hit++
+            }
+        }
+        return tot > 0 && hit.toDouble() / tot >= 0.45
+    }
+
+    /** 돌고 있는 동안: 손잡이가 손가락을 따라 움직이므로 기억한 자리 주변(반경 R)에서만 찾음 */
+    fun joyNear(bmp: Bitmap, cx: Int, cy: Int, R: Int): Boolean {
+        val W = bmp.width; val H = bmp.height
+        val step = maxOf(3, W / 500)
+        val x0 = (cx - R).coerceAtLeast(0); val y0 = (cy - R).coerceAtLeast(0)
+        val x1 = (cx + R).coerceAtMost(W); val y1 = (cy + R).coerceAtMost(H)
+        return blobs(bmp, x0, y0, x1, y1, step, ::isJoyBlue).any { b ->
+            val aspect = b.w.toDouble() / b.h
+            aspect in 0.7..1.4 && b.fill >= 0.45 && b.h >= H * 0.04
+        }
+    }
 }

@@ -129,6 +129,7 @@ class ReadyService : AccessibilityService() {
     private var jx = -1
     private var jy = -1
     private var jr = 0
+    private var joySaved = false     // 한 번 찾은 조이스틱 자리를 기억함
     // 손가락 위치 실시간 계산용 (현재 조각 정보)
     private var segT0 = 0L
     private var segA0 = 0.0
@@ -151,7 +152,7 @@ class ReadyService : AccessibilityService() {
         safe("시작") {
             wm = getSystemService(WINDOW_SERVICE) as WindowManager
             prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            jx = prefs.getInt("jx", -1); jy = prefs.getInt("jy", -1)
+            loadJoy()
         }
         safe("터치관찰") { observeTouches = tryObserveTouches() }
         Log.i("BR", "observeTouches=$observeTouches")
@@ -496,6 +497,12 @@ class ReadyService : AccessibilityService() {
             visibility = View.GONE
             addView(radiusLabel, lpRow()); addView(radiusBar, lpRow())
             addView(speedLabelView, lpRow()); addView(speedBar, lpRow())
+            addView(label("조이스틱 위치 다시 찾기", 12f, 0xFFDDDDDD.toInt()).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(8), 0, dp(8))
+                background = rounded(0xFF2C2C2E.toInt(), dp(10))
+                setOnClickListener { safe("조이초기화") { resetJoy(); toast("다음에 조이스틱을 다시 찾아요") } }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         }
         settingsBox = box
 
@@ -584,6 +591,8 @@ class ReadyService : AccessibilityService() {
                     busy = true
                     val wantBtn = running || spinOn   // 빙글 중에도 '게임 끝' 판단용으로 버튼을 찾음
                     val wantJoy = spinOn
+                    val savedSnap = joySaved
+                    val activeSnap = spinActive
                     val wantEnemy = enemyOn
                     capture { bmp ->
                         var btn: Pair<Int, Int>? = null
@@ -593,7 +602,14 @@ class ReadyService : AccessibilityService() {
                         try {
                             if (bmp != null) {
                                 if (wantBtn) btn = Detector.findPlayButton(bmp)
-                                if (wantJoy) joy = Detector.findJoystick(bmp)
+                                if (wantJoy) {
+                                    joy = if (savedSnap) {
+                                        // 기억한 자리만 확인 (돌고 있으면 손잡이가 움직이므로 주변까지)
+                                        val there = if (activeSnap) Detector.joyNear(bmp, jx, jy, (radiusPx() + jr * 2).toInt())
+                                                    else Detector.joyAt(bmp, jx, jy, jr)
+                                        if (there) Triple(jx, jy, jr) else null
+                                    } else Detector.findJoystick(bmp)
+                                }
                                 if (wantEnemy) { foes = Detector.findEnemies(bmp); foeSize = bmp.height * 0.10f }
                             }
                         } catch (e: Throwable) {
@@ -699,10 +715,36 @@ class ReadyService : AccessibilityService() {
         if (!spinActive) {
             if (joySeen < 2) { joyStatus = "조이스틱 확인 중"; return }
             jx = j.first; jy = j.second; jr = j.third
+            if (!joySaved) saveJoy()
             fx?.let { it.joyX = jx.toFloat(); it.joyY = jy.toFloat(); it.joyR = jr.toFloat(); it.invalidate() }
             resumeAngle = 0.0
             startSpin()
         }
+    }
+
+    private fun loadJoy() {
+        joySaved = prefs.getBoolean("joy_saved", false)
+        if (joySaved) {
+            jx = prefs.getInt("joy_x", -1); jy = prefs.getInt("joy_y", -1); jr = prefs.getInt("joy_r", 0)
+            if (jx < 0 || jr <= 0) joySaved = false
+        }
+    }
+
+    private fun saveJoy() {
+        joySaved = true
+        prefs.edit().putBoolean("joy_saved", true)
+            .putInt("joy_x", jx).putInt("joy_y", jy).putInt("joy_r", jr).apply()
+        toast("조이스틱 위치를 기억했어요")
+        Log.i("BR", "joystick saved $jx,$jy r=$jr")
+    }
+
+    /** 기억한 조이스틱 자리 지우기 → 다음 판에서 다시 찾음 */
+    fun resetJoy() {
+        joySaved = false
+        prefs.edit().remove("joy_saved").apply()
+        joySeen = 0
+        fx?.let { it.joyR = 0f; it.invalidate() }
+        updateUi()
     }
 
     private fun radiusPx(): Float {
