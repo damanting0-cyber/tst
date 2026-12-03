@@ -27,6 +27,45 @@ class FxView(ctx: Context) : View(ctx) {
     var loading = false
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 
+    // 상대 표시: 감지 사이(약 0.35초)를 부드럽게 이어서 따라다니는 빨간 정사각형
+    private class Foe(var fx: Float, var fy: Float, var tx: Float, var ty: Float, var t0: Long, var miss: Int = 0)
+    private val foes = ArrayList<Foe>()
+    private var foeSize = 0f
+    private val foeEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = Color.rgb(255, 40, 40); strokeWidth = 3f * density
+    }
+    private val foeFill = Paint().apply { color = Color.argb(40, 255, 40, 40) }
+
+    private fun foePos(f: Foe, now: Long): Pair<Float, Float> {
+        val t = ((now - f.t0) / 330f).coerceIn(0f, 1f)
+        return (f.fx + (f.tx - f.fx) * t) to (f.fy + (f.ty - f.fy) * t)
+    }
+
+    /** 새 감지 결과: 가까운 기존 표시와 짝지어 그 자리에서 새 위치로 미끄러지게 */
+    fun setEnemies(pts: List<Pair<Int, Int>>, size: Float) {
+        val now = SystemClock.uptimeMillis()
+        if (size > 0f) foeSize = size
+        val used = HashSet<Foe>()
+        for ((x, y) in pts) {
+            val near = foes.filter { it !in used }.minByOrNull {
+                val (px, py) = foePos(it, now); Math.hypot((px - x).toDouble(), (py - y).toDouble())
+            }
+            val d = near?.let { val (px, py) = foePos(it, now); Math.hypot((px - x).toDouble(), (py - y).toDouble()) }
+            if (near != null && d != null && d < width * 0.15) {
+                val (px, py) = foePos(near, now)
+                near.fx = px; near.fy = py; near.tx = x.toFloat(); near.ty = y.toFloat(); near.t0 = now; near.miss = 0
+                used.add(near)
+            } else {
+                val f = Foe(x.toFloat(), y.toFloat(), x.toFloat(), y.toFloat(), now)
+                foes.add(f); used.add(f)
+            }
+        }
+        // 두 번 연속 안 보이면 지움
+        val it = foes.iterator()
+        while (it.hasNext()) { val f = it.next(); if (f !in used && ++f.miss >= 2) it.remove() }
+        postInvalidateOnAnimation()
+    }
+
     private class Ripple(val x: Float, val y: Float, val start: Long, val big: Boolean)
     private val ripples = ArrayList<Ripple>()
 
@@ -74,6 +113,15 @@ class FxView(ctx: Context) : View(ctx) {
             }
         }
 
+        if (foes.isNotEmpty() && foeSize > 0f) {
+            val h = foeSize / 2
+            for (fo in foes) {
+                val (x, y) = foePos(fo, now)
+                c.drawRect(x - h, y - h, x + h, y + h, foeFill)
+                c.drawRect(x - h, y - h, x + h, y + h, foeEdge)
+            }
+        }
+
         if (joyR > 0f) {
             c.drawCircle(joyX, joyY, joyR, ringShadow)
             c.drawCircle(joyX, joyY, joyR, ring)
@@ -104,6 +152,6 @@ class FxView(ctx: Context) : View(ctx) {
         }
 
         // 움직이는 게 있으면 다음 프레임도 그림
-        if (loading || f != null || ripples.isNotEmpty()) postInvalidateOnAnimation()
+        if (loading || f != null || ripples.isNotEmpty() || foes.isNotEmpty()) postInvalidateOnAnimation()
     }
 }

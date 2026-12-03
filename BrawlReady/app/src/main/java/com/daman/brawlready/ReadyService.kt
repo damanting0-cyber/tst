@@ -79,6 +79,13 @@ class ReadyService : AccessibilityService() {
     private var panel: View? = null
     private var panelLp: WindowManager.LayoutParams? = null
     private var expanded = false
+    private var icAuto: RoundIcon? = null
+    private var icSpin: RoundIcon? = null
+    private var icEnemy: RoundIcon? = null
+    private var icSet: RoundIcon? = null
+    private var settingsBox: View? = null
+    private var enemyOn = false
+    private var enemyCount = 0
     private var autoBtn: TextView? = null
     private var autoStatus: TextView? = null
     private var spinBtn: TextView? = null
@@ -160,6 +167,10 @@ class ReadyService : AccessibilityService() {
                 if (prefs.getBoolean("test_auto", false)) {
                     prefs.edit().remove("test_auto").apply()
                     if (!running) toggleRunning()
+                }
+                if (prefs.getBoolean("test_enemy", false)) {
+                    prefs.edit().remove("test_enemy").apply()
+                    if (!enemyOn) toggleEnemy()
                 }
                 if (prefs.getBoolean("test_spin", false)) {
                     prefs.edit().remove("test_spin").apply()
@@ -438,75 +449,87 @@ class ReadyService : AccessibilityService() {
     }
 
     private fun createPanel() {
-        val lpRow = { LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT) }
+        val size = dp(40)
+        fun icon(kind: RoundIcon.Kind, onClick: () -> Unit) = RoundIcon(this, kind).apply {
+            setOnClickListener { safe("아이콘") { onClick() } }
+            layoutParams = LinearLayout.LayoutParams(size, size).apply { marginStart = dp(6) }
+        }
 
-        val title = label("⠿  브롤 준비", 14f, Color.WHITE).apply {
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(4), dp(6), dp(4), dp(6))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        // 손잡이(끌어서 이동)
+        val grip = label("⠿", 18f, 0xFF8A8A8A.toInt()).apply {
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(22), size)
         }
-        val fold = label("접기", 13f, 0xFFBBBBBB.toInt()).apply {
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-            background = rounded(0xFF2C2C2E.toInt(), dp(8))
-            setOnClickListener { expanded = false; applyExpanded() }
+        icAuto = icon(RoundIcon.Kind.PLAY) { toggleRunning() }
+        icSpin = icon(RoundIcon.Kind.SPIN) { toggleSpin() }
+        icEnemy = icon(RoundIcon.Kind.TARGET) { toggleEnemy() }
+        icSet = icon(RoundIcon.Kind.SLIDERS) {
+            val box = settingsBox ?: return@icon
+            box.visibility = if (box.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            updateUi()
         }
-        val header = LinearLayout(this).apply {
+        val close = icon(RoundIcon.Kind.CLOSE) {
+            expanded = false; settingsBox?.visibility = View.GONE; applyExpanded()
+        }
+        val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(title); addView(fold)
+            addView(grip); addView(icAuto); addView(icSpin); addView(icEnemy); addView(icSet); addView(close)
         }
 
-        autoBtn = wideButton { toggleRunning() }
-        autoStatus = label("", 11f, 0xFF9A9A9A.toInt()).apply { setPadding(dp(2), dp(4), 0, dp(10)) }
-        spinBtn = wideButton { toggleSpin() }
+        autoStatus = label("", 11f, 0xFF9A9A9A.toInt()).apply { setPadding(dp(4), dp(6), dp(4), 0) }
 
+        // 설정(슬라이더) — 슬라이더 아이콘을 누르면 펼쳐짐
         val r0 = prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT)
         val s0 = prefs.getInt(KEY_SPEED, SPEED_DEFAULT).coerceIn(SPEED_MIN, SPEED_MAX)
-        radiusLabel = label("", 12f, 0xFFDDDDDD.toInt()).apply { setPadding(dp(2), dp(12), 0, 0) }
-        speedLabelView = label("", 12f, 0xFFDDDDDD.toInt()).apply { setPadding(dp(2), dp(8), 0, 0) }
+        radiusLabel = label("", 12f, 0xFFDDDDDD.toInt()).apply { setPadding(dp(4), dp(10), 0, 0) }
+        speedLabelView = label("", 12f, 0xFFDDDDDD.toInt()).apply { setPadding(dp(4), dp(6), 0, 0) }
         val radiusBar = slider(RADIUS_MIN, RADIUS_MAX, r0) {
             prefs.edit().putInt(KEY_RADIUS, it).apply(); updateUi()
         }
         val speedBar = slider(SPEED_MIN, SPEED_MAX, s0) {
             prefs.edit().putInt(KEY_SPEED, it).apply(); updateUi()
         }
+        val lpRow = { LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT) }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            addView(radiusLabel, lpRow()); addView(radiusBar, lpRow())
+            addView(speedLabelView, lpRow()); addView(speedBar, lpRow())
+        }
+        settingsBox = box
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(12))
-            background = rounded(0xF0161616.toInt(), dp(16), 0xFF333333.toInt())
-            addView(header, lpRow())
-            addView(View(context).apply { setBackgroundColor(0xFF2E2E2E.toInt()) },
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)).apply {
-                    topMargin = dp(6); bottomMargin = dp(10)
-                })
-            addView(autoBtn, lpRow())
+            setPadding(dp(6), dp(6), dp(10), dp(8))
+            background = rounded(0xF0161616.toInt(), dp(26), 0xFF333333.toInt())
+            addView(row, lpRow())
             addView(autoStatus, lpRow())
-            addView(spinBtn, lpRow())
-            addView(radiusLabel, lpRow())
-            addView(radiusBar, lpRow())
-            addView(speedLabelView, lpRow())
-            addView(speedBar, lpRow())
+            addView(box, lpRow())
         }
-        // 가로 화면에서도 깨지지 않게 폭을 고정
-        val lp = overlayParams(dp(248), WindowManager.LayoutParams.WRAP_CONTENT)
-        makeDraggable(title, root, lp, onDrop = ::savePos)
+        val lp = overlayParams(dp(268), WindowManager.LayoutParams.WRAP_CONTENT)
+        makeDraggable(grip, root, lp, onDrop = ::savePos)
         wm.addView(root, lp)
         panel = root; panelLp = lp
     }
 
+    private fun toggleEnemy() {
+        enemyOn = !enemyOn
+        if (!enemyOn) fx?.setEnemies(emptyList(), 0f)
+        ensureLoop()
+        updateUi()
+    }
+
     private fun updateUi() {
-        styleButton(autoBtn, running, if (running) "자동 플레이 끄기" else "자동 플레이 켜기")
-        autoStatus?.text = when {
-            !running -> "플레이 · 다시 플레이 버튼을 찾아 자동으로 누름"
-            foundNow -> "버튼 발견 · 누름 ${tapDone}회" + (if (tapCancel > 0) " · 막힘 ${tapCancel}" else "")
-            else -> "버튼 찾는 중 · 누름 ${tapDone}회" + (if (tapCancel > 0) " · 막힘 ${tapCancel}" else "")
-        }
-        styleButton(spinBtn, spinOn, when {
-            !spinOn -> "빙글 시작"
-            spinActive -> "빙글 끄기 · 도는 중"
-            else -> "빙글 끄기 · $joyStatus"
-        })
+        icAuto?.active = running
+        icSpin?.active = spinOn
+        icEnemy?.active = enemyOn
+        icSet?.active = settingsBox?.visibility == View.VISIBLE
+        val parts = ArrayList<String>()
+        if (running) parts.add(if (foundNow) "플레이 버튼 발견 · ${tapDone}회" else "플레이 찾는 중 · ${tapDone}회")
+        if (spinOn) parts.add(if (spinActive) "도는 중" else joyStatus)
+        if (enemyOn) parts.add("상대 ${enemyCount}명")
+        autoStatus?.text = if (parts.isEmpty()) "자동 플레이 · 빙글 · 상대 표시 · 설정" else parts.joinToString("  ·  ")
         radiusLabel?.text = "반지름  ${radiusLabel(prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT))}"
         speedLabelView?.text = "속도  ${speedLabel(prefs.getInt(KEY_SPEED, SPEED_DEFAULT))}"
         fx?.let {
@@ -514,7 +537,7 @@ class ReadyService : AccessibilityService() {
             if (it.loading != searching) { it.loading = searching; it.invalidate() }
         }
         (bubble?.background as? GradientDrawable)?.setStroke(
-            dp(2), if (running || spinOn) Color.WHITE else 0xFF5A5A5A.toInt()
+            dp(2), if (running || spinOn || enemyOn) Color.WHITE else 0xFF5A5A5A.toInt()
         )
     }
 
@@ -550,24 +573,28 @@ class ReadyService : AccessibilityService() {
 
     /** 자동 플레이나 빙글이 켜져 있으면 0.7초마다 화면 확인 */
     private fun ensureLoop() {
-        if (!loopOn && (running || spinOn)) { loopOn = true; main.post(tick) }
+        if (!loopOn && (running || spinOn || enemyOn)) { loopOn = true; main.post(tick) }
     }
 
     private val tick = object : Runnable {
         override fun run() {
-            if (!running && !spinOn) { loopOn = false; return }
+            if (!running && !spinOn && !enemyOn) { loopOn = false; return }
             safe("감시") {
                 if (inGame && !busy) {
                     busy = true
                     val wantBtn = running || spinOn   // 빙글 중에도 '게임 끝' 판단용으로 버튼을 찾음
                     val wantJoy = spinOn
+                    val wantEnemy = enemyOn
                     capture { bmp ->
                         var btn: Pair<Int, Int>? = null
                         var joy: Triple<Int, Int, Int>? = null
+                        var foes: List<Pair<Int, Int>> = emptyList()
+                        var foeSize = 0f
                         try {
                             if (bmp != null) {
                                 if (wantBtn) btn = Detector.findPlayButton(bmp)
                                 if (wantJoy) joy = Detector.findJoystick(bmp)
+                                if (wantEnemy) { foes = Detector.findEnemies(bmp); foeSize = bmp.height * 0.10f }
                             }
                         } catch (e: Throwable) {
                             CrashLog.write(this@ReadyService, "오류(찾기)", e)
@@ -576,6 +603,7 @@ class ReadyService : AccessibilityService() {
                             busy = false
                             safe("감시2") {
                                 if (wantJoy) onJoy(joy, btn)
+                                if (wantEnemy && enemyOn) { enemyCount = foes.size; fx?.setEnemies(foes, foeSize); Log.i("BR", "foes=$foes") }
                                 if (running) onFound(btn)
                                 updateUi()
                             }
@@ -583,7 +611,7 @@ class ReadyService : AccessibilityService() {
                     }
                 }
             }
-            main.postDelayed(this, INTERVAL_MS)
+            main.postDelayed(this, if (enemyOn) 340L else INTERVAL_MS)
         }
     }
 

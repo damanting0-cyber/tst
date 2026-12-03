@@ -23,6 +23,7 @@ class GameApp : Activity() {
         private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE; textAlign = Paint.Align.CENTER; isFakeBoldText = true
         }
+        private val red = Paint().apply { color = Color.rgb(235, 23, 45) }
         private val joy = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(30, 110, 230) }
         private var taps = 0
         private var moves = 0
@@ -38,8 +39,12 @@ class GameApp : Activity() {
                 text.textSize = r.height() * 0.45f
                 c.drawText("PLAY $taps", r.centerX(), r.centerY() + text.textSize * 0.35f, text)
             }
-            postInvalidateDelayed(200)
+            postInvalidateDelayed(50)
             c.drawCircle(width * 0.115f, height * 0.87f, height * 0.06f, joy)
+            // 움직이는 '상대' 체력바 (테스트용)
+            val t = android.os.SystemClock.uptimeMillis() / 1000.0
+            val ex = (width * (0.5 + 0.25 * Math.sin(t))).toFloat()
+            c.drawRect(ex - width * 0.03f, height * 0.30f, ex + width * 0.03f, height * 0.32f, red)
         }
 
         override fun onTouchEvent(e: MotionEvent): Boolean {

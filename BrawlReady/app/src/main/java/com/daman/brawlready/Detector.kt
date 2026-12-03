@@ -105,7 +105,8 @@ object Detector {
     fun findJoystick(bmp: Bitmap): Triple<Int, Int, Int>? {
         val W = bmp.width; val H = bmp.height
         val step = maxOf(3, W / 500)
-        return blobs(bmp, 0, (H * 0.45).toInt(), (W * 0.45).toInt(), H, step, ::isJoyBlue)
+        // 조이스틱은 항상 화면 왼쪽 아래 → 왼쪽 35%, 아래 60%만 탐색
+        return blobs(bmp, 0, (H * 0.40).toInt(), (W * 0.35).toInt(), H, step, ::isJoyBlue)
             .filter { b ->
                 val aspect = b.w.toDouble() / b.h
                 aspect in 0.8..1.25 && b.fill in 0.55..0.92 &&
@@ -129,5 +130,27 @@ object Detector {
             }
         }
         return tot == 0 || hit.toDouble() / tot < 0.35
+    }
+
+    /** 상대 체력바: 진한 빨강 가는 가로 막대 */
+    private fun isEnemyRed(c: Int): Boolean {
+        val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
+        return r > 195 && g < 75 && b < 95 && r - g > 140
+    }
+
+    /** 상대 브롤러 위치들 (체력바 바로 아래 몸통 중심). 위쪽 상대 초상화·오른쪽 아래 공격 버튼 영역은 제외 */
+    fun findEnemies(bmp: Bitmap): List<Pair<Int, Int>> {
+        val W = bmp.width; val H = bmp.height
+        val step = maxOf(2, W / 850)
+        return blobs(bmp, 0, (H * 0.03).toInt(), W, (H * 0.97).toInt(), step, ::isEnemyRed)
+            .filter { b ->
+                val aspect = b.w.toDouble() / b.h
+                b.w >= W * 0.015 && b.h <= H * 0.03 && aspect >= 3.0 && b.fill >= 0.5 &&
+                    !(b.cx > W * 0.84 && b.cy < H * 0.12) &&
+                    !(b.cx > W * 0.72 && b.cy > H * 0.60)
+            }
+            .sortedByDescending { it.count }
+            .take(5)
+            .map { it.cx to (it.cy + H * 0.075).toInt() }
     }
 }
