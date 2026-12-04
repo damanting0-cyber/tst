@@ -147,7 +147,8 @@ object Detector {
                 val aspect = b.w.toDouble() / b.h
                 b.w >= W * 0.015 && b.h <= H * 0.03 && aspect >= 3.0 && b.fill >= 0.5 &&
                     !(b.cx > W * 0.84 && b.cy < H * 0.12) &&
-                    !(b.cx > W * 0.72 && b.cy > H * 0.60)
+                    !(b.cx > W * 0.72 && b.cy > H * 0.60) &&
+                    whiteAbove(bmp, b) >= 0.03
             }
             .sortedByDescending { it.count }
             .take(5)
@@ -178,5 +179,39 @@ object Detector {
             val aspect = b.w.toDouble() / b.h
             aspect in 0.7..1.4 && b.fill >= 0.45 && b.h >= H * 0.04
         }
+    }
+
+    /** 진짜 상대 체력바 위에는 흰 글씨(이름·체력 숫자)가 있음 */
+    private fun whiteAbove(bmp: Bitmap, b: Blob): Double {
+        val H = bmp.height
+        val y0 = (b.cy - H * 0.055).toInt().coerceAtLeast(0)
+        val y1 = (b.cy - b.h).coerceAtLeast(0)
+        val x0 = (b.minX * b.step).coerceAtLeast(0); val x1 = ((b.maxX + 1) * b.step).coerceAtMost(bmp.width)
+        var hit = 0; var tot = 0
+        var y = y0
+        while (y < y1) {
+            var x = x0
+            while (x < x1) {
+                tot++; if (isWhite(bmp.getPixel(x, y))) hit++
+                x += 2
+            }
+            y += 2
+        }
+        return if (tot == 0) 0.0 else hit.toDouble() / tot
+    }
+
+    /** 위쪽 초상화 6칸 위치 (왼쪽 3 = 우리 팀, 오른쪽 3 = 상대 팀). 화면 높이 기준 비율 */
+    fun portraitBoxes(W: Int, H: Int): List<Pair<Boolean, android.graphics.Rect>> {
+        val size = (H * 0.071).toInt(); val gap = H * 0.0975; val top = (H * 0.017).toInt()
+        val out = ArrayList<Pair<Boolean, android.graphics.Rect>>()
+        for (i in 0 until 3) {
+            val l = (H * 0.133 + gap * i).toInt()
+            out.add(false to android.graphics.Rect(l, top, l + size, top + size))
+        }
+        for (i in 0 until 3) {
+            val r = (W - H * 0.031 - gap * (2 - i)).toInt()
+            out.add(true to android.graphics.Rect(r - size, top, r, top + size))
+        }
+        return out
     }
 }

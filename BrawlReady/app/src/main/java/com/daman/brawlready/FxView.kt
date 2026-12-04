@@ -28,7 +28,7 @@ class FxView(ctx: Context) : View(ctx) {
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 
     // 상대 표시: 감지 사이(약 0.35초)를 부드럽게 이어서 따라다니는 빨간 정사각형
-    private class Foe(var fx: Float, var fy: Float, var tx: Float, var ty: Float, var t0: Long, var miss: Int = 0, var lerp: Float = 330f)
+    private class Foe(var fx: Float, var fy: Float, var tx: Float, var ty: Float, var t0: Long, var miss: Int = 0, var lerp: Float = 330f, var hits: Int = 1)
     private val foes = ArrayList<Foe>()
     private var foeSize = 0f
     private val foeEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -42,7 +42,10 @@ class FxView(ctx: Context) : View(ctx) {
     }
 
     /** 새 감지 결과: 가까운 기존 표시와 짝지어 그 자리에서 새 위치로 미끄러지게 */
-    fun setEnemies(pts: List<Pair<Int, Int>>, size: Float, lerpMs: Float = 330f, missLimit: Int = 2) {
+    private var minHits = 2
+
+    fun setEnemies(pts: List<Pair<Int, Int>>, size: Float, lerpMs: Float = 330f, missLimit: Int = 2, needHits: Int = 2) {
+        minHits = needHits
         val now = SystemClock.uptimeMillis()
         if (size > 0f) foeSize = size
         val used = HashSet<Foe>()
@@ -53,7 +56,7 @@ class FxView(ctx: Context) : View(ctx) {
             val d = near?.let { val (px, py) = foePos(it, now); Math.hypot((px - x).toDouble(), (py - y).toDouble()) }
             if (near != null && d != null && d < width * 0.15) {
                 val (px, py) = foePos(near, now)
-                near.fx = px; near.fy = py; near.tx = x.toFloat(); near.ty = y.toFloat(); near.t0 = now; near.miss = 0; near.lerp = lerpMs
+                near.fx = px; near.fy = py; near.tx = x.toFloat(); near.ty = y.toFloat(); near.t0 = now; near.miss = 0; near.lerp = lerpMs; near.hits++
                 used.add(near)
             } else {
                 val f = Foe(x.toFloat(), y.toFloat(), x.toFloat(), y.toFloat(), now, 0, lerpMs)
@@ -64,6 +67,15 @@ class FxView(ctx: Context) : View(ctx) {
         val it = foes.iterator()
         while (it.hasNext()) { val f = it.next(); if (f !in used && ++f.miss >= missLimit) it.remove() }
         postInvalidateOnAnimation()
+    }
+
+    /** 초상화 아래 브롤러 이름표 */
+    class Tag(val x: Float, val y: Float, val text: String, val enemy: Boolean)
+    var tags: List<Tag> = emptyList()
+        set(v) { field = v; postInvalidateOnAnimation() }
+    private val tagBg = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val tagText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE; textSize = 11f * density; textAlign = Paint.Align.CENTER; isFakeBoldText = true
     }
 
     private class Ripple(val x: Float, val y: Float, val start: Long, val big: Boolean)
@@ -116,10 +128,19 @@ class FxView(ctx: Context) : View(ctx) {
         if (foes.isNotEmpty() && foeSize > 0f) {
             val h = foeSize / 2
             for (fo in foes) {
+                if (fo.hits < minHits) continue   // 여러 번 연속 보인 것만 표시 (순간 오인식 무시)
                 val (x, y) = foePos(fo, now)
                 c.drawRect(x - h, y - h, x + h, y + h, foeFill)
                 c.drawRect(x - h, y - h, x + h, y + h, foeEdge)
             }
+        }
+
+        for (t in tags) {
+            val w = tagText.measureText(t.text) + 12f * density
+            val h = 18f * density
+            tagBg.color = if (t.enemy) Color.argb(220, 150, 20, 60) else Color.argb(220, 30, 60, 150)
+            c.drawRoundRect(t.x - w / 2, t.y, t.x + w / 2, t.y + h, 6f * density, 6f * density, tagBg)
+            c.drawText(t.text, t.x, t.y + h * 0.7f, tagText)
         }
 
         if (joyR > 0f) {

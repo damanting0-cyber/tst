@@ -51,7 +51,7 @@ jobs:
             adb shell input swipe 500 120 500 120 900; sleep 4
             adb shell input tap 500 120; sleep 12
             adb logcat -d -b crash > crash.txt || true
-            adb logcat -d -s BR:I FAKE:I | grep -vE 'found=|move#|foes=' | grep -vE 'move#[0-9]*[1-9]5 ' | tail -120 > log.txt || true
+            adb logcat -d -s BR:I FAKE:I | grep -vE 'found=|move#|foes=|user touch|observeTouches' | grep -vE 'move#[0-9]*[1-9]5 ' | tail -120 > log.txt || true
             adb shell dumpsys activity activities | grep -iE "topResumedActivity" > top.txt || true
 
       - name: Publish result

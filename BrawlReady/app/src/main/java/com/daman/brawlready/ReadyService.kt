@@ -87,6 +87,8 @@ class ReadyService : AccessibilityService() {
     private var settingsBox: View? = null
     private var enemyOn = false
     private var enemyCount = 0
+    private var lastBrawlerScan = 0L
+    private var foeNames = ""
     private var autoBtn: TextView? = null
     private var autoStatus: TextView? = null
     private var spinBtn: TextView? = null
@@ -479,7 +481,7 @@ class ReadyService : AccessibilityService() {
             addView(grip); addView(icAuto); addView(icSpin); addView(icEnemy); addView(icSet); addView(close)
         }
 
-        autoStatus = label("", 11f, 0xFF9A9A9A.toInt()).apply { setPadding(dp(4), dp(6), dp(4), 0) }
+        autoStatus = label("", 11f, 0xFF9A9A9A.toInt()).apply { setPadding(dp(4), dp(6), dp(4), 0); isSingleLine = false; maxLines = 3 }
 
         // 설정(슬라이더) — 슬라이더 아이콘을 누르면 펼쳐짐
         val r0 = prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT)
@@ -524,12 +526,16 @@ class ReadyService : AccessibilityService() {
     private fun toggleEnemy() {
         enemyOn = !enemyOn
         if (enemyOn) {
+            // 브롤러 정보 준비 (처음 한 번 내려받음)
+            Thread { BrawlerDb.ensure(applicationContext); main.post { updateUi() } }.start()
             // 실시간(화면 녹화 방식) 시작 요청 → 허용 창이 뜸. 거절하면 1초 3번 방식으로 계속
             if (!CaptureService.running) safe("실시간요청") {
                 startActivity(Intent(this, CaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         } else {
             fx?.setEnemies(emptyList(), 0f)
+            fx?.tags = emptyList()
+            foeNames = ""
             runCatching { stopService(Intent(this, CaptureService::class.java)) }
         }
         ensureLoop()
@@ -537,6 +543,16 @@ class ReadyService : AccessibilityService() {
     }
 
     fun onCaptureStarted() { updateUi() }
+
+    /** 초상화 아래 이름표 + 상태줄에 상대 브롤러 이름 */
+    private fun showNames(res: List<Triple<android.graphics.Rect, Boolean, BrawlerDb.Brawler?>>) {
+        if (!enemyOn) return
+        fx?.tags = res.mapNotNull { (r, enemy, b) ->
+            b?.let { FxView.Tag(r.exactCenterX(), r.bottom + dp(4).toFloat(), "${it.name} · ${it.role}", enemy) }
+        }
+        foeNames = res.filter { it.second }.joinToString(", ") { it.third?.name ?: "?" }
+        updateUi()
+    }
 
     fun onCaptureEnded(denied: Boolean) {
         if (denied) toast("화면 공유를 거절해서 1초에 3번씩 찾아요")
@@ -549,7 +565,7 @@ class ReadyService : AccessibilityService() {
         if (!enemyOn || !inGame) { fx?.setEnemies(emptyList(), 0f); return@safe }
         val changed = enemyCount != foes.size
         enemyCount = foes.size
-        fx?.setEnemies(foes, size, lerpMs = 45f, missLimit = 4)
+        fx?.setEnemies(foes, size, lerpMs = 45f, missLimit = 4, needHits = 4)
         if (changed) updateUi()
     }
 
@@ -561,7 +577,10 @@ class ReadyService : AccessibilityService() {
         val parts = ArrayList<String>()
         if (running) parts.add(if (foundNow) "플레이 버튼 발견 · ${tapDone}회" else "플레이 찾는 중 · ${tapDone}회")
         if (spinOn) parts.add(if (spinActive) "도는 중" else joyStatus)
-        if (enemyOn) parts.add("상대 ${enemyCount}명" + if (CaptureService.running) " · 실시간" else " · 1초 3번")
+        if (enemyOn) {
+            parts.add("상대 ${enemyCount}명" + if (CaptureService.running) " · 실시간" else " · 1초 3번")
+            parts.add(if (BrawlerDb.list.isEmpty()) BrawlerDb.status else if (foeNames.isNotEmpty()) "상대 브롤러: $foeNames" else BrawlerDb.status)
+        }
         autoStatus?.text = if (parts.isEmpty()) "자동 플레이 · 빙글 · 상대 표시 · 설정" else parts.joinToString("  ·  ")
         radiusLabel?.text = "반지름  ${radiusLabel(prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT))}"
         speedLabelView?.text = "속도  ${speedLabel(prefs.getInt(KEY_SPEED, SPEED_DEFAULT))}"
@@ -620,11 +639,16 @@ class ReadyService : AccessibilityService() {
                     val savedSnap = joySaved
                     val activeSnap = spinActive
                     val wantEnemy = enemyOn && !CaptureService.running
+                    // 3초마다 위쪽 초상화로 브롤러 이름 확인
+                    val wantBrawler = enemyOn && BrawlerDb.list.isNotEmpty() &&
+                        SystemClock.uptimeMillis() - lastBrawlerScan > 3000
+                    if (wantBrawler) lastBrawlerScan = SystemClock.uptimeMillis()
                     capture { bmp ->
                         var btn: Pair<Int, Int>? = null
                         var joy: Triple<Int, Int, Int>? = null
                         var foes: List<Pair<Int, Int>> = emptyList()
                         var foeSize = 0f
+                        var names: List<Triple<android.graphics.Rect, Boolean, BrawlerDb.Brawler?>>? = null
                         try {
                             if (bmp != null) {
                                 if (wantBtn) btn = Detector.findPlayButton(bmp)
@@ -637,6 +661,10 @@ class ReadyService : AccessibilityService() {
                                     } else Detector.findJoystick(bmp)
                                 }
                                 if (wantEnemy) { foes = Detector.findEnemies(bmp); foeSize = bmp.height * 0.10f }
+                                if (wantBrawler) names = Detector.portraitBoxes(bmp.width, bmp.height).map { (enemy, r) ->
+                                    val crop = Bitmap.createBitmap(bmp, r.left, r.top, r.width(), r.height())
+                                    Triple(r, enemy, BrawlerDb.match(crop).also { crop.recycle() })
+                                }
                             }
                         } catch (e: Throwable) {
                             CrashLog.write(this@ReadyService, "오류(찾기)", e)
@@ -645,6 +673,7 @@ class ReadyService : AccessibilityService() {
                             busy = false
                             safe("감시2") {
                                 if (wantJoy) onJoy(joy, btn)
+                                names?.let { showNames(it) }
                                 if (wantEnemy && enemyOn) { enemyCount = foes.size; fx?.setEnemies(foes, foeSize); Log.i("BR", "foes=$foes") }
                                 if (running) onFound(btn)
                                 updateUi()
