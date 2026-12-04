@@ -70,6 +70,11 @@ class CarNotificationListener : NotificationListenerService() {
         val cars = store.cars()
         if (cars.isNotEmpty() && hit.index < 0) return   // 등록 차량만
 
+        // 인식한 원래 알림(노크타운 등)은 알림창에서 지움
+        if (store.removeOriginal) {
+            try { cancelNotification(sbn.key) } catch (_: Exception) { }
+        }
+
         // 같은 내용이 60초 안에 또 오면 무시
         val key = "${hit.type}|${hit.plate.ifEmpty { full }}"
         val t = System.currentTimeMillis()

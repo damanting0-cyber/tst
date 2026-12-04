@@ -127,7 +127,7 @@ class MainActivity : Activity() {
 
         // ── 설정 ──
         val inKw: EditText; val outKw: EditText; val app: EditText; val plates: EditText
-        val ttsSw: Switch; val notiSw: Switch
+        val ttsSw: Switch; val notiSw: Switch; val removeSw: Switch
         card(root).apply {
             addView(title("설정"))
             plates = field(this, "우리 집 차량", "12가3456=아빠, 5678=엄마", store.myPlates)
@@ -136,6 +136,7 @@ class MainActivity : Activity() {
             outKw = field(this, "출차 키워드", "출차, 나갔", store.outKeywords)
             ttsSw = switch(this, "음성으로 읽어주기", store.ttsOn)
             notiSw = switch(this, "알림 띄우기", store.notifyOn)
+            removeSw = switch(this, "아파트 앱 원래 알림 자동 삭제", store.removeOriginal)
             addView(primaryButton("저장") {
                 store.inKeywords = inKw.text.toString()
                 store.outKeywords = outKw.text.toString()
@@ -143,6 +144,7 @@ class MainActivity : Activity() {
                 store.myPlates = plates.text.toString()
                 store.ttsOn = ttsSw.isChecked
                 store.notifyOn = notiSw.isChecked
+                store.removeOriginal = removeSw.isChecked
                 CarNotificationListener.postStatus(this@MainActivity, store)
                 toast("저장했습니다")
             }.margin(top = 12))

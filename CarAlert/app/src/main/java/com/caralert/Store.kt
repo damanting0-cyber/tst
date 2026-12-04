@@ -70,6 +70,11 @@ class Store(ctx: Context) {
         get() = prefs.getBoolean("tts", true)
         set(v) = prefs.edit().putBoolean("tts", v).apply()
 
+    /** 인식한 아파트 앱 원래 알림을 자동으로 지울지 */
+    var removeOriginal: Boolean
+        get() = prefs.getBoolean("remove_original", true)
+        set(v) = prefs.edit().putBoolean("remove_original", v).apply()
+
     var notifyOn: Boolean
         get() = prefs.getBoolean("notify", true)
         set(v) = prefs.edit().putBoolean("notify", v).apply()
