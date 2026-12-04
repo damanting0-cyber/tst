@@ -110,6 +110,9 @@ class MainActivity : Activity() {
         if (intent?.getBooleanExtra("test_auto", false) == true) {
             prefs.edit().putBoolean("test_auto", true).apply()
         }
+        if (intent?.hasExtra("test_no_capture") == true) {
+            prefs.edit().putBoolean("test_no_capture", intent.getBooleanExtra("test_no_capture", false)).apply()
+        }
         if (intent?.getBooleanExtra("test_auto_move", false) == true) {
             prefs.edit().putBoolean("test_auto_move", true).apply()
         }

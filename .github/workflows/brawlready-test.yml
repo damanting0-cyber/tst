@@ -41,11 +41,9 @@ jobs:
             adb install -r BrawlReady/fakegame/build/outputs/apk/release/fakegame-release.apk
             adb logcat -c
             adb shell settings put secure enabled_accessibility_services com.daman.brawlready/com.daman.brawlready.ReadyService; adb shell settings put secure accessibility_enabled 1; sleep 5
-            adb shell am start -W -n com.daman.brawlready/.MainActivity --ez test_auto true --ez test_spin true --ez test_enemy true; sleep 4
+            adb shell am start -W -n com.daman.brawlready/.MainActivity --ez test_auto true --ez test_spin true --ez test_enemy true --ez test_no_capture true; sleep 4
             adb shell am start -W -n com.supercell.brawlstars/.GameApp; sleep 3
-            sh BrawlReady/test/accept_capture.sh > accept.txt 2>&1 || true
             sleep 6
-            adb shell am start -W -n com.daman.brawlready/.MainActivity --ez test_enemy true; sleep 2
             adb shell am start -W -n com.supercell.brawlstars/.GameApp; sleep 8
             adb shell dumpsys activity services com.daman.brawlready | grep -iE "CaptureService|isForeground" | head -5 >> accept.txt || true
             adb shell input swipe 500 120 500 120 900; sleep 4

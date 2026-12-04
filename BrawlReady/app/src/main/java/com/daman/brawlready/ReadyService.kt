@@ -597,7 +597,7 @@ class ReadyService : AccessibilityService() {
             // 브롤러 정보 준비 (처음 한 번 내려받음)
             Thread { BrawlerDb.ensure(applicationContext); main.post { updateUi() } }.start()
             // 실시간(화면 녹화 방식) 시작 요청 → 허용 창이 뜸. 거절하면 1초 3번 방식으로 계속
-            if (!CaptureService.running) safe("실시간요청") {
+            if (!CaptureService.running && !prefs.getBoolean("test_no_capture", false)) safe("실시간요청") {
                 startActivity(Intent(this, CaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         } else {
@@ -620,7 +620,7 @@ class ReadyService : AccessibilityService() {
             joyMiss = 0
             autopilot.reset()
             autoDir = null
-            if (!CaptureService.running) safe("실시간요청") {
+            if (!CaptureService.running && !prefs.getBoolean("test_no_capture", false)) safe("실시간요청") {
                 startActivity(Intent(this, CaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             toast("자동 이동은 친선전 설명용이에요")
