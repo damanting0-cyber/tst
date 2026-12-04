@@ -93,6 +93,7 @@ class ReadyService : AccessibilityService() {
     var autoOn = false
         private set
     private var autoDir: Double? = null
+    private var lastAutoLog = 0L
     private val autopilot = Autopilot()
     private var icRoute: RoundIcon? = null
     private var keepLabel: TextView? = null
@@ -641,7 +642,7 @@ class ReadyService : AccessibilityService() {
         if (!autoOn || !inGame) return@safe
         val keep = prefs.getInt(KEY_KEEP, KEEP_DEFAULT) / 100f
         autoDir = autopilot.update(W, H, self, foes, bushes, gas, keep)
-        if (SystemClock.uptimeMillis() % 7 == 0L) Log.i("BR", "auto mode=${autopilot.mode} dir=$autoDir bushes=${autopilot.bushes.size} self=$self foes=${foes.size}")
+        if (SystemClock.uptimeMillis() - lastAutoLog > 1000) { lastAutoLog = SystemClock.uptimeMillis(); Log.i("BR", "auto active=$spinActive mode=${autopilot.mode} dir=$autoDir bushes=${autopilot.bushes.size} self=$self foes=${foes.size}") }
         val ap = autopilot
         fx?.auto = FxView.AutoViz(
             ap.self.first, ap.self.second, ap.keepDist, ap.dir, ap.target,
