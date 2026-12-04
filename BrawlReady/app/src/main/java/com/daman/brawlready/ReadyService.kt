@@ -688,7 +688,7 @@ class ReadyService : AccessibilityService() {
         val parts = ArrayList<String>()
         if (running) parts.add(if (foundNow) "플레이 버튼 발견 · ${tapDone}회" else "플레이 찾는 중 · ${tapDone}회")
         if (spinOn) parts.add(if (spinActive) "도는 중" else joyStatus)
-        if (autoOn) parts.add(if (spinActive) "자동: ${autopilot.mode} · 부쉬 ${autopilot.bushes.size}개 기억" else "자동: $joyStatus")
+        if (autoOn) parts.add(if (spinActive) "자동: ${autopilot.mode} · 부쉬 ${autopilot.bushCount}칸 기억" else "자동: $joyStatus")
         if (enemyOn) {
             parts.add("상대 ${enemyCount}명" + if (CaptureService.running) " · 실시간" else " · 1초 3번")
             parts.add(if (BrawlerDb.list.isEmpty()) BrawlerDb.status else if (foeNames.isNotEmpty()) "상대 브롤러: $foeNames" else BrawlerDb.status)
