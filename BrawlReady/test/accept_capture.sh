@@ -3,7 +3,7 @@
 for i in 1 2 3 4 5 6; do
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
-  for label in "Entire screen" "Share entire screen" "Start now" "Share screen" "Start" "Next" "A single app"; do
+  for label in "Share screen" "Start now" "Start recording" "Start" "Share" "Entire screen" "A single app"; do
     b=$(grep -o "text=\"$label\"[^>]*bounds=\"\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]\"" /tmp/ui.xml | head -1 | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]')
     if [ -n "$b" ]; then
       set -- $(echo "$b" | tr '[],' '   ')
@@ -16,4 +16,4 @@ for i in 1 2 3 4 5 6; do
   done
   grep -q "MediaProjection\|Start recording\|Share your screen\|start recording\|Start sharing" /tmp/ui.xml || { grep -q "brawlstars\|FakeGame" /tmp/ui.xml && break; }
 done
-grep -o 'text="[^"]*"' /tmp/ui.xml | head -20
+grep -o 'text="[^"]*"[^>]*bounds="[^"]*"' /tmp/ui.xml | grep -v 'text=""' | head -20
