@@ -32,6 +32,8 @@ class Autopilot {
     }
 
     private var prevBush: List<Detector.Bush> = emptyList()
+    private var prevThumb: IntArray? = null
+    private var lastShift = 0 to 0
     private var prevEnemy: Pair<Float, Float>? = null
     private var enemyVx = 0f; private var enemyVy = 0f
     private var lastT = 0L
@@ -50,7 +52,7 @@ class Autopilot {
     val bushCount get() = cells.count { (k, c) -> c.seen >= 2 && c.hit * 2 >= c.seen }
 
     fun reset() {
-        camX = 0f; camY = 0f; camVx = 0f; camVy = 0f; cells.clear(); prevBush = emptyList()
+        camX = 0f; camY = 0f; camVx = 0f; camVy = 0f; cells.clear(); prevBush = emptyList(); prevThumb = null; lastShift = 0 to 0
         prevEnemy = null; enemyVx = 0f; enemyVy = 0f; lastT = 0L; mode = "대기"; target = null; dir = null
     }
 
@@ -83,7 +85,7 @@ class Autopilot {
 
     fun update(
         W: Int, H: Int, viewL: Int, viewR: Int, enemies: List<Pair<Int, Int>>,
-        bushNow: List<Detector.Bush>, bushPts: List<Long>, ptStep: Int,
+        bushNow: List<Detector.Bush>, bushPts: List<Long>, ptStep: Int, thumb: IntArray?,
         gas: List<Pair<Int, Int>>, keepRatio: Float
     ): Double? {
         val now = SystemClock.uptimeMillis()
@@ -95,7 +97,9 @@ class Autopilot {
         self = sx to sy
         keepDist = H * keepRatio
 
-        val (dx, dy) = trackCamera(bushNow, W)
+        // 카메라 이동: 화면 전체(축소본)를 이전 화면과 겹쳐 보며 가장 잘 맞는 밀림을 찾음. 실패하면 부쉬 짝짓기
+        val (dx, dy) = thumb?.let { trackByImage(it, (viewR - viewL).toFloat() / Detector.TW, (H * 0.92f) / Detector.TH) }
+            ?: trackCamera(bushNow, W)
         if (dt > 0f) { camVx = camVx * 0.7f + dx / dt * 0.3f; camVy = camVy * 0.7f + dy / dt * 0.3f }
         rememberCells(viewL, viewR, H, sx, sy, bushPts, ptStep)
 
@@ -173,6 +177,41 @@ class Autopilot {
         } else lastMoveCheck = 0L
         dir = out
         return out
+    }
+
+    /**
+     * 이전 축소 화면과 지금 화면을 칸 단위로 밀어 보며 차이가 가장 작은 밀림을 고름.
+     * 지난번 밀림 근처(±8칸)를 먼저 보고, 잘 안 맞으면 넓게(±16칸, 2칸 간격) 다시 봄.
+     */
+    private fun trackByImage(cur: IntArray, cw: Float, ch: Float): Pair<Float, Float> {
+        val prev = prevThumb
+        prevThumb = cur
+        if (prev == null) return 0f to 0f
+        fun cost(sx: Int, sy: Int): Int {
+            var sum = 0L; var n = 0
+            val tw = Detector.TW; val th = Detector.TH
+            for (j in maxOf(0, -sy) until minOf(th, th - sy)) {
+                val r0 = j * tw; val r1 = (j + sy) * tw
+                for (i in maxOf(0, -sx) until minOf(tw, tw - sx)) {
+                    sum += kotlin.math.abs(prev[r1 + i + sx] - cur[r0 + i]); n++
+                }
+            }
+            return if (n < tw * th / 3) Int.MAX_VALUE else (sum / n).toInt()
+        }
+        var best = lastShift; var bestC = Int.MAX_VALUE
+        for (sy in lastShift.second - 8..lastShift.second + 8) for (sx in lastShift.first - 8..lastShift.first + 8) {
+            val c = cost(sx, sy); if (c < bestC) { bestC = c; best = sx to sy }
+        }
+        if (bestC > 18) {
+            for (sy in -16..16 step 2) for (sx in -16..16 step 2) {
+                val c = cost(sx, sy); if (c < bestC) { bestC = c; best = sx to sy }
+            }
+        }
+        lastShift = best
+        // 화면 내용이 (sx, sy)칸만큼 밀렸다 = 카메라는 반대로 움직임
+        val dx = -best.first * cw; val dy = -best.second * ch
+        camX += dx; camY += dy
+        return dx to dy
     }
 
     /** 프레임 사이 같은 부쉬끼리 짝지어 화면에서 밀린 양의 중간값 = 카메라 이동량 */

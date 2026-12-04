@@ -131,6 +131,9 @@ class ReadyService : AccessibilityService() {
     private var lastX = 0f
     private var lastY = 0f
     private var joyMiss = 0
+    /** 게임(전투) 중인지: 조이스틱이 보이면 시작, 플레이 버튼이 보이거나 조이스틱이 한참 안 보이면 끝 */
+    private var battle = false
+    private var lastAutoFrame = 0L
     private var joySeen = 0
     private var joyStatus = "조이스틱 찾는 중"
     private var resumeAngle = 0.0
@@ -637,11 +640,12 @@ class ReadyService : AccessibilityService() {
     /** 한 화면 분석 결과 → 자동 이동 두뇌 → 조이스틱 방향 + 설명 화면 */
     fun onAutoFrame(
         W: Int, H: Int, viewL: Int, viewR: Int, foes: List<Pair<Int, Int>>,
-        bushes: List<Detector.Bush>, bushPts: List<Long>, ptStep: Int, gas: List<Pair<Int, Int>>
+        bushes: List<Detector.Bush>, bushPts: List<Long>, ptStep: Int, gas: List<Pair<Int, Int>>, thumb: IntArray? = null
     ) = safe("자동이동") {
-        if (!autoOn || !inGame) return@safe
+        if (!autoOn || !inGame || !battle) return@safe
+        lastAutoFrame = SystemClock.uptimeMillis()
         val keep = prefs.getInt(KEY_KEEP, KEEP_DEFAULT) / 100f
-        autoDir = autopilot.update(W, H, viewL, viewR, foes, bushes, bushPts, ptStep, gas, keep)
+        autoDir = autopilot.update(W, H, viewL, viewR, foes, bushes, bushPts, ptStep, thumb, gas, keep)
         if (SystemClock.uptimeMillis() - lastAutoLog > 1000) {
             lastAutoLog = SystemClock.uptimeMillis()
             Log.i("BR", "auto active=$spinActive mode=${autopilot.mode} dir=$autoDir bushCells=${autopilot.bushCount} foes=${foes.size} view=$viewL..$viewR")
@@ -671,7 +675,7 @@ class ReadyService : AccessibilityService() {
 
     /** 실시간 캡처 결과 (약 30번/초) */
     fun onRealtimeEnemies(foes: List<Pair<Int, Int>>, size: Float) = safe("실시간상대") {
-        if (!enemyOn || !inGame) { fx?.setEnemies(emptyList(), 0f); return@safe }
+        if (!enemyOn || !inGame || (driving && !battle)) { fx?.setEnemies(emptyList(), 0f); return@safe }
         val changed = enemyCount != foes.size
         enemyCount = foes.size
         fx?.setEnemies(foes, size, lerpMs = 45f, missLimit = 4, needHits = 4)
@@ -688,7 +692,7 @@ class ReadyService : AccessibilityService() {
         val parts = ArrayList<String>()
         if (running) parts.add(if (foundNow) "플레이 버튼 발견 · ${tapDone}회" else "플레이 찾는 중 · ${tapDone}회")
         if (spinOn) parts.add(if (spinActive) "도는 중" else joyStatus)
-        if (autoOn) parts.add(if (spinActive) "자동: ${autopilot.mode} · 부쉬 ${autopilot.bushCount}칸 기억" else "자동: $joyStatus")
+        if (autoOn) parts.add(if (spinActive && battle) "자동: ${autopilot.mode} · 부쉬 ${autopilot.bushCount}칸 기억" else "자동: $joyStatus")
         if (enemyOn) {
             parts.add("상대 ${enemyCount}명" + if (CaptureService.running) " · 실시간" else " · 1초 3번")
             parts.add(if (BrawlerDb.list.isEmpty()) BrawlerDb.status else if (foeNames.isNotEmpty()) "상대 브롤러: $foeNames" else BrawlerDb.status)
@@ -763,6 +767,7 @@ class ReadyService : AccessibilityService() {
                         var foeSize = 0f
                         var aVL = 0; var aVR = 0; var aStep = 4
                         var aPts: List<Long> = emptyList()
+                        var aThumb: IntArray? = null
                         var aBush: List<Detector.Bush> = emptyList()
                         var aGas: List<Pair<Int, Int>> = emptyList()
                         var aW = 0; var aH = 0
@@ -773,7 +778,7 @@ class ReadyService : AccessibilityService() {
                                 if (wantJoy) {
                                     joy = if (savedSnap) {
                                         // 기억한 자리만 확인 (돌고 있으면 손잡이가 움직이므로 주변까지)
-                                        val there = if (activeSnap) Detector.joyNear(bmp, jx, jy, (radiusPx() + jr * 2).toInt())
+                                        val there = if (activeSnap) Detector.joyNear(bmp, jx, jy, (radiusPx() + jr * 2).toInt(), jr)
                                                     else Detector.joyAt(bmp, jx, jy, jr)
                                         if (there) Triple(jx, jy, jr) else null
                                     } else Detector.findJoystick(bmp)
@@ -786,6 +791,7 @@ class ReadyService : AccessibilityService() {
                                     aBush = Detector.findBushes(bmp)
                                     aPts = Detector.bushPoints(bmp, vl, vr, (vl + vr) / 2, bmp.height / 2, aStep)
                                     aGas = Detector.findGas(bmp).filter { it.first in vl..vr }
+                                    aThumb = Detector.thumb(bmp, vl, vr)
                                 }
                                 if (wantBrawler) names = Detector.portraitBoxes(bmp.width, bmp.height).map { (enemy, r) ->
                                     val crop = Bitmap.createBitmap(bmp, r.left, r.top, r.width(), r.height())
@@ -800,7 +806,7 @@ class ReadyService : AccessibilityService() {
                             safe("감시2") {
                                 if (wantJoy) onJoy(joy, btn)
                                 names?.let { showNames(it) }
-                                if (wantAutoShot && autoOn) onAutoFrame(aW, aH, aVL, aVR, foes, aBush, aPts, aStep, aGas)
+                                if (wantAutoShot && autoOn) onAutoFrame(aW, aH, aVL, aVR, foes, aBush, aPts, aStep, aGas, aThumb)
                                 if (wantEnemy && enemyOn) { enemyCount = foes.size; fx?.setEnemies(foes, foeSize); Log.i("BR", "foes=$foes") }
                                 if (running) onFound(btn)
                                 updateUi()
@@ -869,37 +875,44 @@ class ReadyService : AccessibilityService() {
     private fun onJoy(j: Triple<Int, Int, Int>?, btn: Pair<Int, Int>?) {
         if (!driving) return
         if (btn != null) {
-            autopilot.reset()
-            joySeen = 0
-            joyStatus = "게임 끝 · 다음 판 대기"
+            // 노란 플레이·다시 플레이 버튼 = 대기 화면(로비·결과) → 손 떼고 대기
+            if (battle) autopilot.reset()
+            battle = false
+            joySeen = 0; joyMiss = 0
+            joyStatus = "대기 화면 · 다음 판 기다리는 중"
             if (spinActive) wantRelease = true
-            fx?.let { it.joyR = 0f; it.invalidate() }
+            fx?.let { it.joyR = 0f; it.auto = null; it.invalidate() }
             return
         }
         if (j == null) {
             joySeen = 0
             joyMiss++
-            joyStatus = "조이스틱 못 찾음"
-            if (spinActive && joyMiss >= 2) wantRelease = true
-            fx?.let { it.joyR = 0f; it.invalidate() }
+            // 앱이 누르는 중에는 손잡이 모양이 바뀌어 못 찾을 수 있음 → 바로 포기하지 않고 약 3초 기다림
+            val limit = if (spinActive) 4 else 2
+            if (joyMiss >= limit) {
+                if (battle) autopilot.reset()
+                battle = false
+                joyStatus = "조이스틱 못 찾음 · 대기"
+                if (spinActive) wantRelease = true
+                fx?.let { it.joyR = 0f; it.auto = null; it.invalidate() }
+            }
             return
         }
         joyMiss = 0
         joySeen++
-        // 감시 장치: 회전 중이라는데 조각이 0.5초 넘게 안 넘어가면(신호 없이 끊긴 경우) 강제로 재시작
         if (spinActive && SystemClock.uptimeMillis() - segT0 > segDur + 500) {
             Log.i("BR", "spin stalled -> restart")
             resumeAngle = currentAngle()
             spinGen++
             endSpin(quiet = true)
-            jx = j.first; jy = j.second; jr = j.third
             startSpin(quiet = true)
             return
         }
         if (!spinActive) {
             if (joySeen < 2) { joyStatus = "조이스틱 확인 중"; return }
-            jx = j.first; jy = j.second; jr = j.third
-            if (!joySaved) saveJoy()
+            battle = true
+            // 기억한 자리가 있으면 그 자리를 그대로 씀 (누를 때 손잡이가 움직여 위치가 흔들리지 않게)
+            if (!joySaved) { jx = j.first; jy = j.second; jr = j.third; saveJoy() }
             fx?.let { it.joyX = jx.toFloat(); it.joyY = jy.toFloat(); it.joyR = jr.toFloat(); it.invalidate() }
             resumeAngle = 0.0
             startSpin()
@@ -1076,7 +1089,8 @@ class ReadyService : AccessibilityService() {
 
         // 자동 이동: 두뇌가 정한 방향으로 손가락을 옮김 (멈춤이면 조이스틱 가운데)
         if (autoOn) {
-            val d = autoDir
+            // 화면 분석이 0.8초 넘게 안 들어오면 옛 방향으로 계속 가지 않고 멈춤
+            val d = if (SystemClock.uptimeMillis() - lastAutoFrame > 800) null else autoDir
             val sx = lastX; val sy = lastY
             val curR = hypot((sx - jx).toDouble(), (sy - jy).toDouble())
             if (d == null) {

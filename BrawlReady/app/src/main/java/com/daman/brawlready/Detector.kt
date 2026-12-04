@@ -178,15 +178,35 @@ object Detector {
     }
 
     /** 돌고 있는 동안: 손잡이가 손가락을 따라 움직이므로 기억한 자리 주변(반경 R)에서만 찾음 */
-    fun joyNear(bmp: Bitmap, cx: Int, cy: Int, R: Int): Boolean {
-        val W = bmp.width; val H = bmp.height
-        val step = maxOf(3, W / 500)
+    fun joyNear(bmp: Bitmap, cx: Int, cy: Int, R: Int, jr: Int): Boolean {
+        // 누르면 손잡이가 진해지고 바깥 링까지 파래져서 모양 검사는 실패함 → 파란 점 개수만 셈
+        val step = maxOf(3, bmp.width / 500)
         val x0 = (cx - R).coerceAtLeast(0); val y0 = (cy - R).coerceAtLeast(0)
-        val x1 = (cx + R).coerceAtMost(W); val y1 = (cy + R).coerceAtMost(H)
-        return blobs(bmp, x0, y0, x1, y1, step, ::isJoyBlue).any { b ->
-            val aspect = b.w.toDouble() / b.h
-            aspect in 0.7..1.4 && b.fill >= 0.45 && b.h >= H * 0.04
+        val x1 = (cx + R).coerceAtMost(bmp.width); val y1 = (cy + R).coerceAtMost(bmp.height)
+        var hit = 0
+        var y = y0
+        while (y < y1) {
+            var x = x0
+            while (x < x1) { if (isJoyBlue(bmp.getPixel(x, y))) hit++; x += step }
+            y += step
         }
+        val knobCells = Math.PI * jr * jr / (step * step)
+        return hit >= knobCells * 0.3
+    }
+
+    /** 카메라 추적용 축소 흑백 화면 (게임 영역만, 가로 96칸 x 세로 40칸) */
+    const val TW = 96
+    const val TH = 40
+    fun thumb(bmp: Bitmap, vl: Int, vr: Int): IntArray {
+        val H = bmp.height
+        val y0 = (H * 0.08).toInt()
+        val cw = (vr - vl).toFloat() / TW; val ch = (H - y0).toFloat() / TH
+        val out = IntArray(TW * TH)
+        for (j in 0 until TH) for (i in 0 until TW) {
+            val c = bmp.getPixel((vl + (i + 0.5f) * cw).toInt().coerceIn(0, bmp.width - 1), (y0 + (j + 0.5f) * ch).toInt().coerceIn(0, H - 1))
+            out[j * TW + i] = (Color.red(c) * 3 + Color.green(c) * 6 + Color.blue(c)) / 10
+        }
+        return out
     }
 
     /** 진짜 상대 체력바 위에는 흰 글씨(이름·체력 숫자)가 있음 */

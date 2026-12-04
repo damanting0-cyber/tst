@@ -173,7 +173,8 @@ class CaptureService : Service() {
                 }
                 val gas = Detector.findGas(b).filter { it.first in vl..vr }.map { (x, y) -> (x * sc).toInt() to (y * sc).toInt() }
                 val W = (b.width * sc).toInt(); val H = (b.height * sc).toInt()
-                main.post { ReadyService.instance?.onAutoFrame(W, H, (vl * sc).toInt(), (vr * sc).toInt(), foes, bushes, pts, (step * sc).toInt(), gas) }
+                val th = Detector.thumb(b, vl, vr)
+                main.post { ReadyService.instance?.onAutoFrame(W, H, (vl * sc).toInt(), (vr * sc).toInt(), foes, bushes, pts, (step * sc).toInt(), gas, th) }
             }
         } catch (e: Throwable) {
             CrashLog.write(this, "오류(실시간찾기)", e)
