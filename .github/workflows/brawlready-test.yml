@@ -44,7 +44,10 @@ jobs:
             adb shell am start -W -n com.daman.brawlready/.MainActivity --ez test_auto true --ez test_spin true --ez test_enemy true; sleep 4
             adb shell am start -W -n com.supercell.brawlstars/.GameApp; sleep 3
             sh BrawlReady/test/accept_capture.sh > accept.txt 2>&1 || true
-            sleep 4
+            sleep 6
+            adb shell am start -W -n com.daman.brawlready/.MainActivity --ez test_enemy true; sleep 2
+            adb shell am start -W -n com.supercell.brawlstars/.GameApp; sleep 8
+            adb shell dumpsys activity services com.daman.brawlready | grep -iE "CaptureService|isForeground" | head -5 >> accept.txt || true
             adb shell input swipe 500 120 500 120 900; sleep 4
             adb shell input tap 500 120; sleep 12
             adb logcat -d -b crash > crash.txt || true
