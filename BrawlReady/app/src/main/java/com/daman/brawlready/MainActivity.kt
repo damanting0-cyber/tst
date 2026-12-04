@@ -110,6 +110,9 @@ class MainActivity : Activity() {
         if (intent?.getBooleanExtra("test_auto", false) == true) {
             prefs.edit().putBoolean("test_auto", true).apply()
         }
+        if (intent?.getBooleanExtra("test_auto_move", false) == true) {
+            prefs.edit().putBoolean("test_auto_move", true).apply()
+        }
         if (intent?.getBooleanExtra("test_enemy", false) == true) {
             prefs.edit().putBoolean("test_enemy", true).apply()
         }

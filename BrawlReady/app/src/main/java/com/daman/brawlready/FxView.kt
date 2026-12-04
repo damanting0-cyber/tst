@@ -27,46 +27,90 @@ class FxView(ctx: Context) : View(ctx) {
     var loading = false
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 
-    // 상대 표시: 감지 사이(약 0.35초)를 부드럽게 이어서 따라다니는 빨간 정사각형
-    private class Foe(var fx: Float, var fy: Float, var tx: Float, var ty: Float, var t0: Long, var miss: Int = 0, var lerp: Float = 330f, var hits: Int = 1)
+    // 상대 표시: 속도를 추정해 감지 사이를 앞질러 예측하고, 매 화면마다 부드럽게 따라감
+    private class Foe(var tx: Float, var ty: Float, var t0: Long) {
+        var dx = tx; var dy = ty          // 화면에 그리는 위치
+        var vx = 0f; var vy = 0f          // 초당 픽셀
+        var miss = 0; var hits = 1
+    }
     private val foes = ArrayList<Foe>()
     private var foeSize = 0f
+    private var minHits = 2
+    private var predictMs = 120f
     private val foeEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; color = Color.rgb(255, 50, 120); strokeWidth = 3f * density   // 파랑을 섞어 체력바로 오인되지 않게
     }
     private val foeFill = Paint().apply { color = Color.argb(40, 255, 50, 120) }
 
-    private fun foePos(f: Foe, now: Long): Pair<Float, Float> {
-        val t = ((now - f.t0) / f.lerp).coerceIn(0f, 1f)
-        return (f.fx + (f.tx - f.fx) * t) to (f.fy + (f.ty - f.fy) * t)
-    }
+    private fun foePos(f: Foe, now: Long): Pair<Float, Float> = f.dx to f.dy
 
-    /** 새 감지 결과: 가까운 기존 표시와 짝지어 그 자리에서 새 위치로 미끄러지게 */
-    private var minHits = 2
-
+    /** 새 감지 결과: 가까운 기존 표시와 짝지어 속도 갱신 */
     fun setEnemies(pts: List<Pair<Int, Int>>, size: Float, lerpMs: Float = 330f, missLimit: Int = 2, needHits: Int = 2) {
         minHits = needHits
+        predictMs = (lerpMs * 2.5f).coerceIn(60f, 400f)
         val now = SystemClock.uptimeMillis()
         if (size > 0f) foeSize = size
         val used = HashSet<Foe>()
         for ((x, y) in pts) {
-            val near = foes.filter { it !in used }.minByOrNull {
-                val (px, py) = foePos(it, now); Math.hypot((px - x).toDouble(), (py - y).toDouble())
-            }
-            val d = near?.let { val (px, py) = foePos(it, now); Math.hypot((px - x).toDouble(), (py - y).toDouble()) }
+            val near = foes.filter { it !in used }.minByOrNull { Math.hypot((it.tx - x).toDouble(), (it.ty - y).toDouble()) }
+            val d = near?.let { Math.hypot((it.tx - x).toDouble(), (it.ty - y).toDouble()) }
             if (near != null && d != null && d < width * 0.15) {
-                val (px, py) = foePos(near, now)
-                near.fx = px; near.fy = py; near.tx = x.toFloat(); near.ty = y.toFloat(); near.t0 = now; near.miss = 0; near.lerp = lerpMs; near.hits++
+                val dt = ((now - near.t0) / 1000f).coerceIn(0.016f, 0.5f)
+                near.vx = near.vx * 0.55f + (x - near.tx) / dt * 0.45f
+                near.vy = near.vy * 0.55f + (y - near.ty) / dt * 0.45f
+                near.tx = x.toFloat(); near.ty = y.toFloat(); near.t0 = now; near.miss = 0; near.hits++
                 used.add(near)
             } else {
-                val f = Foe(x.toFloat(), y.toFloat(), x.toFloat(), y.toFloat(), now, 0, lerpMs)
-                foes.add(f); used.add(f)
+                val nf = Foe(x.toFloat(), y.toFloat(), now)
+                foes.add(nf); used.add(nf)
             }
         }
-        // 두 번 연속 안 보이면 지움
         val it = foes.iterator()
-        while (it.hasNext()) { val f = it.next(); if (f !in used && ++f.miss >= missLimit) it.remove() }
+        while (it.hasNext()) { val fo = it.next(); if (fo !in used && ++fo.miss >= missLimit) it.remove() }
         postInvalidateOnAnimation()
+    }
+
+    // ───── 자동 이동 설명 화면 ─────
+    class AutoViz(
+        val selfX: Float, val selfY: Float, val keep: Float,
+        val dir: Double?, val target: Pair<Float, Float>?,
+        val bushes: List<Triple<Float, Float, Float>>, val gas: List<Pair<Int, Int>>, val mode: String
+    )
+    var auto: AutoViz? = null
+        set(v) { field = v; postInvalidateOnAnimation() }
+    private val autoLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = Color.WHITE; strokeWidth = 2f * density
+        pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f * density, 6f * density), 0f)
+    }
+    private val bushPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = Color.rgb(120, 255, 170); strokeWidth = 2.5f * density
+    }
+    private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = Color.WHITE; strokeWidth = 4f * density; strokeCap = Paint.Cap.ROUND
+    }
+    private val gasPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(170, 190, 80, 255) }
+    private val modeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(200, 0, 0, 0) }
+    private val modeText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE; textSize = 12f * density; textAlign = Paint.Align.CENTER; isFakeBoldText = true
+    }
+
+    private fun drawAuto(c: Canvas, a: AutoViz) {
+        for ((x, y) in a.gas) c.drawCircle(x.toFloat(), y.toFloat(), 3f * density, gasPaint)
+        for ((x, y, r) in a.bushes) c.drawCircle(x, y, r, bushPaint)
+        c.drawCircle(a.selfX, a.selfY, a.keep, autoLine)                 // 상대와 유지할 거리
+        a.target?.let { (tx, ty) -> c.drawLine(a.selfX, a.selfY, tx, ty, autoLine) }
+        a.dir?.let { d ->
+            val L = 60f * density
+            val ex = a.selfX + (L * Math.cos(d)).toFloat(); val ey = a.selfY + (L * Math.sin(d)).toFloat()
+            c.drawLine(a.selfX, a.selfY, ex, ey, arrowPaint)
+            val h = 14f * density
+            c.drawLine(ex, ey, ex - (h * Math.cos(d - 0.5)).toFloat(), ey - (h * Math.sin(d - 0.5)).toFloat(), arrowPaint)
+            c.drawLine(ex, ey, ex - (h * Math.cos(d + 0.5)).toFloat(), ey - (h * Math.sin(d + 0.5)).toFloat(), arrowPaint)
+        }
+        val w = modeText.measureText(a.mode) + 16f * density
+        val top = a.selfY + 30f * density
+        c.drawRoundRect(a.selfX - w / 2, top, a.selfX + w / 2, top + 22f * density, 8f * density, 8f * density, modeBg)
+        c.drawText(a.mode, a.selfX, top + 15.5f * density, modeText)
     }
 
     /** 초상화 아래 브롤러 이름표 */
@@ -128,12 +172,17 @@ class FxView(ctx: Context) : View(ctx) {
         if (foes.isNotEmpty() && foeSize > 0f) {
             val h = foeSize / 2
             for (fo in foes) {
+                val el = minOf(now - fo.t0, predictMs.toLong()) / 1000f
+                val px = fo.tx + fo.vx * el; val py = fo.ty + fo.vy * el
+                fo.dx += (px - fo.dx) * 0.45f; fo.dy += (py - fo.dy) * 0.45f
                 if (fo.hits < minHits) continue   // 여러 번 연속 보인 것만 표시 (순간 오인식 무시)
-                val (x, y) = foePos(fo, now)
+                val x = fo.dx; val y = fo.dy
                 c.drawRect(x - h, y - h, x + h, y + h, foeFill)
                 c.drawRect(x - h, y - h, x + h, y + h, foeEdge)
             }
         }
+
+        auto?.let { drawAuto(c, it) }
 
         for (t in tags) {
             val w = tagText.measureText(t.text) + 12f * density
@@ -173,6 +222,6 @@ class FxView(ctx: Context) : View(ctx) {
         }
 
         // 움직이는 게 있으면 다음 프레임도 그림
-        if (loading || f != null || ripples.isNotEmpty() || foes.isNotEmpty()) postInvalidateOnAnimation()
+        if (loading || f != null || ripples.isNotEmpty() || foes.isNotEmpty() || auto != null) postInvalidateOnAnimation()
     }
 }

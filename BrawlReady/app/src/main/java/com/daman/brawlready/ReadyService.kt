@@ -57,6 +57,9 @@ class ReadyService : AccessibilityService() {
         const val SPEED_MIN = 1                      // 초당 0.1바퀴
         const val SPEED_MAX = 80                     // 초당 8바퀴 (이보다 빠르면 게임이 방향을 못 따라감)
         const val SPEED_DEFAULT = 15                 // 초당 1.5바퀴
+        const val KEY_KEEP = "auto_keep_pct"          // 상대와 유지할 거리 (화면 높이 %)
+        const val KEEP_DEFAULT = 30
+        private const val AUTO_SEG_MS = 90L
 
         private const val INTERVAL_MS = 700L
         private const val COOLDOWN_MS = 3000L
@@ -86,6 +89,18 @@ class ReadyService : AccessibilityService() {
     private var icSet: RoundIcon? = null
     private var settingsBox: View? = null
     private var enemyOn = false
+    // 자동 이동 (친선전 설명용)
+    var autoOn = false
+        private set
+    private var autoDir: Double? = null
+    private val autopilot = Autopilot()
+    private var icRoute: RoundIcon? = null
+    private var keepLabel: TextView? = null
+    // 접힌 버튼: 프레임·핑
+    private var fpsNow = 0
+    private var pingMs = -1
+    private var choreoFrames = 0
+    private var choreoT0 = 0L
     private var enemyCount = 0
     private var lastBrawlerScan = 0L
     private var foeNames = ""
@@ -143,6 +158,9 @@ class ReadyService : AccessibilityService() {
     // 표시층
     private var fx: FxView? = null
 
+    /** 조이스틱을 앱이 잡고 움직이는 기능(빙글 또는 자동 이동)이 켜져 있는지 */
+    private val driving get() = spinOn || autoOn
+
     private inline fun safe(where: String, block: () -> Unit) {
         try { block() } catch (e: Throwable) { CrashLog.write(this, "오류($where)", e) }
     }
@@ -171,6 +189,10 @@ class ReadyService : AccessibilityService() {
                 if (prefs.getBoolean("test_auto", false)) {
                     prefs.edit().remove("test_auto").apply()
                     if (!running) toggleRunning()
+                }
+                if (prefs.getBoolean("test_auto_move", false)) {
+                    prefs.edit().remove("test_auto_move").apply()
+                    if (!autoOn) toggleAuto()
                 }
                 if (prefs.getBoolean("test_enemy", false)) {
                     prefs.edit().remove("test_enemy").apply()
@@ -278,7 +300,7 @@ class ReadyService : AccessibilityService() {
         if (fx == null) createFx()
         if (watcher == null && !observeTouches) createWatcher()
         fx?.visibility = View.VISIBLE
-        if (bubble == null) createBubble()
+        if (bubble == null) createBubble() else startStats()
         if (panel == null) createPanel()
         applyExpanded()
         updateUi()
@@ -350,7 +372,7 @@ class ReadyService : AccessibilityService() {
         }
         if (!userTouching && wasTouching) {
             Log.i("BR", "real up")
-            if (spinOn && inGame && !spinActive && !wantRelease && joyMiss == 0 && jx >= 0) {
+            if (driving && inGame && !spinActive && !wantRelease && joyMiss == 0 && jx >= 0) {
                 resumeAngle = currentAngle()
                 startSpin(quiet = true)
             }
@@ -399,23 +421,63 @@ class ReadyService : AccessibilityService() {
         fx = v
     }
 
+    /** 접힌 버튼: 동그란 알약 모양에 '프레임 / 핑' 두 줄 */
     private fun createBubble() {
-        val size = dp(46)
         val b = TextView(this).apply {
-            text = "BR"
+            text = "--fps\n--ms"
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            textSize = 13f
+            textSize = 10.5f
             typeface = Typeface.DEFAULT_BOLD
+            setLineSpacing(0f, 0.95f)
             background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL; setColor(0xE6181818.toInt())
+                cornerRadius = dp(22).toFloat(); setColor(0xE6181818.toInt())
                 setStroke(dp(2), 0xFF5A5A5A.toInt())
             }
         }
-        val lp = overlayParams(size, size)
+        val lp = overlayParams(dp(66), dp(44))
         makeDraggable(b, b, lp, onTap = { expanded = true; applyExpanded() }, onDrop = ::savePos)
         wm.addView(b, lp)
         bubble = b; bubbleLp = lp
+        startStats()
+    }
+
+    private var statsOn = false
+
+    /**
+     * 프레임: 실시간 화면 공유 중이면 '게임 화면이 실제로 바뀐 횟수/초'(=게임 프레임),
+     *        아니면 화면 새로고침 횟수/초.
+     * 핑: 브롤스타즈 게임 서버(game.brawlstarsgame.com:9339)에 연결하는 데 걸린 시간 (3초마다).
+     */
+    private fun startStats() {
+        if (statsOn) return
+        statsOn = true
+        val choreo = android.view.Choreographer.getInstance()
+        val cb = object : android.view.Choreographer.FrameCallback {
+            override fun doFrame(t: Long) {
+                if (!statsOn) return
+                choreoFrames++
+                val now = SystemClock.uptimeMillis()
+                if (choreoT0 == 0L) choreoT0 = now
+                if (now - choreoT0 >= 1000) {
+                    fpsNow = if (CaptureService.running) CaptureService.fps else (choreoFrames * 1000 / (now - choreoT0)).toInt()
+                    choreoFrames = 0; choreoT0 = now
+                    bubble?.text = "${fpsNow}fps\n${if (pingMs >= 0) "${pingMs}ms" else "--ms"}"
+                }
+                if (inGame) choreo.postFrameCallback(this) else { statsOn = false; choreoT0 = 0L }
+            }
+        }
+        choreo.postFrameCallback(cb)
+        Thread {
+            while (statsOn) {
+                pingMs = try {
+                    val t0 = SystemClock.elapsedRealtime()
+                    java.net.Socket().use { it.connect(java.net.InetSocketAddress("game.brawlstarsgame.com", 9339), 1500) }
+                    (SystemClock.elapsedRealtime() - t0).toInt()
+                } catch (e: Throwable) { -1 }
+                try { Thread.sleep(3000) } catch (e: InterruptedException) { break }
+            }
+        }.start()
     }
 
     private fun label(s: String, size: Float, color: Int) = TextView(this).apply {
@@ -467,6 +529,7 @@ class ReadyService : AccessibilityService() {
         icAuto = icon(RoundIcon.Kind.PLAY) { toggleRunning() }
         icSpin = icon(RoundIcon.Kind.SPIN) { toggleSpin() }
         icEnemy = icon(RoundIcon.Kind.TARGET) { toggleEnemy() }
+        icRoute = icon(RoundIcon.Kind.ROUTE) { toggleAuto() }
         icSet = icon(RoundIcon.Kind.SLIDERS) {
             val box = settingsBox ?: return@icon
             box.visibility = if (box.visibility == View.VISIBLE) View.GONE else View.VISIBLE
@@ -478,7 +541,7 @@ class ReadyService : AccessibilityService() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(grip); addView(icAuto); addView(icSpin); addView(icEnemy); addView(icSet); addView(close)
+            addView(grip); addView(icAuto); addView(icSpin); addView(icEnemy); addView(icRoute); addView(icSet); addView(close)
         }
 
         autoStatus = label("", 11f, 0xFF9A9A9A.toInt()).apply { setPadding(dp(4), dp(6), dp(4), 0); isSingleLine = false; maxLines = 3 }
@@ -491,6 +554,10 @@ class ReadyService : AccessibilityService() {
         val radiusBar = slider(RADIUS_MIN, RADIUS_MAX, r0) {
             prefs.edit().putInt(KEY_RADIUS, it).apply(); updateUi()
         }
+        keepLabel = label("", 12f, 0xFFDDDDDD.toInt()).apply { setPadding(dp(4), dp(6), 0, 0) }
+        val keepBar = slider(10, 80, prefs.getInt(KEY_KEEP, KEEP_DEFAULT)) {
+            prefs.edit().putInt(KEY_KEEP, it).apply(); updateUi()
+        }
         val speedBar = slider(SPEED_MIN, SPEED_MAX, s0) {
             prefs.edit().putInt(KEY_SPEED, it).apply(); updateUi()
         }
@@ -500,6 +567,7 @@ class ReadyService : AccessibilityService() {
             visibility = View.GONE
             addView(radiusLabel, lpRow()); addView(radiusBar, lpRow())
             addView(speedLabelView, lpRow()); addView(speedBar, lpRow())
+            addView(keepLabel, lpRow()); addView(keepBar, lpRow())
             addView(label("조이스틱 위치 다시 찾기", 12f, 0xFFDDDDDD.toInt()).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(8), 0, dp(8))
@@ -517,7 +585,7 @@ class ReadyService : AccessibilityService() {
             addView(autoStatus, lpRow())
             addView(box, lpRow())
         }
-        val lp = overlayParams(dp(268), WindowManager.LayoutParams.WRAP_CONTENT)
+        val lp = overlayParams(dp(312), WindowManager.LayoutParams.WRAP_CONTENT)
         makeDraggable(grip, root, lp, onDrop = ::savePos)
         wm.addView(root, lp)
         panel = root; panelLp = lp
@@ -543,6 +611,43 @@ class ReadyService : AccessibilityService() {
     }
 
     fun onCaptureStarted() { updateUi() }
+
+    /** 자동 이동 켜기/끄기 (빙글과 동시에는 안 됨). 실시간 화면 분석이 필요해서 화면 공유도 요청 */
+    private fun toggleAuto() {
+        autoOn = !autoOn
+        if (autoOn) {
+            if (spinOn) spinOn = false
+            joyMiss = 0
+            autopilot.reset()
+            autoDir = null
+            if (!CaptureService.running) safe("실시간요청") {
+                startActivity(Intent(this, CaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            toast("자동 이동은 친선전 설명용이에요")
+        } else {
+            wantRelease = true
+            autoDir = null
+            fx?.auto = null
+        }
+        ensureLoop()
+        updateUi()
+    }
+
+    /** 한 화면 분석 결과 → 자동 이동 두뇌 → 조이스틱 방향 + 설명 화면 */
+    fun onAutoFrame(
+        W: Int, H: Int, self: Pair<Int, Int>?, foes: List<Pair<Int, Int>>,
+        bushes: List<Detector.Bush>, gas: List<Pair<Int, Int>>
+    ) = safe("자동이동") {
+        if (!autoOn || !inGame) return@safe
+        val keep = prefs.getInt(KEY_KEEP, KEEP_DEFAULT) / 100f
+        autoDir = autopilot.update(W, H, self, foes, bushes, gas, keep)
+        if (SystemClock.uptimeMillis() % 7 == 0L) Log.i("BR", "auto mode=${autopilot.mode} dir=$autoDir bushes=${autopilot.bushes.size} self=$self foes=${foes.size}")
+        val ap = autopilot
+        fx?.auto = FxView.AutoViz(
+            ap.self.first, ap.self.second, ap.keepDist, ap.dir, ap.target,
+            ap.bushes.map { Triple(it.x - ap.camX, it.y - ap.camY, it.r) }, gas, ap.mode
+        )
+    }
 
     /** 초상화 아래 이름표 + 상태줄에 상대 브롤러 이름 */
     private fun showNames(res: List<Triple<android.graphics.Rect, Boolean, BrawlerDb.Brawler?>>) {
@@ -573,10 +678,13 @@ class ReadyService : AccessibilityService() {
         icAuto?.active = running
         icSpin?.active = spinOn
         icEnemy?.active = enemyOn
+        icRoute?.active = autoOn
+        keepLabel?.text = "상대와 거리  화면 높이의 ${prefs.getInt(KEY_KEEP, KEEP_DEFAULT)}%"
         icSet?.active = settingsBox?.visibility == View.VISIBLE
         val parts = ArrayList<String>()
         if (running) parts.add(if (foundNow) "플레이 버튼 발견 · ${tapDone}회" else "플레이 찾는 중 · ${tapDone}회")
         if (spinOn) parts.add(if (spinActive) "도는 중" else joyStatus)
+        if (autoOn) parts.add(if (spinActive) "자동: ${autopilot.mode} · 부쉬 ${autopilot.bushes.size}개 기억" else "자동: $joyStatus")
         if (enemyOn) {
             parts.add("상대 ${enemyCount}명" + if (CaptureService.running) " · 실시간" else " · 1초 3번")
             parts.add(if (BrawlerDb.list.isEmpty()) BrawlerDb.status else if (foeNames.isNotEmpty()) "상대 브롤러: $foeNames" else BrawlerDb.status)
@@ -585,11 +693,11 @@ class ReadyService : AccessibilityService() {
         radiusLabel?.text = "반지름  ${radiusLabel(prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT))}"
         speedLabelView?.text = "속도  ${speedLabel(prefs.getInt(KEY_SPEED, SPEED_DEFAULT))}"
         fx?.let {
-            val searching = spinOn && inGame && !spinActive && !joyStatus.startsWith("게임 끝")
+            val searching = driving && inGame && !spinActive && !joyStatus.startsWith("게임 끝")
             if (it.loading != searching) { it.loading = searching; it.invalidate() }
         }
         (bubble?.background as? GradientDrawable)?.setStroke(
-            dp(2), if (running || spinOn || enemyOn) Color.WHITE else 0xFF5A5A5A.toInt()
+            dp(2), if (running || driving || enemyOn) Color.WHITE else 0xFF5A5A5A.toInt()
         )
     }
 
@@ -625,20 +733,21 @@ class ReadyService : AccessibilityService() {
 
     /** 자동 플레이나 빙글이 켜져 있으면 0.7초마다 화면 확인 */
     private fun ensureLoop() {
-        if (!loopOn && (running || spinOn || enemyOn)) { loopOn = true; main.post(tick) }
+        if (!loopOn && (running || driving || enemyOn)) { loopOn = true; main.post(tick) }
     }
 
     private val tick = object : Runnable {
         override fun run() {
-            if (!running && !spinOn && !enemyOn) { loopOn = false; return }
+            if (!running && !driving && !enemyOn) { loopOn = false; return }
             safe("감시") {
                 if (inGame && !busy) {
                     busy = true
                     val wantBtn = running || spinOn   // 빙글 중에도 '게임 끝' 판단용으로 버튼을 찾음
-                    val wantJoy = spinOn
+                    val wantJoy = driving
                     val savedSnap = joySaved
                     val activeSnap = spinActive
-                    val wantEnemy = enemyOn && !CaptureService.running
+                    val wantAutoShot = autoOn && !CaptureService.running
+                    val wantEnemy = (enemyOn || autoOn) && !CaptureService.running
                     // 3초마다 위쪽 초상화로 브롤러 이름 확인
                     val wantBrawler = enemyOn && BrawlerDb.list.isNotEmpty() &&
                         SystemClock.uptimeMillis() - lastBrawlerScan > 3000
@@ -648,6 +757,10 @@ class ReadyService : AccessibilityService() {
                         var joy: Triple<Int, Int, Int>? = null
                         var foes: List<Pair<Int, Int>> = emptyList()
                         var foeSize = 0f
+                        var aSelf: Pair<Int, Int>? = null
+                        var aBush: List<Detector.Bush> = emptyList()
+                        var aGas: List<Pair<Int, Int>> = emptyList()
+                        var aW = 0; var aH = 0
                         var names: List<Triple<android.graphics.Rect, Boolean, BrawlerDb.Brawler?>>? = null
                         try {
                             if (bmp != null) {
@@ -661,6 +774,7 @@ class ReadyService : AccessibilityService() {
                                     } else Detector.findJoystick(bmp)
                                 }
                                 if (wantEnemy) { foes = Detector.findEnemies(bmp); foeSize = bmp.height * 0.10f }
+                                if (wantAutoShot) { aSelf = Detector.findSelf(bmp); aBush = Detector.findBushes(bmp); aGas = Detector.findGas(bmp); aW = bmp.width; aH = bmp.height }
                                 if (wantBrawler) names = Detector.portraitBoxes(bmp.width, bmp.height).map { (enemy, r) ->
                                     val crop = Bitmap.createBitmap(bmp, r.left, r.top, r.width(), r.height())
                                     Triple(r, enemy, BrawlerDb.match(crop).also { crop.recycle() })
@@ -674,6 +788,7 @@ class ReadyService : AccessibilityService() {
                             safe("감시2") {
                                 if (wantJoy) onJoy(joy, btn)
                                 names?.let { showNames(it) }
+                                if (wantAutoShot && autoOn) onAutoFrame(aW, aH, aSelf, foes, aBush, aGas)
                                 if (wantEnemy && enemyOn) { enemyCount = foes.size; fx?.setEnemies(foes, foeSize); Log.i("BR", "foes=$foes") }
                                 if (running) onFound(btn)
                                 updateUi()
@@ -725,6 +840,7 @@ class ReadyService : AccessibilityService() {
 
     private fun toggleSpin() {
         spinOn = !spinOn
+        if (spinOn && autoOn) { autoOn = false; autoDir = null; fx?.auto = null }
         joyMiss = 0
         if (!spinOn) wantRelease = true
         ensureLoop()
@@ -739,8 +855,9 @@ class ReadyService : AccessibilityService() {
      * 돌고 있는 동안은 손잡이가 손가락을 따라 움직이므로 위치는 바꾸지 않음
      */
     private fun onJoy(j: Triple<Int, Int, Int>?, btn: Pair<Int, Int>?) {
-        if (!spinOn) return
+        if (!driving) return
         if (btn != null) {
+            autopilot.reset()
             joySeen = 0
             joyStatus = "게임 끝 · 다음 판 대기"
             if (spinActive) wantRelease = true
@@ -805,6 +922,7 @@ class ReadyService : AccessibilityService() {
     private fun radiusPx(): Float {
         val set = prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT)
         // 자동: 파란 손잡이 반지름의 1.4배 → 바깥 링 안쪽에서 돎
+        if (autoOn) return maxOf(jr * 1.6f, dp(36).toFloat())   // 자동 이동은 끝까지 기울임
         return if (set <= 0) maxOf(jr * 1.4f, dp(30).toFloat()) else dp(set).toFloat()
     }
 
@@ -825,6 +943,7 @@ class ReadyService : AccessibilityService() {
         val t = ((SystemClock.uptimeMillis() - segT0).toDouble() / segDur.coerceAtLeast(1)).coerceIn(0.0, 1.0)
         return when (spinPhase) {
             0 -> jx.toFloat() to jy.toFloat()
+            3 -> lastX to lastY
             1 -> {
                 val (ex, ey) = pointAt(segA1)
                 (jx + (ex - jx) * t).toFloat() to (jy + (ey - jy) * t).toFloat()
@@ -866,7 +985,7 @@ class ReadyService : AccessibilityService() {
                 override fun onCompleted(g: GestureDescription?) = safe("회전") {
                     if (gen != spinGen) return@safe
                     if (s.willContinue()) nextSpin(gen)
-                    else if (restartAfterEnd && spinOn && inGame && !wantRelease) {
+                    else if (restartAfterEnd && driving && inGame && !wantRelease) {
                         restartAfterEnd = false
                         val a = segA1
                         endSpin(quiet = true)
@@ -883,11 +1002,11 @@ class ReadyService : AccessibilityService() {
                     endSpin(quiet = true)
                     // 지켜보기 가능: 손가락을 뗄 때 onMotionEvent에서 바로 재개
                     // 불가능: 사용자가 누른 지 1초 지난 뒤 재시도 (바로 다시 누르면 사용자 터치가 끊김)
-                    if (!observeTouches && spinOn && inGame && !wantRelease && joyMiss == 0) {
+                    if (!observeTouches && driving && inGame && !wantRelease && joyMiss == 0) {
                         val wait = (1000 - (SystemClock.uptimeMillis() - lastUserDown)).coerceIn(120, 1000)
                         main.postDelayed({
                             safe("회전재개") {
-                                if (spinOn && inGame && !spinActive && !wantRelease && joyMiss == 0 && jx >= 0) {
+                                if (driving && inGame && !spinActive && !wantRelease && joyMiss == 0 && jx >= 0) {
                                     resumeAngle = angle
                                     startSpin(quiet = true)
                                 }
@@ -918,14 +1037,14 @@ class ReadyService : AccessibilityService() {
         val prev = spinStroke ?: return endSpin()
         val path = Path().apply { moveTo(lastX, lastY) }
 
-        if (wantRelease || !spinOn || !inGame) {
+        if (wantRelease || !driving || !inGame) {
             path.lineTo(lastX + 0.5f, lastY)
             sendSpin(gen, prev.continueStroke(path, 0, 30, false))
             return
         }
 
         if (spinPhase == 0) {
-            val (ex, ey) = pointAt(resumeAngle)
+            val (ex, ey) = if (autoOn) (autoDir?.let { pointAt(it) } ?: (jx + 0.5f to jy.toFloat())) else pointAt(resumeAngle)
             path.lineTo(ex, ey)
             lastX = ex; lastY = ey
             val drag = if (recovering()) 50L else 100L
@@ -940,6 +1059,18 @@ class ReadyService : AccessibilityService() {
             path.lineTo(lastX + 0.5f, lastY)
             restartAfterEnd = true
             sendSpin(gen, prev.continueStroke(path, 0, 20, false))
+            return
+        }
+
+        // 자동 이동: 두뇌가 정한 방향으로 손가락을 옮김 (멈춤이면 조이스틱 가운데)
+        if (autoOn) {
+            val d = autoDir
+            val (tx, ty) = if (d == null) (jx + 0.5f to jy.toFloat()) else pointAt(d)
+            val sx = lastX; val sy = lastY
+            for (i in 1..6) path.lineTo(sx + (tx - sx) * i / 6, sy + (ty - sy) * i / 6)
+            lastX = tx; lastY = ty
+            setSeg(3, 0.0, 0.0, AUTO_SEG_MS)
+            sendSpin(gen, prev.continueStroke(path, 0, AUTO_SEG_MS, true))
             return
         }
 

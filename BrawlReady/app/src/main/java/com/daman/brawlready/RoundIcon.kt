@@ -11,7 +11,7 @@ import android.view.View
 /** 동그란 박스 안에 단순한 선 아이콘. 켜지면 흰 바탕 + 검은 아이콘 */
 class RoundIcon(ctx: Context, private val kind: Kind) : View(ctx) {
 
-    enum class Kind { PLAY, SPIN, TARGET, SLIDERS, CLOSE }
+    enum class Kind { PLAY, SPIN, TARGET, ROUTE, SLIDERS, CLOSE }
 
     var active = false
         set(v) { field = v; invalidate() }
@@ -60,6 +60,22 @@ class RoundIcon(ctx: Context, private val kind: Kind) : View(ctx) {
                 c.drawLine(cx, cy + s * 0.4f, cx, cy + s * 1.15f, ink)
                 c.drawLine(cx - s * 1.15f, cy, cx - s * 0.4f, cy, ink)
                 c.drawLine(cx + s * 0.4f, cy, cx + s * 1.15f, cy, ink)
+            }
+            Kind.ROUTE -> {
+                // 점 → 굽은 길 → 화살표 (자동 이동)
+                c.drawCircle(cx - s * 0.75f, cy + s * 0.75f, s * 0.22f, fill)
+                val p = Path().apply {
+                    moveTo(cx - s * 0.75f, cy + s * 0.75f)
+                    cubicTo(cx - s * 0.2f, cy + s * 0.75f, cx - s * 0.6f, cy - s * 0.3f, cx + s * 0.55f, cy - s * 0.55f)
+                }
+                c.drawPath(p, ink)
+                val h = Path().apply {
+                    moveTo(cx + s * 0.95f, cy - s * 0.75f)
+                    lineTo(cx + s * 0.25f, cy - s * 0.85f)
+                    lineTo(cx + s * 0.6f, cy - s * 0.2f)
+                    close()
+                }
+                c.drawPath(h, fill)
             }
             Kind.SLIDERS -> {
                 c.drawLine(cx - s, cy - s * 0.5f, cx + s, cy - s * 0.5f, ink)

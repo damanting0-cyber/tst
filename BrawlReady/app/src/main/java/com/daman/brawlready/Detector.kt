@@ -138,11 +138,18 @@ object Detector {
         return r > 195 && g < 75 && b < 95 && r - g > 140
     }
 
+    /** 체력바 전체(남은 빨강 + 깎인 어두운 빨강). 체력이 줄어도 막대 가운데가 흔들리지 않게 */
+    private fun isEnemyBar(c: Int): Boolean {
+        if (isEnemyRed(c)) return true
+        val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
+        return r in 100..195 && g < 45 && b < 70 && r - g > 70
+    }
+
     /** 상대 브롤러 위치들 (체력바 바로 아래 몸통 중심). 위쪽 상대 초상화·오른쪽 아래 공격 버튼 영역은 제외 */
     fun findEnemies(bmp: Bitmap): List<Pair<Int, Int>> {
         val W = bmp.width; val H = bmp.height
-        val step = maxOf(2, W / 850)
-        return blobs(bmp, 0, (H * 0.03).toInt(), W, (H * 0.97).toInt(), step, ::isEnemyRed)
+        val step = maxOf(1, W / 1300)
+        return blobs(bmp, 0, (H * 0.03).toInt(), W, (H * 0.97).toInt(), step, ::isEnemyBar)
             .filter { b ->
                 val aspect = b.w.toDouble() / b.h
                 b.w >= W * 0.015 && b.h <= H * 0.03 && aspect >= 3.0 && b.fill >= 0.5 &&
@@ -211,6 +218,77 @@ object Detector {
         for (i in 0 until 3) {
             val r = (W - H * 0.031 - gap * (2 - i)).toInt()
             out.add(true to android.graphics.Rect(r - size, top, r, top + size))
+        }
+        return out
+    }
+
+    // ───────── 자동 이동용 ─────────
+
+    /** 내 브롤러 발밑 초록 고리 (화면 가운데 부근). 못 찾으면 null */
+    private fun isSelfGreen(c: Int): Boolean {
+        val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
+        return g > 150 && r < 140 && g - r > 60 && g - b > 40
+    }
+
+    fun findSelf(bmp: Bitmap): Pair<Int, Int>? {
+        val W = bmp.width; val H = bmp.height
+        val step = maxOf(2, W / 600)
+        return blobs(bmp, (W * 0.2).toInt(), (H * 0.2).toInt(), (W * 0.8).toInt(), (H * 0.9).toInt(), step, ::isSelfGreen)
+            .filter { b -> b.w in (H * 0.04).toInt()..(H * 0.25).toInt() && b.w >= b.h }
+            .maxByOrNull { it.count }
+            ?.let { it.cx to it.cy }
+    }
+
+    /** 부쉬: 청록 부쉬(유령 맵 등) 또는 진한 초록 부쉬 */
+    private fun isBush(c: Int): Boolean {
+        val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
+        val teal = r < 45 && g in 110..180 && b in 140..205 && b > g
+        val green = r < 70 && g in 100..165 && b < 75 && g - r > 55 && g - b > 45
+        return teal || green
+    }
+
+    /** 화면 속 부쉬 덩어리들 (중심 x, y, 반지름, 화면 가장자리에 걸쳤는지) */
+    data class Bush(val x: Int, val y: Int, val r: Int, val edge: Boolean)
+
+    fun findBushes(bmp: Bitmap): List<Bush> {
+        val W = bmp.width; val H = bmp.height
+        val step = maxOf(3, W / 330)
+        val minCells = ((W / step) * (H / step) * 0.0025).toInt().coerceAtLeast(8)
+        return blobs(bmp, 0, (H * 0.10).toInt(), W, H, step, ::isBush)
+            .filter { b ->
+                b.count >= minCells &&
+                    !(b.cx < W * 0.30 && b.cy > H * 0.62) &&   // 조이스틱 자리
+                    !(b.cx > W * 0.72 && b.cy > H * 0.60)      // 공격 버튼 자리
+            }
+            .map { b ->
+                val edge = b.minX * step <= step * 2 || (b.maxX + 1) * step >= W - step * 2 ||
+                    b.minY * step <= H * 0.10 + step * 2 || (b.maxY + 1) * step >= H - step * 2
+                Bush(b.cx, b.cy, maxOf(b.w, b.h) / 2, edge)
+            }
+    }
+
+    /** 독구름: 밝은 독초록 넓은 영역. 그 영역의 점들(간격 둠)을 돌려줌 — 색은 스크린샷 받아서 맞출 예정 */
+    private fun isGas(c: Int): Boolean {
+        val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
+        return g > 150 && r in 60..170 && b in 60..170 && g - r > 40 && g - b > 30
+    }
+
+    fun findGas(bmp: Bitmap): List<Pair<Int, Int>> {
+        val W = bmp.width; val H = bmp.height
+        val step = maxOf(4, W / 220)
+        val total = (W / step) * (H / step)
+        val out = ArrayList<Pair<Int, Int>>()
+        // 독구름은 넓게 퍼져 있음: 화면의 3% 이상인 덩어리만
+        val big = blobs(bmp, 0, (H * 0.10).toInt(), W, H, step, ::isGas).filter { it.count >= total * 0.03 }
+        if (big.isEmpty()) return out
+        var y = (H * 0.10).toInt()
+        while (y < H) {
+            var x = 0
+            while (x < W) {
+                if (isGas(bmp.getPixel(x, y)) && big.any { x / step in it.minX..it.maxX && y / step in it.minY..it.maxY }) out.add(x to y)
+                x += step * 3
+            }
+            y += step * 3
         }
         return out
     }

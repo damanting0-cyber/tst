@@ -57,6 +57,8 @@ class CaptureService : Service() {
 
     companion object {
         @Volatile var running = false
+        /** 게임 화면이 실제로 바뀐 횟수/초 */
+        @Volatile var fps = 0
         private const val MIN_FRAME_MS = 33L
     }
 
@@ -130,11 +132,15 @@ class CaptureService : Service() {
     }
 
     private var frames = 0
+    private var rawFrames = 0
+    private var rawT0 = 0L
     private var rateT0 = 0L
 
     private fun onFrame(r: ImageReader) {
         val img = try { r.acquireLatestImage() } catch (e: Throwable) { null } ?: return
         val now = SystemClock.uptimeMillis()
+        rawFrames++
+        if (now - rawT0 >= 1000) { fps = (rawFrames * 1000 / (now - rawT0)).toInt(); rawFrames = 0; rawT0 = now }
         if (now - lastFrame < MIN_FRAME_MS) { img.close(); return }
         lastFrame = now
         var bmp: Bitmap? = null
@@ -156,6 +162,14 @@ class CaptureService : Service() {
             frames++
             if (now - rateT0 > 2000) { Log.i("BR", "realtime fps=${frames * 1000 / (now - rateT0).coerceAtLeast(1)} foes=$foes"); frames = 0; rateT0 = now }
             main.post { ReadyService.instance?.onRealtimeEnemies(foes, size) }
+            if (ReadyService.instance?.autoOn == true) {
+                val sc = scale
+                val self = Detector.findSelf(b)?.let { (x, y) -> (x * sc).toInt() to (y * sc).toInt() }
+                val bushes = Detector.findBushes(b).map { Detector.Bush((it.x * sc).toInt(), (it.y * sc).toInt(), (it.r * sc).toInt(), it.edge) }
+                val gas = Detector.findGas(b).map { (x, y) -> (x * sc).toInt() to (y * sc).toInt() }
+                val W = (b.width * sc).toInt(); val H = (b.height * sc).toInt()
+                main.post { ReadyService.instance?.onAutoFrame(W, H, self, foes, bushes, gas) }
+            }
         } catch (e: Throwable) {
             CrashLog.write(this, "오류(실시간찾기)", e)
         } finally { b.recycle() }
