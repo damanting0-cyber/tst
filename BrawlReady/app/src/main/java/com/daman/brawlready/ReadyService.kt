@@ -636,17 +636,20 @@ class ReadyService : AccessibilityService() {
 
     /** 한 화면 분석 결과 → 자동 이동 두뇌 → 조이스틱 방향 + 설명 화면 */
     fun onAutoFrame(
-        W: Int, H: Int, self: Pair<Int, Int>?, foes: List<Pair<Int, Int>>,
-        bushes: List<Detector.Bush>, gas: List<Pair<Int, Int>>
+        W: Int, H: Int, viewL: Int, viewR: Int, foes: List<Pair<Int, Int>>,
+        bushes: List<Detector.Bush>, bushPts: List<Long>, ptStep: Int, gas: List<Pair<Int, Int>>
     ) = safe("자동이동") {
         if (!autoOn || !inGame) return@safe
         val keep = prefs.getInt(KEY_KEEP, KEEP_DEFAULT) / 100f
-        autoDir = autopilot.update(W, H, self, foes, bushes, gas, keep)
-        if (SystemClock.uptimeMillis() - lastAutoLog > 1000) { lastAutoLog = SystemClock.uptimeMillis(); Log.i("BR", "auto active=$spinActive mode=${autopilot.mode} dir=$autoDir bushes=${autopilot.bushes.size} self=$self foes=${foes.size}") }
+        autoDir = autopilot.update(W, H, viewL, viewR, foes, bushes, bushPts, ptStep, gas, keep)
+        if (SystemClock.uptimeMillis() - lastAutoLog > 1000) {
+            lastAutoLog = SystemClock.uptimeMillis()
+            Log.i("BR", "auto active=$spinActive mode=${autopilot.mode} dir=$autoDir bushCells=${autopilot.bushCount} foes=${foes.size} view=$viewL..$viewR")
+        }
         val ap = autopilot
         fx?.auto = FxView.AutoViz(
             ap.self.first, ap.self.second, ap.keepDist, ap.dir, ap.target,
-            ap.bushes.map { Triple(it.x - ap.camX, it.y - ap.camY, it.r) }, gas, ap.mode
+            ap.visibleBushCells(W, H), gas, ap.mode, ap.predictedPath(H)
         )
     }
 
@@ -758,7 +761,8 @@ class ReadyService : AccessibilityService() {
                         var joy: Triple<Int, Int, Int>? = null
                         var foes: List<Pair<Int, Int>> = emptyList()
                         var foeSize = 0f
-                        var aSelf: Pair<Int, Int>? = null
+                        var aVL = 0; var aVR = 0; var aStep = 4
+                        var aPts: List<Long> = emptyList()
                         var aBush: List<Detector.Bush> = emptyList()
                         var aGas: List<Pair<Int, Int>> = emptyList()
                         var aW = 0; var aH = 0
@@ -775,7 +779,14 @@ class ReadyService : AccessibilityService() {
                                     } else Detector.findJoystick(bmp)
                                 }
                                 if (wantEnemy) { foes = Detector.findEnemies(bmp); foeSize = bmp.height * 0.10f }
-                                if (wantAutoShot) { aSelf = Detector.findSelf(bmp); aBush = Detector.findBushes(bmp); aGas = Detector.findGas(bmp); aW = bmp.width; aH = bmp.height }
+                                if (wantAutoShot) {
+                                    val (vl, vr) = Detector.viewport(bmp)
+                                    aVL = vl; aVR = vr; aW = bmp.width; aH = bmp.height
+                                    aStep = maxOf(4, (bmp.height * 0.0665 / 8).toInt())
+                                    aBush = Detector.findBushes(bmp)
+                                    aPts = Detector.bushPoints(bmp, vl, vr, (vl + vr) / 2, bmp.height / 2, aStep)
+                                    aGas = Detector.findGas(bmp).filter { it.first in vl..vr }
+                                }
                                 if (wantBrawler) names = Detector.portraitBoxes(bmp.width, bmp.height).map { (enemy, r) ->
                                     val crop = Bitmap.createBitmap(bmp, r.left, r.top, r.width(), r.height())
                                     Triple(r, enemy, BrawlerDb.match(crop).also { crop.recycle() })
@@ -789,7 +800,7 @@ class ReadyService : AccessibilityService() {
                             safe("감시2") {
                                 if (wantJoy) onJoy(joy, btn)
                                 names?.let { showNames(it) }
-                                if (wantAutoShot && autoOn) onAutoFrame(aW, aH, aSelf, foes, aBush, aGas)
+                                if (wantAutoShot && autoOn) onAutoFrame(aW, aH, aVL, aVR, foes, aBush, aPts, aStep, aGas)
                                 if (wantEnemy && enemyOn) { enemyCount = foes.size; fx?.setEnemies(foes, foeSize); Log.i("BR", "foes=$foes") }
                                 if (running) onFound(btn)
                                 updateUi()
@@ -923,7 +934,7 @@ class ReadyService : AccessibilityService() {
     private fun radiusPx(): Float {
         val set = prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT)
         // 자동: 파란 손잡이 반지름의 1.4배 → 바깥 링 안쪽에서 돎
-        if (autoOn) return maxOf(jr * 1.6f, dp(36).toFloat())   // 자동 이동은 끝까지 기울임
+        if (autoOn) return maxOf(jr * 2.0f, dp(40).toFloat())   // 자동 이동: 손잡이 반지름의 2배 = 바깥 링 근처까지 기울임
         return if (set <= 0) maxOf(jr * 1.4f, dp(30).toFloat()) else dp(set).toFloat()
     }
 
@@ -1066,10 +1077,29 @@ class ReadyService : AccessibilityService() {
         // 자동 이동: 두뇌가 정한 방향으로 손가락을 옮김 (멈춤이면 조이스틱 가운데)
         if (autoOn) {
             val d = autoDir
-            val (tx, ty) = if (d == null) (jx + 0.5f to jy.toFloat()) else pointAt(d)
             val sx = lastX; val sy = lastY
-            for (i in 1..6) path.lineTo(sx + (tx - sx) * i / 6, sy + (ty - sy) * i / 6)
-            lastX = tx; lastY = ty
+            val curR = hypot((sx - jx).toDouble(), (sy - jy).toDouble())
+            if (d == null) {
+                // 멈춤: 조이스틱 가운데로
+                val tx = jx + 0.5f; val ty = jy.toFloat()
+                for (i in 1..6) path.lineTo(sx + (tx - sx) * i / 6, sy + (ty - sy) * i / 6)
+                lastX = tx; lastY = ty
+            } else if (curR < radiusPx() * 0.5) {
+                // 가운데 근처에서 출발: 곧장 바깥으로
+                val (tx, ty) = pointAt(d)
+                for (i in 1..6) path.lineTo(sx + (tx - sx) * i / 6, sy + (ty - sy) * i / 6)
+                lastX = tx; lastY = ty
+            } else {
+                // 방향 바꾸기: 가운데를 지나지 않고 원을 따라 돌아서 (지나가면 순간 멈춤)
+                val a0 = Math.atan2((sy - jy).toDouble(), (sx - jx).toDouble())
+                var da = d - a0
+                while (da > Math.PI) da -= 2 * Math.PI
+                while (da < -Math.PI) da += 2 * Math.PI
+                for (i in 1..8) {
+                    val (px, py) = pointAt(a0 + da * i / 8)
+                    path.lineTo(px, py); lastX = px; lastY = py
+                }
+            }
             setSeg(3, 0.0, 0.0, AUTO_SEG_MS)
             sendSpin(gen, prev.continueStroke(path, 0, AUTO_SEG_MS, true))
             return

@@ -74,7 +74,8 @@ class FxView(ctx: Context) : View(ctx) {
     class AutoViz(
         val selfX: Float, val selfY: Float, val keep: Float,
         val dir: Double?, val target: Pair<Float, Float>?,
-        val bushes: List<Triple<Float, Float, Float>>, val gas: List<Pair<Int, Int>>, val mode: String
+        val cells: List<FloatArray>, val gas: List<Pair<Int, Int>>, val mode: String,
+        val path: List<Pair<Float, Float>>
     )
     var auto: AutoViz? = null
         set(v) { field = v; postInvalidateOnAnimation() }
@@ -82,8 +83,12 @@ class FxView(ctx: Context) : View(ctx) {
         style = Paint.Style.STROKE; color = Color.WHITE; strokeWidth = 2f * density
         pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f * density, 6f * density), 0f)
     }
-    private val bushPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; color = Color.rgb(120, 255, 170); strokeWidth = 2.5f * density
+    private val bushPaint = Paint().apply {
+        style = Paint.Style.STROKE; color = Color.argb(200, 200, 255, 200); strokeWidth = 1.5f * density
+    }
+    private val pathDot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 230, 90) }
+    private val selfRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = Color.WHITE; strokeWidth = 3f * density
     }
     private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; color = Color.WHITE; strokeWidth = 4f * density; strokeCap = Paint.Cap.ROUND
@@ -96,7 +101,14 @@ class FxView(ctx: Context) : View(ctx) {
 
     private fun drawAuto(c: Canvas, a: AutoViz) {
         for ((x, y) in a.gas) c.drawCircle(x.toFloat(), y.toFloat(), 3f * density, gasPaint)
-        for ((x, y, r) in a.bushes) c.drawCircle(x, y, r, bushPaint)
+        for (r in a.cells) c.drawRect(r[0] + 1, r[1] + 1, r[2] - 1, r[3] - 1, bushPaint)   // 기억한 부쉬 칸(정사각형)
+        // 예상 경로: 점점 흐려지는 점
+        a.path.forEachIndexed { k, (x, y) ->
+            pathDot.alpha = (230 - k * 18).coerceAtLeast(60)
+            c.drawCircle(x, y, 4.5f * density, pathDot)
+        }
+        // 내 위치 (항상 게임 화면 가운데)
+        c.drawCircle(a.selfX, a.selfY, 10f * density, selfRing)
         c.drawCircle(a.selfX, a.selfY, a.keep, autoLine)                 // 상대와 유지할 거리
         a.target?.let { (tx, ty) -> c.drawLine(a.selfX, a.selfY, tx, ty, autoLine) }
         a.dir?.let { d ->

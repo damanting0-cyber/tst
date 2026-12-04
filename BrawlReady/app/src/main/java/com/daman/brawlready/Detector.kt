@@ -153,9 +153,10 @@ object Detector {
             .filter { b ->
                 val aspect = b.w.toDouble() / b.h
                 b.w >= W * 0.015 && b.h <= H * 0.03 && aspect >= 3.0 && b.fill >= 0.5 &&
-                    !(b.cx > W * 0.84 && b.cy < H * 0.12) &&
-                    !(b.cx > W * 0.72 && b.cy > H * 0.60) &&
-                    whiteAbove(bmp, b) >= 0.03
+                    !portraitFrame(bmp, b) &&                       // 3대3 위쪽 초상화 테두리
+                    !(b.cx > W * 0.86 && b.cy > H * 0.68) &&       // 공격 버튼
+                    whiteAbove(bmp, b) >= 0.03 &&                   // 체력 숫자
+                    !crateBelow(bmp, b)
             }
             .sortedByDescending { it.count }
             .take(5)
@@ -243,7 +244,7 @@ object Detector {
     private fun isBush(c: Int): Boolean {
         val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
         val teal = r < 45 && g in 110..180 && b in 140..205 && b > g
-        val green = r < 70 && g in 100..165 && b < 75 && g - r > 55 && g - b > 45
+        val green = r < 70 && g in 115..215 && b < 70 && g - r > 90 && g - b > 90   // 쇼다운 맵 부쉬 (0~10, 157~196, 0~13)
         return teal || green
     }
 
@@ -289,6 +290,70 @@ object Detector {
                 x += step * 3
             }
             y += step * 3
+        }
+        return out
+    }
+
+    /** 파워 큐브 상자: 체력바 아래에 주황 상자 면이 넓게 있음 (상대는 거의 없음) */
+    private fun crateBelow(bmp: Bitmap, b: Blob): Boolean {
+        val H = bmp.height
+        val y0 = (b.cy + H * 0.02).toInt(); val y1 = (b.cy + H * 0.08).toInt().coerceAtMost(H)
+        val x0 = (b.minX * b.step).coerceAtLeast(0); val x1 = ((b.maxX + 1) * b.step).coerceAtMost(bmp.width)
+        var hit = 0; var tot = 0
+        var y = y0
+        while (y < y1) {
+            var x = x0
+            while (x < x1) {
+                val c = bmp.getPixel(x, y)
+                tot++
+                if (Color.red(c) > 200 && Color.green(c) in 110..185 && Color.blue(c) < 140) hit++
+                x += 3
+            }
+            y += 3
+        }
+        return tot > 0 && hit.toDouble() / tot >= 0.10
+    }
+
+    /** 초상화 테두리: 가로 빨간 선 양 끝 아래로 빨간 세로선이 이어짐 */
+    private fun portraitFrame(bmp: Bitmap, b: Blob): Boolean {
+        val H = bmp.height
+        if (b.cy > H * 0.15) return false
+        val y = (b.cy + H * 0.035).toInt().coerceAtMost(H - 1)
+        val l = (b.minX * b.step + 2).coerceIn(0, bmp.width - 1)
+        val r = ((b.maxX + 1) * b.step - 3).coerceIn(0, bmp.width - 1)
+        return isEnemyBar(bmp.getPixel(l, y)) && isEnemyBar(bmp.getPixel(r, y))
+    }
+
+    /** 게임 화면 영역 (양옆 검은 띠 제외). 조이스틱이 있는 아래쪽은 빼고 위·가운데 줄로 판단 */
+    fun viewport(bmp: Bitmap): Pair<Int, Int> {
+        val W = bmp.width; val H = bmp.height
+        fun lit(x: Int): Boolean {
+            var s = 0; var n = 0
+            var y = (H * 0.12).toInt()
+            while (y < H * 0.6) { val c = bmp.getPixel(x, y); s += Color.red(c) + Color.green(c) + Color.blue(c); n++; y += H / 25 }
+            return s / maxOf(n, 1) > 60
+        }
+        var l = 0; while (l < W / 3 && !lit(l)) l += 4
+        var r = W - 1; while (r > W * 2 / 3 && !lit(r)) r -= 4
+        return l to r
+    }
+
+    /** 부쉬 칸 판정용 점들: 화면을 촘촘히 훑어 부쉬 색인 점만 (내 캐릭터 주변·HUD 제외) */
+    fun bushPoints(bmp: Bitmap, vx0: Int, vx1: Int, selfX: Int, selfY: Int, step: Int): List<Long> {
+        val H = bmp.height
+        val out = ArrayList<Long>()
+        val ex = H * 0.10
+        val row = IntArray(bmp.width)
+        var y = (H * 0.08).toInt()
+        while (y < H) {
+            bmp.getPixels(row, 0, bmp.width, 0, y, bmp.width, 1)
+            var x = vx0
+            while (x < vx1) {
+                if (isBush(row[x]) && Math.hypot((x - selfX).toDouble(), (y - selfY).toDouble()) > ex)
+                    out.add((x.toLong() shl 32) or y.toLong())
+                x += step
+            }
+            y += step
         }
         return out
     }

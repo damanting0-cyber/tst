@@ -2,66 +2,104 @@ package com.daman.brawlready
 
 import android.os.SystemClock
 import kotlin.math.atan2
+import kotlin.math.floor
 import kotlin.math.hypot
 
 /**
  * 친선전 설명용 자동 이동 두뇌.
- *  1) 카메라 추적: 부쉬는 움직이지 않으므로, 프레임 사이 부쉬가 화면에서 밀린 만큼 = 카메라가 움직인 만큼
- *  2) 부쉬 기억: 화면 위치 + 카메라 위치 = 맵 위치로 바꿔 저장 (화면 밖으로 나가도 기억)
- *  3) 판단 순서: 독구름 피하기 > 상대와 거리 유지 > 부쉬로 이동 > 부쉬 안에서 대기
- * 결과는 조이스틱 방향(라디안) 또는 null(멈춤).
+ *  - 내 캐릭터는 항상 게임 화면 가운데 (카메라가 따라다님)
+ *  - 부쉬는 정사각형 타일의 모임 → 맵을 반 타일 크기의 칸으로 나눠 '부쉬 칸'을 기억
+ *  - 카메라 추적: 움직이지 않는 부쉬 덩어리가 화면에서 밀린 양 = 카메라(=내 캐릭터) 이동량
+ *  - 판단 순서: 독구름 피하기 > 상대와 거리 유지 > 부쉬 깊숙한 칸으로 이동 > 부쉬 안에서 대기
  */
 class Autopilot {
-
-    class MapBush(var x: Float, var y: Float, var r: Float, var seen: Int)
 
     // 카메라 위치(맵 좌표 = 화면 좌표 + cam)
     var camX = 0f; private set
     var camY = 0f; private set
-    val bushes = ArrayList<MapBush>()
+    private var camVx = 0f; private var camVy = 0f        // 화면 px/초 (내 이동 속도 추정)
+
+    // 칸 크기: 타일(가로 ≈ 0.0665H, 세로 ≈ 0.055H — 비스듬한 시점이라 세로가 짧음)의 절반
+    var cellW = 0f; private set
+    var cellH = 0f; private set
+
+    private class Cell(var hit: Int = 0, var seen: Int = 0)
+    private val cells = HashMap<Long, Cell>()
+    private fun key(i: Int, j: Int) = (i.toLong() shl 32) or (j.toLong() and 0xffffffffL)
+    private fun isBushCell(i: Int, j: Int): Boolean {
+        val c = cells[key(i, j)] ?: return false
+        return c.seen >= 2 && c.hit * 2 >= c.seen
+    }
 
     private var prevBush: List<Detector.Bush> = emptyList()
-    private var prevEnemy: Pair<Float, Float>? = null      // 맵 좌표
+    private var prevEnemy: Pair<Float, Float>? = null
     private var enemyVx = 0f; private var enemyVy = 0f
     private var lastT = 0L
 
-    // 막힘 감지
     private var lastMoveCheck = 0L
     private var camAtCheck = 0f to 0f
     private var detourUntil = 0L
     private var detourSign = 1
 
-    // 설명용 표시값
+    // 설명용
     var mode = "대기"; private set
-    var target: Pair<Float, Float>? = null; private set     // 화면 좌표
+    var target: Pair<Float, Float>? = null; private set
     var self: Pair<Float, Float> = 0f to 0f; private set
     var dir: Double? = null; private set
     var keepDist = 0f; private set
+    val bushCount get() = cells.count { (k, c) -> c.seen >= 2 && c.hit * 2 >= c.seen }
 
     fun reset() {
-        camX = 0f; camY = 0f; bushes.clear(); prevBush = emptyList(); prevEnemy = null
-        enemyVx = 0f; enemyVy = 0f; lastT = 0L; mode = "대기"; target = null; dir = null
+        camX = 0f; camY = 0f; camVx = 0f; camVy = 0f; cells.clear(); prevBush = emptyList()
+        prevEnemy = null; enemyVx = 0f; enemyVy = 0f; lastT = 0L; mode = "대기"; target = null; dir = null
     }
 
-    /**
-     * @param W,H 화면 크기, keepRatio 상대와 유지할 거리(화면 높이 비율)
-     */
+    /** 화면에 보이는 부쉬 칸들 (화면 좌표의 사각형: 왼, 위, 오른, 아래) */
+    fun visibleBushCells(W: Int, H: Int): List<FloatArray> {
+        val out = ArrayList<FloatArray>()
+        if (cellW <= 0f) return out
+        val i0 = floor(camX / cellW).toInt() - 1; val i1 = floor((camX + W) / cellW).toInt() + 1
+        val j0 = floor(camY / cellH).toInt() - 1; val j1 = floor((camY + H) / cellH).toInt() + 1
+        for (i in i0..i1) for (j in j0..j1) if (isBushCell(i, j)) {
+            val l = i * cellW - camX; val t = j * cellH - camY
+            out.add(floatArrayOf(l, t, l + cellW, t + cellH))
+        }
+        return out
+    }
+
+    /** 예상 경로: 지금 방향으로 1.5초 갔을 때 지나갈 점들 (목표가 있으면 목표까지) */
+    fun predictedPath(H: Int): List<Pair<Float, Float>> {
+        val d = dir ?: return emptyList()
+        val (sx, sy) = self
+        val speed = maxOf(hypot(camVx, camVy), H * 0.25f)        // 모르면 대략 초당 화면 높이의 1/4
+        var len = speed * 1.5f
+        target?.let { (tx, ty) -> if (mode.contains("부쉬로")) len = minOf(len, hypot(tx - sx, ty - sy)) }
+        val n = 10
+        return (1..n).map { k ->
+            val s = len * k / n
+            (sx + s * Math.cos(d).toFloat()) to (sy + s * Math.sin(d).toFloat())
+        }
+    }
+
     fun update(
-        W: Int, H: Int, selfPos: Pair<Int, Int>?, enemies: List<Pair<Int, Int>>,
-        bushNow: List<Detector.Bush>, gas: List<Pair<Int, Int>>, keepRatio: Float
+        W: Int, H: Int, viewL: Int, viewR: Int, enemies: List<Pair<Int, Int>>,
+        bushNow: List<Detector.Bush>, bushPts: List<Long>, ptStep: Int,
+        gas: List<Pair<Int, Int>>, keepRatio: Float
     ): Double? {
         val now = SystemClock.uptimeMillis()
         val dt = if (lastT == 0L) 0f else ((now - lastT) / 1000f).coerceIn(0.01f, 0.5f)
         lastT = now
-        val sx = selfPos?.first?.toFloat() ?: W * 0.5f
-        val sy = selfPos?.second?.toFloat() ?: H * 0.55f
+        cellW = H * 0.0665f / 2; cellH = H * 0.055f / 2
+        val sx = (viewL + viewR) / 2f
+        val sy = H * 0.5f
         self = sx to sy
         keepDist = H * keepRatio
 
-        trackCamera(bushNow, W)
-        rememberBushes(bushNow)
+        val (dx, dy) = trackCamera(bushNow, W)
+        if (dt > 0f) { camVx = camVx * 0.7f + dx / dt * 0.3f; camVy = camVy * 0.7f + dy / dt * 0.3f }
+        rememberCells(viewL, viewR, H, sx, sy, bushPts, ptStep)
 
-        // ── 1) 독구름: 가까운 독 점들의 무게중심 반대쪽으로
+        // ── 1) 독구름
         val danger = H * 0.24f
         val nearGas = gas.filter { hypot(it.first - sx, it.second - sy) < danger }
         if (nearGas.size >= 2) {
@@ -72,11 +110,10 @@ class Autopilot {
             return finish(atan2((sy - gy).toDouble(), (sx - gx).toDouble()), now)
         }
 
-        // ── 2) 상대: 가장 가까운 상대와 거리 유지
+        // ── 2) 상대와 거리 유지
         val foe = enemies.minByOrNull { hypot(it.first - sx, it.second - sy) }
         if (foe != null) {
             val fx = foe.first.toFloat(); val fy = foe.second.toFloat()
-            // 상대 이동 속도 (맵 좌표로 계산해야 카메라 움직임이 섞이지 않음)
             val mx = fx + camX; val my = fy + camY
             prevEnemy?.let { (px, py) ->
                 if (dt > 0f) {
@@ -88,7 +125,6 @@ class Autopilot {
             val d = hypot(fx - sx, fy - sy)
             target = fx to fy
             if (d < keepDist) {
-                // 상대에게서 멀어지는 방향 + 상대가 다가오는 방향(같은 쪽으로 물러남)
                 var ax = (sx - fx) / d.coerceAtLeast(1f)
                 var ay = (sy - fy) / d.coerceAtLeast(1f)
                 val v = hypot(enemyVx, enemyVy)
@@ -97,18 +133,24 @@ class Autopilot {
                 return finish(atan2(ay.toDouble(), ax.toDouble()), now)
             }
             if (d < keepDist * 1.25f) { mode = "상대와 거리 유지"; return finish(null, now) }
-            // 충분히 멀면 아래(부쉬)로 이어감
-        } else {
-            prevEnemy = null; enemyVx = 0f; enemyVy = 0f
-        }
+        } else { prevEnemy = null; enemyVx = 0f; enemyVy = 0f }
 
-        // ── 3) 부쉬로 이동 (기억한 부쉬 중 가장 가까운 것)
-        val best = bushes.minByOrNull { hypot(it.x - camX - sx, it.y - camY - sy) }
-        if (best != null) {
-            val bx = best.x - camX; val by = best.y - camY
+        // ── 3) 부쉬: 내가 서 있는 칸이 부쉬면 대기, 아니면 가장 가까운 '깊숙한' 부쉬 칸으로
+        val si = floor((sx + camX) / cellW).toInt(); val sj = floor((sy + camY) / cellH).toInt()
+        if (isBushCell(si, sj)) { mode = "부쉬 안에서 대기"; target = null; return finish(null, now) }
+        var best: Pair<Int, Int>? = null; var bestD = Float.MAX_VALUE
+        for ((k, c) in cells) {
+            if (!(c.seen >= 2 && c.hit * 2 >= c.seen)) continue
+            val i = (k shr 32).toInt(); val j = k.toInt()
+            // 이웃 4칸 중 3칸 이상이 부쉬인 칸 = 가장자리가 아닌 깊숙한 칸
+            val deep = listOf(isBushCell(i + 1, j), isBushCell(i - 1, j), isBushCell(i, j + 1), isBushCell(i, j - 1)).count { it } >= 3
+            val cx = (i + 0.5f) * cellW - camX; val cy = (j + 0.5f) * cellH - camY
+            val dd = hypot(cx - sx, cy - sy) * (if (deep) 1f else 1.4f)
+            if (dd < bestD) { bestD = dd; best = i to j }
+        }
+        best?.let { (i, j) ->
+            val bx = (i + 0.5f) * cellW - camX; val by = (j + 0.5f) * cellH - camY
             target = bx to by
-            val d = hypot(bx - sx, by - sy)
-            if (d < maxOf(best.r * 0.45f, H * 0.03f)) { mode = "부쉬 안에서 대기"; return finish(null, now) }
             mode = "부쉬로 이동 중"
             return finish(atan2((by - sy).toDouble(), (bx - sx).toDouble()), now)
         }
@@ -116,7 +158,6 @@ class Autopilot {
         return finish(null, now)
     }
 
-    /** 움직이라고 했는데 0.8초 동안 카메라가 거의 안 움직였으면 벽에 막힌 것 → 0.6초 옆으로 돌아감 */
     private fun finish(a: Double?, now: Long): Double? {
         var out = a
         if (a != null) {
@@ -129,17 +170,17 @@ class Autopilot {
                 }
                 lastMoveCheck = now; camAtCheck = camX to camY
             }
-        } else { lastMoveCheck = 0L }
+        } else lastMoveCheck = 0L
         dir = out
         return out
     }
 
     /** 프레임 사이 같은 부쉬끼리 짝지어 화면에서 밀린 양의 중간값 = 카메라 이동량 */
-    private fun trackCamera(now: List<Detector.Bush>, W: Int) {
+    private fun trackCamera(now: List<Detector.Bush>, W: Int): Pair<Float, Float> {
         val cur = now.filter { !it.edge }
         val prev = prevBush.filter { !it.edge }
         prevBush = now
-        if (cur.isEmpty() || prev.isEmpty()) return
+        if (cur.isEmpty() || prev.isEmpty()) return 0f to 0f
         val dxs = ArrayList<Float>(); val dys = ArrayList<Float>()
         for (c in cur) {
             val p = prev.minByOrNull { hypot((it.x - c.x).toFloat(), (it.y - c.y).toFloat()) } ?: continue
@@ -147,21 +188,35 @@ class Autopilot {
                 dxs.add((p.x - c.x).toFloat()); dys.add((p.y - c.y).toFloat())
             }
         }
-        if (dxs.isEmpty()) return
+        if (dxs.isEmpty()) return 0f to 0f
         dxs.sort(); dys.sort()
-        camX += dxs[dxs.size / 2]; camY += dys[dys.size / 2]
+        val dx = dxs[dxs.size / 2]; val dy = dys[dys.size / 2]
+        camX += dx; camY += dy
+        return dx to dy
     }
 
-    private fun rememberBushes(now: List<Detector.Bush>) {
-        for (b in now) {
-            if (b.edge) continue
-            val mx = b.x + camX; val my = b.y + camY
-            val near = bushes.firstOrNull { hypot(it.x - mx, it.y - my) < maxOf(it.r, b.r.toFloat()) * 0.8f }
-            if (near != null) {
-                val k = 1f / (near.seen + 1).coerceAtMost(10)
-                near.x += (mx - near.x) * k; near.y += (my - near.y) * k
-                near.r += (b.r - near.r) * k; near.seen++
-            } else if (bushes.size < 60) bushes.add(MapBush(mx, my, b.r.toFloat(), 1))
+    /** 화면 안에 온전히 보이는 칸마다: 부쉬 점이 절반 넘게 차 있으면 '부쉬' 1표 */
+    private fun rememberCells(viewL: Int, viewR: Int, H: Int, sx: Float, sy: Float, pts: List<Long>, step: Int) {
+        if (cellW <= 0f || step <= 0) return
+        val counts = HashMap<Long, Int>()
+        for (p in pts) {
+            val x = (p shr 32).toInt(); val y = p.toInt()
+            val k = key(floor((x + camX) / cellW).toInt(), floor((y + camY) / cellH).toInt())
+            counts[k] = (counts[k] ?: 0) + 1
         }
+        val expected = (cellW / step) * (cellH / step)
+        val i0 = floor((viewL + camX) / cellW).toInt() + 1; val i1 = floor((viewR + camX) / cellW).toInt() - 1
+        val j0 = floor((H * 0.08f + camY) / cellH).toInt() + 1; val j1 = floor((H + camY) / cellH).toInt() - 1
+        val ex = H * 0.10f + cellW
+        for (i in i0..i1) for (j in j0..j1) {
+            val cx = (i + 0.5f) * cellW - camX; val cy = (j + 0.5f) * cellH - camY
+            if (hypot(cx - sx, cy - sy) < ex) continue          // 내 캐릭터에 가려진 칸은 판단 안 함
+            val k = key(i, j)
+            val c = cells.getOrPut(k) { Cell() }
+            c.seen++
+            if ((counts[k] ?: 0) >= expected * 0.5f) c.hit++
+            if (c.seen > 40) { c.seen /= 2; c.hit /= 2 }     // 오래된 표는 줄여서 변화에 따라가게
+        }
+        if (cells.size > 20000) cells.entries.removeIf { it.value.hit == 0 }
     }
 }
