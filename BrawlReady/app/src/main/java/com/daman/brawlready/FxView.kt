@@ -28,21 +28,21 @@ class FxView(ctx: Context) : View(ctx) {
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 
     // 상대 표시: 감지 사이(약 0.35초)를 부드럽게 이어서 따라다니는 빨간 정사각형
-    private class Foe(var fx: Float, var fy: Float, var tx: Float, var ty: Float, var t0: Long, var miss: Int = 0)
+    private class Foe(var fx: Float, var fy: Float, var tx: Float, var ty: Float, var t0: Long, var miss: Int = 0, var lerp: Float = 330f)
     private val foes = ArrayList<Foe>()
     private var foeSize = 0f
     private val foeEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; color = Color.rgb(255, 40, 40); strokeWidth = 3f * density
+        style = Paint.Style.STROKE; color = Color.rgb(255, 50, 120); strokeWidth = 3f * density   // 파랑을 섞어 체력바로 오인되지 않게
     }
-    private val foeFill = Paint().apply { color = Color.argb(40, 255, 40, 40) }
+    private val foeFill = Paint().apply { color = Color.argb(40, 255, 50, 120) }
 
     private fun foePos(f: Foe, now: Long): Pair<Float, Float> {
-        val t = ((now - f.t0) / 330f).coerceIn(0f, 1f)
+        val t = ((now - f.t0) / f.lerp).coerceIn(0f, 1f)
         return (f.fx + (f.tx - f.fx) * t) to (f.fy + (f.ty - f.fy) * t)
     }
 
     /** 새 감지 결과: 가까운 기존 표시와 짝지어 그 자리에서 새 위치로 미끄러지게 */
-    fun setEnemies(pts: List<Pair<Int, Int>>, size: Float) {
+    fun setEnemies(pts: List<Pair<Int, Int>>, size: Float, lerpMs: Float = 330f, missLimit: Int = 2) {
         val now = SystemClock.uptimeMillis()
         if (size > 0f) foeSize = size
         val used = HashSet<Foe>()
@@ -53,16 +53,16 @@ class FxView(ctx: Context) : View(ctx) {
             val d = near?.let { val (px, py) = foePos(it, now); Math.hypot((px - x).toDouble(), (py - y).toDouble()) }
             if (near != null && d != null && d < width * 0.15) {
                 val (px, py) = foePos(near, now)
-                near.fx = px; near.fy = py; near.tx = x.toFloat(); near.ty = y.toFloat(); near.t0 = now; near.miss = 0
+                near.fx = px; near.fy = py; near.tx = x.toFloat(); near.ty = y.toFloat(); near.t0 = now; near.miss = 0; near.lerp = lerpMs
                 used.add(near)
             } else {
-                val f = Foe(x.toFloat(), y.toFloat(), x.toFloat(), y.toFloat(), now)
+                val f = Foe(x.toFloat(), y.toFloat(), x.toFloat(), y.toFloat(), now, 0, lerpMs)
                 foes.add(f); used.add(f)
             }
         }
         // 두 번 연속 안 보이면 지움
         val it = foes.iterator()
-        while (it.hasNext()) { val f = it.next(); if (f !in used && ++f.miss >= 2) it.remove() }
+        while (it.hasNext()) { val f = it.next(); if (f !in used && ++f.miss >= missLimit) it.remove() }
         postInvalidateOnAnimation()
     }
 

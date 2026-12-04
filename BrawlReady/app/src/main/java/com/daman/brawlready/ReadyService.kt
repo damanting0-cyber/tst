@@ -7,6 +7,7 @@ import android.os.Build
 import android.view.InputDevice
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
@@ -522,9 +523,34 @@ class ReadyService : AccessibilityService() {
 
     private fun toggleEnemy() {
         enemyOn = !enemyOn
-        if (!enemyOn) fx?.setEnemies(emptyList(), 0f)
+        if (enemyOn) {
+            // 실시간(화면 녹화 방식) 시작 요청 → 허용 창이 뜸. 거절하면 1초 3번 방식으로 계속
+            if (!CaptureService.running) safe("실시간요청") {
+                startActivity(Intent(this, CaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        } else {
+            fx?.setEnemies(emptyList(), 0f)
+            runCatching { stopService(Intent(this, CaptureService::class.java)) }
+        }
         ensureLoop()
         updateUi()
+    }
+
+    fun onCaptureStarted() { updateUi() }
+
+    fun onCaptureEnded(denied: Boolean) {
+        if (denied) toast("화면 공유를 거절해서 1초에 3번씩 찾아요")
+        ensureLoop()
+        updateUi()
+    }
+
+    /** 실시간 캡처 결과 (약 30번/초) */
+    fun onRealtimeEnemies(foes: List<Pair<Int, Int>>, size: Float) = safe("실시간상대") {
+        if (!enemyOn || !inGame) { fx?.setEnemies(emptyList(), 0f); return@safe }
+        val changed = enemyCount != foes.size
+        enemyCount = foes.size
+        fx?.setEnemies(foes, size, lerpMs = 45f, missLimit = 4)
+        if (changed) updateUi()
     }
 
     private fun updateUi() {
@@ -535,7 +561,7 @@ class ReadyService : AccessibilityService() {
         val parts = ArrayList<String>()
         if (running) parts.add(if (foundNow) "플레이 버튼 발견 · ${tapDone}회" else "플레이 찾는 중 · ${tapDone}회")
         if (spinOn) parts.add(if (spinActive) "도는 중" else joyStatus)
-        if (enemyOn) parts.add("상대 ${enemyCount}명")
+        if (enemyOn) parts.add("상대 ${enemyCount}명" + if (CaptureService.running) " · 실시간" else " · 1초 3번")
         autoStatus?.text = if (parts.isEmpty()) "자동 플레이 · 빙글 · 상대 표시 · 설정" else parts.joinToString("  ·  ")
         radiusLabel?.text = "반지름  ${radiusLabel(prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT))}"
         speedLabelView?.text = "속도  ${speedLabel(prefs.getInt(KEY_SPEED, SPEED_DEFAULT))}"
@@ -593,7 +619,7 @@ class ReadyService : AccessibilityService() {
                     val wantJoy = spinOn
                     val savedSnap = joySaved
                     val activeSnap = spinActive
-                    val wantEnemy = enemyOn
+                    val wantEnemy = enemyOn && !CaptureService.running
                     capture { bmp ->
                         var btn: Pair<Int, Int>? = null
                         var joy: Triple<Int, Int, Int>? = null
@@ -627,7 +653,7 @@ class ReadyService : AccessibilityService() {
                     }
                 }
             }
-            main.postDelayed(this, if (enemyOn) 340L else INTERVAL_MS)
+            main.postDelayed(this, if (enemyOn && !CaptureService.running) 340L else INTERVAL_MS)
         }
     }
 
