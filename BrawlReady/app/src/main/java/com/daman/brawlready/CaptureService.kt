@@ -166,16 +166,18 @@ class CaptureService : Service() {
                 val sc = scale
                 val (vl, vr) = Detector.viewport(b)
                 val step = maxOf(2, (b.height * 0.0665 / 8).toInt())
-                val bushes = Detector.findBushes(b).map { Detector.Bush((it.x * sc).toInt(), (it.y * sc).toInt(), (it.r * sc).toInt(), it.edge) }
-                val pts = Detector.bushPoints(b, vl, vr, (vl + vr) / 2, b.height / 2, step).map { p ->
+                val cx = (vl + vr) / 2; val cy = b.height / 2
+                fun up(list: List<Long>) = list.map { p ->
                     val x = ((p shr 32).toInt() * sc).toLong(); val y = (p.toInt() * sc).toLong()
                     (x shl 32) or y
                 }
-                val gas = Detector.findGas(b).filter { it.first in vl..vr }.map { (x, y) -> (x * sc).toInt() to (y * sc).toInt() }
-                val W = (b.width * sc).toInt(); val H = (b.height * sc).toInt()
+                val pts = up(Detector.bushPoints(b, vl, vr, cx, cy, step))
+                val walls = up(Detector.points(b, vl, vr, cx, cy, step, 1))
+                val gasP = up(Detector.points(b, vl, vr, cx, cy, step, 0))
                 val th = Detector.thumb(b, vl, vr)
-                val inB = Detector.selfInBush(b, (vl + vr) / 2, b.height / 2)
-                main.post { ReadyService.instance?.onAutoFrame(W, H, (vl * sc).toInt(), (vr * sc).toInt(), foes, bushes, pts, (step * sc).toInt(), gas, th, inB) }
+                val inB = Detector.selfInBush(b, cx, cy)
+                val W = (b.width * sc).toInt(); val H = (b.height * sc).toInt()
+                main.post { ReadyService.instance?.onAutoFrame(W, H, (vl * sc).toInt(), (vr * sc).toInt(), foes, pts, walls, gasP, (step * sc).toInt(), th, inB) }
             }
         } catch (e: Throwable) {
             CrashLog.write(this, "오류(실시간찾기)", e)

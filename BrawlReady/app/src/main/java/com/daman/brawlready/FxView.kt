@@ -74,7 +74,7 @@ class FxView(ctx: Context) : View(ctx) {
     class AutoViz(
         val selfX: Float, val selfY: Float, val keep: Float,
         val dir: Double?, val target: Pair<Float, Float>?,
-        val cells: List<FloatArray>, val gas: List<Pair<Int, Int>>, val mode: String,
+        val cells: List<FloatArray>, val gasCells: List<FloatArray>, val mode: String,
         val path: List<Pair<Float, Float>>
     )
     var auto: AutoViz? = null
@@ -99,23 +99,31 @@ class FxView(ctx: Context) : View(ctx) {
         color = Color.WHITE; textSize = 12f * density; textAlign = Paint.Align.CENTER; isFakeBoldText = true
     }
 
+    private val pathLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = Color.rgb(255, 230, 90); strokeWidth = 4f * density
+        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val gasCell = Paint().apply { color = Color.argb(70, 190, 80, 255) }
+
     private fun drawAuto(c: Canvas, a: AutoViz) {
-        for ((x, y) in a.gas) c.drawCircle(x.toFloat(), y.toFloat(), 3f * density, gasPaint)
-        for (r in a.cells) c.drawRect(r[0] + 1, r[1] + 1, r[2] - 1, r[3] - 1, bushPaint)   // 기억한 부쉬 칸(정사각형)
-        // 예상 경로: 점점 흐려지는 점
-        a.path.forEachIndexed { k, (x, y) ->
-            pathDot.alpha = (230 - k * 18).coerceAtLeast(60)
-            c.drawCircle(x, y, 4.5f * density, pathDot)
+        for (r in a.gasCells) c.drawRect(r[0], r[1], r[2], r[3], gasCell)                  // 기억한 독구름 칸
+        for (r in a.cells) c.drawRect(r[0] + 1, r[1] + 1, r[2] - 1, r[3] - 1, bushPaint)   // 기억한 부쉬 칸
+        // 미리 짠 경로: 노란 선 + 칸마다 점, 끝(목표)은 큰 원
+        if (a.path.size >= 2) {
+            val p = android.graphics.Path()
+            p.moveTo(a.path[0].first, a.path[0].second)
+            for (k in 1 until a.path.size) p.lineTo(a.path[k].first, a.path[k].second)
+            c.drawPath(p, pathLine)
+            for (k in 1 until a.path.size) c.drawCircle(a.path[k].first, a.path[k].second, 3.5f * density, pathDot)
         }
-        // 내 위치 (항상 게임 화면 가운데)
-        c.drawCircle(a.selfX, a.selfY, 10f * density, selfRing)
-        c.drawCircle(a.selfX, a.selfY, a.keep, autoLine)                 // 상대와 유지할 거리
-        a.target?.let { (tx, ty) -> c.drawLine(a.selfX, a.selfY, tx, ty, autoLine) }
+        a.target?.let { (tx, ty) -> c.drawCircle(tx, ty, 12f * density, selfRing) }
+        c.drawCircle(a.selfX, a.selfY, 10f * density, selfRing)                              // 내 위치 (화면 가운데)
+        c.drawCircle(a.selfX, a.selfY, a.keep, autoLine)                                      // 상대와 유지할 거리
         a.dir?.let { d ->
-            val L = 60f * density
+            val L = 50f * density
             val ex = a.selfX + (L * Math.cos(d)).toFloat(); val ey = a.selfY + (L * Math.sin(d)).toFloat()
             c.drawLine(a.selfX, a.selfY, ex, ey, arrowPaint)
-            val h = 14f * density
+            val h = 12f * density
             c.drawLine(ex, ey, ex - (h * Math.cos(d - 0.5)).toFloat(), ey - (h * Math.sin(d - 0.5)).toFloat(), arrowPaint)
             c.drawLine(ex, ey, ex - (h * Math.cos(d + 0.5)).toFloat(), ey - (h * Math.sin(d + 0.5)).toFloat(), arrowPaint)
         }

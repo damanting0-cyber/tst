@@ -10,6 +10,29 @@ import android.graphics.Color
  */
 object Detector {
 
+    /** 맵마다 다른 부쉬·벽 색: 사용자가 찍어서 배운 색들 (RGB). 기본 색과 함께 씀 */
+    @Volatile var learnedBush: IntArray = IntArray(0)
+    @Volatile var learnedWall: IntArray = IntArray(0)
+
+    private fun nearAny(c: Int, list: IntArray, tol: Int): Boolean {
+        val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
+        for (x in list) {
+            if (kotlin.math.abs(r - Color.red(x)) + kotlin.math.abs(g - Color.green(x)) + kotlin.math.abs(b - Color.blue(x)) < tol) return true
+        }
+        return false
+    }
+
+    /** 찍은 자리 주변 9곳의 색 (질감이 있어 여러 색을 함께 배움) */
+    fun sampleColors(bmp: Bitmap, cx: Int, cy: Int, r: Int): IntArray {
+        val out = ArrayList<Int>()
+        for (a in -1..1) for (b in -1..1) {
+            val x = (cx + a * r).coerceIn(0, bmp.width - 1); val y = (cy + b * r).coerceIn(0, bmp.height - 1)
+            out.add(bmp.getPixel(x, y) and 0xFFFFFF)
+        }
+        return out.toIntArray()
+    }
+
+
     data class Blob(
         val minX: Int, val minY: Int, val maxX: Int, val maxY: Int,
         val count: Int, val step: Int
@@ -305,7 +328,7 @@ object Detector {
         val green = r < 70 && g in 115..215 && b < 70 && g - r > 90 && g - b > 90   // 쇼다운 맵 부쉬 (0~10, 157~196, 0~13)
         // 내가 들어가 있는 부쉬는 반투명해짐: 어두운 청록 (40~53, 80~113, 88~121)
         val faded = r < 65 && g in 70..130 && b in 55..130 && g - r > 40 && kotlin.math.abs(g - b) < 60
-        return teal || green || faded
+        return teal || green || faded || nearAny(c, learnedBush, 60)
     }
 
     /** 화면 속 부쉬 덩어리들 (중심 x, y, 반지름, 화면 가장자리에 걸쳤는지) */
@@ -328,28 +351,37 @@ object Detector {
             }
     }
 
-    /** 독구름: 밝은 독초록 넓은 영역. 그 영역의 점들(간격 둠)을 돌려줌 — 색은 스크린샷 받아서 맞출 예정 */
+    /** 독구름: 연한 초록 구름 (148, 229, 134). 작은 구름 조각들이 흩어져 있음 */
     private fun isGas(c: Int): Boolean {
         val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
-        return g > 150 && r in 60..170 && b in 60..170 && g - r > 40 && g - b > 30
+        return g > 195 && r in 110..200 && b in 95..185 && g - r > 40 && g - b > 35
     }
 
-    fun findGas(bmp: Bitmap): List<Pair<Int, Int>> {
-        val W = bmp.width; val H = bmp.height
-        val step = maxOf(4, W / 220)
-        val total = (W / step) * (H / step)
-        val out = ArrayList<Pair<Int, Int>>()
-        // 독구름은 넓게 퍼져 있음: 화면의 3% 이상인 덩어리만
-        val big = blobs(bmp, 0, (H * 0.10).toInt(), W, H, step, ::isGas).filter { it.count >= total * 0.03 }
-        if (big.isEmpty()) return out
-        var y = (H * 0.10).toInt()
+    /** 벽: 분홍 상자 윗면(200~240, 15~60, 114~150)과 어두운 옆면(105, 21, 80) */
+    private fun isWall(c: Int): Boolean {
+        val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
+        return (r > 170 && g < 80 && b in 95..175 && r - b > 45) || (r in 90..135 && g < 40 && b in 60..105) ||
+            nearAny(c, learnedWall, 60)
+    }
+
+    /** 화면을 훑어 조건에 맞는 점들 (게임 영역만, 내 캐릭터·위쪽 패널 자리 제외) */
+    fun points(bmp: Bitmap, vl: Int, vr: Int, sx: Int, sy: Int, step: Int, kind: Int): List<Long> {
+        val H = bmp.height
+        val out = ArrayList<Long>()
+        val ex = H * 0.06
+        val row = IntArray(bmp.width)
+        var y = (H * 0.08).toInt()
         while (y < H) {
-            var x = 0
-            while (x < W) {
-                if (isGas(bmp.getPixel(x, y)) && big.any { x / step in it.minX..it.maxX && y / step in it.minY..it.maxY }) out.add(x to y)
-                x += step * 3
+            bmp.getPixels(row, 0, bmp.width, 0, y, bmp.width, 1)
+            var x = vl
+            while (x < vr) {
+                val c = row[x]
+                val ok = when (kind) { 0 -> isGas(c); else -> isWall(c) }
+                if (ok && Math.hypot((x - sx).toDouble(), (y - sy).toDouble()) > ex &&
+                    !(y < H * 0.22 && x < vl + (vr - vl) * 0.35)) out.add((x.toLong() shl 32) or y.toLong())
+                x += step
             }
-            y += step * 3
+            y += step
         }
         return out
     }

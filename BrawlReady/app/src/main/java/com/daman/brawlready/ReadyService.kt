@@ -180,6 +180,7 @@ class ReadyService : AccessibilityService() {
             loadJoy()
         }
         safe("터치관찰") { observeTouches = tryObserveTouches() }
+        safe("색불러오기") { loadPalette() }
         Log.i("BR", "observeTouches=$observeTouches")
     }
 
@@ -572,6 +573,18 @@ class ReadyService : AccessibilityService() {
             addView(radiusLabel, lpRow()); addView(radiusBar, lpRow())
             addView(speedLabelView, lpRow()); addView(speedBar, lpRow())
             addView(keepLabel, lpRow()); addView(keepBar, lpRow())
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                fun b(t: String, on: () -> Unit) = label(t, 12f, 0xFFDDDDDD.toInt()).apply {
+                    gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8))
+                    background = rounded(0xFF2C2C2E.toInt(), dp(10))
+                    setOnClickListener { safe("색배우기") { on() } }
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) }
+                }
+                addView(b("부쉬 색 배우기") { startLearn(true) })
+                addView(b("벽 색 배우기") { startLearn(false) })
+                addView(b("배운 색 지우기") { clearPalette() })
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
             addView(label("조이스틱 위치 다시 찾기", 12f, 0xFFDDDDDD.toInt()).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(8), 0, dp(8))
@@ -640,20 +653,22 @@ class ReadyService : AccessibilityService() {
     /** 한 화면 분석 결과 → 자동 이동 두뇌 → 조이스틱 방향 + 설명 화면 */
     fun onAutoFrame(
         W: Int, H: Int, viewL: Int, viewR: Int, foes: List<Pair<Int, Int>>,
-        bushes: List<Detector.Bush>, bushPts: List<Long>, ptStep: Int, gas: List<Pair<Int, Int>>, thumb: IntArray? = null, inBushNow: Boolean = false
+        bushPts: List<Long>, wallPts: List<Long>, gasPts: List<Long>, ptStep: Int,
+        thumb: IntArray?, inBushNow: Boolean
     ) = safe("자동이동") {
         if (!autoOn || !inGame || !battle) return@safe
         lastAutoFrame = SystemClock.uptimeMillis()
         val keep = prefs.getInt(KEY_KEEP, KEEP_DEFAULT) / 100f
-        autoDir = autopilot.update(W, H, viewL, viewR, foes, bushes, bushPts, ptStep, thumb, inBushNow, gas, keep)
+        autoDir = autopilot.update(W, H, viewL, viewR, foes, bushPts, wallPts, gasPts, ptStep, thumb, inBushNow, keep)
         if (SystemClock.uptimeMillis() - lastAutoLog > 1000) {
             lastAutoLog = SystemClock.uptimeMillis()
-            Log.i("BR", "auto active=$spinActive mode=${autopilot.mode} dir=$autoDir bushCells=${autopilot.bushCount} foes=${foes.size} view=$viewL..$viewR")
+            Log.i("BR", "auto active=$spinActive mode=${autopilot.mode} dir=$autoDir bushCells=${autopilot.bushCount} gasPts=${gasPts.size} wallPts=${wallPts.size}")
         }
         val ap = autopilot
         fx?.auto = FxView.AutoViz(
-            ap.self.first, ap.self.second, ap.keepDist, ap.dir, ap.target,
-            ap.visibleBushCells(W, H, viewL, viewR), gas, ap.mode + if (ap.inBush) " · 부쉬 안" else "", ap.predictedPath(H)
+            ap.self.first, ap.self.second, ap.keepDist, ap.dir, ap.goalOnScreen(),
+            ap.visibleCells(W, H, viewL, viewR, 0), ap.visibleCells(W, H, viewL, viewR, 1),
+            ap.mode + if (ap.inBush) " · 부쉬 안" else "", ap.pathOnScreen()
         )
     }
 
@@ -769,6 +784,8 @@ class ReadyService : AccessibilityService() {
                         var aPts: List<Long> = emptyList()
                         var aThumb: IntArray? = null
                         var aIn = false
+                        var aWall: List<Long> = emptyList()
+                        var aGasP: List<Long> = emptyList()
                         var aBush: List<Detector.Bush> = emptyList()
                         var aGas: List<Pair<Int, Int>> = emptyList()
                         var aW = 0; var aH = 0
@@ -788,11 +805,12 @@ class ReadyService : AccessibilityService() {
                                     val (vl, vr) = Detector.viewport(bmp)
                                     aVL = vl; aVR = vr; aW = bmp.width; aH = bmp.height
                                     aStep = maxOf(4, (bmp.height * 0.0665 / 8).toInt())
-                                    aBush = Detector.findBushes(bmp)
-                                    aPts = Detector.bushPoints(bmp, vl, vr, (vl + vr) / 2, bmp.height / 2, aStep)
-                                    aGas = Detector.findGas(bmp).filter { it.first in vl..vr }
+                                    val cx = (vl + vr) / 2; val cy = bmp.height / 2
+                                    aPts = Detector.bushPoints(bmp, vl, vr, cx, cy, aStep)
+                                    aWall = Detector.points(bmp, vl, vr, cx, cy, aStep, 1)
+                                    aGasP = Detector.points(bmp, vl, vr, cx, cy, aStep, 0)
                                     aThumb = Detector.thumb(bmp, vl, vr)
-                                    aIn = Detector.selfInBush(bmp, (vl + vr) / 2, bmp.height / 2)
+                                    aIn = Detector.selfInBush(bmp, cx, cy)
                                 }
                                 if (wantBrawler) names = Detector.portraitBoxes(bmp.width, bmp.height).map { (enemy, r) ->
                                     val crop = Bitmap.createBitmap(bmp, r.left, r.top, r.width(), r.height())
@@ -807,7 +825,7 @@ class ReadyService : AccessibilityService() {
                             safe("감시2") {
                                 if (wantJoy) onJoy(joy, btn)
                                 names?.let { showNames(it) }
-                                if (wantAutoShot && autoOn) onAutoFrame(aW, aH, aVL, aVR, foes, aBush, aPts, aStep, aGas, aThumb, aIn)
+                                if (wantAutoShot && autoOn) onAutoFrame(aW, aH, aVL, aVR, foes, aPts, aWall, aGasP, aStep, aThumb, aIn)
                                 if (wantEnemy && enemyOn) { enemyCount = foes.size; fx?.setEnemies(foes, foeSize); Log.i("BR", "foes=$foes") }
                                 if (running) onFound(btn)
                                 updateUi()
@@ -841,6 +859,7 @@ class ReadyService : AccessibilityService() {
     /** 게임이 확실히 '누름'으로 받도록 120ms 동안 누르고, 결과를 셈 + 클릭 효과 */
     private fun tap(x: Int, y: Int) {
         if (x < 0 || y < 0) return
+        if (userTouching || SystemClock.uptimeMillis() - lastUserDown < 1000) return   // 사용자가 누르는 중엔 간섭 안 함
         val path = Path().apply { moveTo(x.toFloat(), y.toFloat()); lineTo(x + 1f, y.toFloat()) }
         val ok = dispatchGesture(
             GestureDescription.Builder()
@@ -889,8 +908,12 @@ class ReadyService : AccessibilityService() {
         if (j == null) {
             joySeen = 0
             joyMiss++
-            // 앱이 누르는 중에는 손잡이 모양이 바뀌어 못 찾을 수 있음 → 바로 포기하지 않고 약 3초 기다림
-            val limit = if (spinActive) 4 else 2
+            // 한 번 게임 중으로 판단하면 게임 끝(플레이 버튼)이 보일 때까지 조이스틱 자리를 기억하고 계속 씀
+            if (battle) {
+                if (!spinActive && joyMiss < 20) { joyStatus = "게임 중"; startSpin(quiet = true); return }
+                if (joyMiss < 20) return
+            }
+            val limit = if (battle) 20 else 2
             if (joyMiss >= limit) {
                 if (battle) autopilot.reset()
                 battle = false
@@ -910,8 +933,9 @@ class ReadyService : AccessibilityService() {
             return
         }
         if (!spinActive) {
-            if (joySeen < 2) { joyStatus = "조이스틱 확인 중"; return }
+            if (!battle && joySeen < 2) { joyStatus = "조이스틱 확인 중"; return }
             battle = true
+            joyStatus = "게임 중"
             // 기억한 자리가 있으면 그 자리를 그대로 씀 (누를 때 손잡이가 움직여 위치가 흔들리지 않게)
             if (!joySaved) { jx = j.first; jy = j.second; jr = j.third; saveJoy() }
             fx?.let { it.joyX = jx.toFloat(); it.joyY = jy.toFloat(); it.joyR = jr.toFloat(); it.invalidate() }
@@ -943,6 +967,66 @@ class ReadyService : AccessibilityService() {
         joySeen = 0
         fx?.let { it.joyR = 0f; it.invalidate() }
         updateUi()
+    }
+
+    // ───────── 맵마다 다른 색 배우기 ─────────
+
+    private var learnView: View? = null
+
+    private fun loadPalette() {
+        fun parse(k: String) = prefs.getString(k, "")!!.split(",").mapNotNull { it.toIntOrNull() }.toIntArray()
+        Detector.learnedBush = parse("pal_bush")
+        Detector.learnedWall = parse("pal_wall")
+    }
+
+    private fun clearPalette() {
+        prefs.edit().remove("pal_bush").remove("pal_wall").apply()
+        loadPalette()
+        toast("배운 색을 지웠어요 (기본 색만 사용)")
+    }
+
+    /** 원을 부쉬(또는 벽) 위에 끌어다 놓으면 그 자리 색을 배움 */
+    private fun startLearn(bush: Boolean) {
+        learnView?.let { runCatching { wm.removeView(it) } }
+        val size = dp(70)
+        val strokeW = 3f * resources.displayMetrics.density
+        val v = object : View(this) {
+            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                style = android.graphics.Paint.Style.STROKE; strokeWidth = strokeW
+                color = if (bush) Color.rgb(120, 255, 140) else Color.rgb(255, 120, 200)
+            }
+            override fun onDraw(c: android.graphics.Canvas) {
+                val r = width / 2f
+                c.drawCircle(r, r, r - strokeW, p)
+                c.drawLine(r, r * 0.4f, r, r * 1.6f, p); c.drawLine(r * 0.4f, r, r * 1.6f, r, p)
+            }
+        }
+        val (w, h) = screenSize()
+        val lp = overlayParams(size, size).apply { x = w / 2 - size / 2; y = h / 3 - size / 2 }
+        makeDraggable(v, v, lp, onDrop = { _, _ ->
+            val loc = IntArray(2); v.getLocationOnScreen(loc)
+            val cx = loc[0] + v.width / 2; val cy = loc[1] + v.height / 2
+            v.visibility = View.INVISIBLE
+            main.postDelayed({
+                capture { bmp ->
+                    val cols = bmp?.let { Detector.sampleColors(it, cx, cy, dp(8)) }
+                    bmp?.recycle()
+                    main.post {
+                        runCatching { wm.removeView(v) }; learnView = null
+                        if (cols == null) { toast("화면 캡처 실패 — 다시 해 주세요"); return@post }
+                        val k = if (bush) "pal_bush" else "pal_wall"
+                        val old = prefs.getString(k, "")!!.split(",").mapNotNull { it.toIntOrNull() }
+                        val merged = (old + cols.toList()).distinct().takeLast(36)
+                        prefs.edit().putString(k, merged.joinToString(",")).apply()
+                        loadPalette()
+                        toast((if (bush) "부쉬" else "벽") + " 색을 배웠어요 (지금까지 ${merged.size}개)")
+                    }
+                }
+            }, 250)
+        })
+        wm.addView(v, lp)
+        learnView = v
+        toast((if (bush) "초록 원을 부쉬" else "분홍 원을 벽") + " 위에 끌어다 놓으세요")
     }
 
     private fun radiusPx(): Float {
@@ -982,6 +1066,12 @@ class ReadyService : AccessibilityService() {
     private fun startSpin(quiet: Boolean = false) {
         if (jx < 0) return
         if (userTouching) return            // 사용자 손가락이 닿아 있으면 끼어들지 않음
+        // 손가락을 뗀 걸 알 수 없는 휴대폰: 마지막 터치 후 1.2초 동안은 끼어들지 않음
+        val sinceUser = SystemClock.uptimeMillis() - lastUserDown
+        if (!observeTouches && sinceUser < 1200) {
+            main.postDelayed({ safe("터치후시작") { if (driving && battle && !spinActive && !userTouching) startSpin(quiet = true) } }, 1250 - sinceUser)
+            return
+        }
         val gen = ++spinGen
         spinActive = true
         wantRelease = false
