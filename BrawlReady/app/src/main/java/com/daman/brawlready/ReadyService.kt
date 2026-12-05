@@ -94,7 +94,8 @@ class ReadyService : AccessibilityService() {
         private set
     private var autoDir: Double? = null
     private var lastAutoLog = 0L
-    private val autopilot = Autopilot()
+    private var coreMode = "대기"
+    private var coreBushCells = 0
     private var icRoute: RoundIcon? = null
     private var keepLabel: TextView? = null
     // 접힌 버튼: 프레임·핑
@@ -629,18 +630,21 @@ class ReadyService : AccessibilityService() {
 
     fun onCaptureStarted() { updateUi() }
 
+    fun keepPct() = prefs.getInt(KEY_KEEP, KEEP_DEFAULT)
+
     /** 자동 이동 켜기/끄기 (빙글과 동시에는 안 됨). 실시간 화면 분석이 필요해서 화면 공유도 요청 */
     private fun toggleAuto() {
         autoOn = !autoOn
         if (autoOn) {
             if (spinOn) spinOn = false
             joyMiss = 0
-            autopilot.reset()
+            Core.reset()
             autoDir = null
             if (!CaptureService.running && !prefs.getBoolean("test_no_capture", false)) safe("실시간요청") {
                 startActivity(Intent(this, CaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
-            toast("자동 이동은 친선전 설명용이에요")
+            toast(if (Core.loaded) "자동 이동은 친선전 설명용이에요" else "두뇌(Rust) 불러오기 실패 — 앱을 다시 설치해 주세요")
+            Core.reset()
         } else {
             if (battle || spinActive) forceRelease("자동 이동 끔") else wantRelease = true
             autoDir = null
@@ -650,26 +654,46 @@ class ReadyService : AccessibilityService() {
         updateUi()
     }
 
-    /** 한 화면 분석 결과 → 자동 이동 두뇌 → 조이스틱 방향 + 설명 화면 */
-    fun onAutoFrame(
-        W: Int, H: Int, viewL: Int, viewR: Int, foes: List<Pair<Int, Int>>,
-        bushPts: List<Long>, wallPts: List<Long>, gasPts: List<Long>, ptStep: Int,
-        thumb: IntArray?, inBushNow: Boolean
-    ) = safe("자동이동") {
-        if (!autoOn || !inGame || !battle) return@safe
+    /**
+     * Rust 두뇌의 판단 결과.
+     *  - 상태: 로비·결과 화면이면 손 떼고 대기, 게임 중이면 조이스틱을 잡고 방향대로 이동
+     *  - 방향·경로·부쉬 칸·독구름 칸을 설명 화면에 그림
+     */
+    fun onCoreResult(r: Core.Result) = safe("두뇌결과") {
+        if (!autoOn || !inGame) return@safe
+        when (r.state) {
+            Core.State.LOBBY, Core.State.RESULT, Core.State.MATCHMAKING -> {
+                if (battle || spinActive) forceRelease("게임 끝 (${r.state})")
+                battle = false
+                joyStatus = when (r.state) {
+                    Core.State.MATCHMAKING -> "매칭 중 · 대기"
+                    Core.State.RESULT -> "결과 화면 · 대기"
+                    else -> "로비 · 대기"
+                }
+                fx?.auto = null
+                updateUi()
+                return@safe
+            }
+            Core.State.BATTLE -> {
+                if (!battle && joySaved) { battle = true; joyStatus = "게임 중" }
+            }
+            else -> {}
+        }
+        if (!battle) return@safe
         lastAutoFrame = SystemClock.uptimeMillis()
-        val keep = prefs.getInt(KEY_KEEP, KEEP_DEFAULT) / 100f
-        autoDir = autopilot.update(W, H, viewL, viewR, foes, bushPts, wallPts, gasPts, ptStep, thumb, inBushNow, keep)
+        autoDir = r.dir
+        coreMode = r.mode + if (r.inBush) " · 부쉬 안" else ""
+        coreBushCells = r.bushCells.size
+        if (!spinActive && !userTouching) startSpin(quiet = true)
         if (SystemClock.uptimeMillis() - lastAutoLog > 1000) {
             lastAutoLog = SystemClock.uptimeMillis()
-            Log.i("BR", "auto active=$spinActive mode=${autopilot.mode} dir=$autoDir bushCells=${autopilot.bushCount} gasPts=${gasPts.size} wallPts=${wallPts.size}")
+            Log.i("BR", "core state=${r.state} mode=${r.mode} inBush=${r.inBush} dir=${r.dir} path=${r.path.size} gas=${r.gasCells.size}")
         }
-        val ap = autopilot
         fx?.auto = FxView.AutoViz(
-            ap.self.first, ap.self.second, ap.keepDist, ap.dir, ap.goalOnScreen(),
-            ap.visibleCells(W, H, viewL, viewR, 0), ap.visibleCells(W, H, viewL, viewR, 1),
-            ap.mode + if (ap.inBush) " · 부쉬 안" else "", ap.pathOnScreen()
+            r.selfX, r.selfY, r.keep, r.dir, r.path.lastOrNull(),
+            r.bushCells, r.gasCells, coreMode, r.path
         )
+        updateUi()
     }
 
     /** 초상화 아래 이름표 + 상태줄에 상대 브롤러 이름 */
@@ -707,7 +731,7 @@ class ReadyService : AccessibilityService() {
         val parts = ArrayList<String>()
         if (running) parts.add(if (foundNow) "플레이 버튼 발견 · ${tapDone}회" else "플레이 찾는 중 · ${tapDone}회")
         if (spinOn) parts.add(if (spinActive) "도는 중" else joyStatus)
-        if (autoOn) parts.add(if (spinActive && battle) "자동: ${autopilot.mode} · 부쉬 ${autopilot.bushCount}칸 기억" else "자동: $joyStatus")
+        if (autoOn) parts.add(if (battle) "자동: $coreMode · 부쉬 ${coreBushCells}칸" else "자동: $joyStatus")
         if (enemyOn) {
             parts.add("상대 ${enemyCount}명" + if (CaptureService.running) " · 실시간" else " · 1초 3번")
             parts.add(if (BrawlerDb.list.isEmpty()) BrawlerDb.status else if (foeNames.isNotEmpty()) "상대 브롤러: $foeNames" else BrawlerDb.status)
@@ -780,15 +804,8 @@ class ReadyService : AccessibilityService() {
                         var joy: Triple<Int, Int, Int>? = null
                         var foes: List<Pair<Int, Int>> = emptyList()
                         var foeSize = 0f
-                        var aVL = 0; var aVR = 0; var aStep = 4
-                        var aPts: List<Long> = emptyList()
-                        var aThumb: IntArray? = null
-                        var aIn = false
-                        var aWall: List<Long> = emptyList()
-                        var aGasP: List<Long> = emptyList()
-                        var aBush: List<Detector.Bush> = emptyList()
-                        var aGas: List<Pair<Int, Int>> = emptyList()
-                        var aW = 0; var aH = 0
+                        var coreRes: Core.Result? = null
+                        val keepPct = prefs.getInt(KEY_KEEP, KEEP_DEFAULT)
                         var names: List<Triple<android.graphics.Rect, Boolean, BrawlerDb.Brawler?>>? = null
                         try {
                             if (bmp != null) {
@@ -801,17 +818,7 @@ class ReadyService : AccessibilityService() {
                                     } else Detector.findJoystick(bmp)
                                 }
                                 if (wantEnemy) { foes = Detector.findEnemies(bmp); foeSize = bmp.height * 0.10f }
-                                if (wantAutoShot) {
-                                    val (vl, vr) = Detector.viewport(bmp)
-                                    aVL = vl; aVR = vr; aW = bmp.width; aH = bmp.height
-                                    aStep = maxOf(4, (bmp.height * 0.0665 / 8).toInt())
-                                    val cx = (vl + vr) / 2; val cy = bmp.height / 2
-                                    aPts = Detector.bushPoints(bmp, vl, vr, cx, cy, aStep)
-                                    aWall = Detector.points(bmp, vl, vr, cx, cy, aStep, 1)
-                                    aGasP = Detector.points(bmp, vl, vr, cx, cy, aStep, 0)
-                                    aThumb = Detector.thumb(bmp, vl, vr)
-                                    aIn = Detector.selfInBush(bmp, cx, cy)
-                                }
+                                if (wantAutoShot) coreRes = Core.update(bmp, SystemClock.uptimeMillis(), keepPct, 1f)
                                 if (wantBrawler) names = Detector.portraitBoxes(bmp.width, bmp.height).map { (enemy, r) ->
                                     val crop = Bitmap.createBitmap(bmp, r.left, r.top, r.width(), r.height())
                                     Triple(r, enemy, BrawlerDb.match(crop).also { crop.recycle() })
@@ -825,7 +832,7 @@ class ReadyService : AccessibilityService() {
                             safe("감시2") {
                                 if (wantJoy) onJoy(joy, btn)
                                 names?.let { showNames(it) }
-                                if (wantAutoShot && autoOn) onAutoFrame(aW, aH, aVL, aVR, foes, aPts, aWall, aGasP, aStep, aThumb, aIn)
+                                coreRes?.let { onCoreResult(it) }
                                 if (wantEnemy && enemyOn) { enemyCount = foes.size; fx?.setEnemies(foes, foeSize); Log.i("BR", "foes=$foes") }
                                 if (running) onFound(btn)
                                 updateUi()
@@ -897,7 +904,7 @@ class ReadyService : AccessibilityService() {
         val wasBattle = battle
         if (btn != null) {
             // 노란 플레이·다시 플레이 버튼 = 대기 화면(로비·결과) → 손 떼고 대기
-            if (battle) autopilot.reset()
+            if (battle) Core.reset()
             battle = false
             joySeen = 0; joyMiss = 0
             joyStatus = "대기 화면 · 다음 판 기다리는 중"
@@ -915,7 +922,7 @@ class ReadyService : AccessibilityService() {
             }
             val limit = if (battle) 20 else 2
             if (joyMiss >= limit) {
-                if (battle) autopilot.reset()
+                if (battle) Core.reset()
                 battle = false
                 joyStatus = "조이스틱 못 찾음 · 대기"
                 if (spinActive || wasBattle) forceRelease("조이스틱 못 찾음")
@@ -977,6 +984,7 @@ class ReadyService : AccessibilityService() {
         fun parse(k: String) = prefs.getString(k, "")!!.split(",").mapNotNull { it.toIntOrNull() }.toIntArray()
         Detector.learnedBush = parse("pal_bush")
         Detector.learnedWall = parse("pal_wall")
+        Core.palette(Detector.learnedBush, Detector.learnedWall)
     }
 
     private fun clearPalette() {

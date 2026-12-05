@@ -1,0 +1,61 @@
+package com.daman.brawlready
+
+import android.graphics.Bitmap
+
+/**
+ * Rust 두뇌(libbrawl_core.so) 연결. 화면을 넘기면 게임 상태·부쉬 안 여부·이동 방향·경로 등을 돌려줌.
+ * 한 번에 한 화면만 넘기도록 잠금.
+ */
+object Core {
+    val loaded: Boolean = try { System.loadLibrary("brawl_core"); true } catch (e: Throwable) { false }
+
+    @JvmStatic external fun nativeNew(): Long
+    @JvmStatic external fun nativeFree(h: Long)
+    @JvmStatic external fun nativeReset(h: Long)
+    @JvmStatic external fun nativePalette(h: Long, bush: IntArray, wall: IntArray)
+    @JvmStatic external fun nativeUpdate(h: Long, px: IntArray, w: Int, hgt: Int, now: Long, keepPct: Int): FloatArray
+
+    private val lock = Any()
+    private var handle = 0L
+    private var buf = IntArray(0)
+
+    private fun h(): Long { if (handle == 0L && loaded) handle = nativeNew(); return handle }
+
+    fun palette(bush: IntArray, wall: IntArray) = synchronized(lock) { if (loaded) nativePalette(h(), bush, wall) }
+    fun reset() = synchronized(lock) { if (loaded && handle != 0L) nativeReset(handle) }
+
+    enum class State { UNKNOWN, LOBBY, MATCHMAKING, BATTLE, RESULT }
+
+    val MODE_TEXT = arrayOf(
+        "대기", "기다리는 중", "부쉬로 이동 중", "부쉬 안에서 대기", "부쉬 안에서 꼼지락 (잠수 방지)",
+        "상대와 거리 벌리는 중", "상대와 거리 유지", "독구름 피하는 중", "부쉬 찾는 중"
+    )
+
+    class Result(
+        val state: State, val inBush: Boolean, val dir: Double?, val selfX: Float, val selfY: Float,
+        val keep: Float, val mode: String, val play: Pair<Float, Float>?,
+        val enemies: List<Pair<Float, Float>>, val path: List<Pair<Float, Float>>,
+        val bushCells: List<FloatArray>, val gasCells: List<FloatArray>
+    )
+
+    /** 화면 한 장 → 결과. scale: 넘긴 그림이 실제 화면보다 작으면 그 배율 (좌표를 실제 화면 기준으로 돌려줌) */
+    fun update(bmp: Bitmap, now: Long, keepPct: Int, scale: Float): Result? {
+        if (!loaded) return null
+        val a = synchronized(lock) {
+            val n = bmp.width * bmp.height
+            if (buf.size != n) buf = IntArray(n)
+            bmp.getPixels(buf, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+            nativeUpdate(h(), buf, bmp.width, bmp.height, now, keepPct)
+        }
+        if (a.size < 11) return null
+        var i = 10
+        fun pts(): List<Pair<Float, Float>> { val n = a[i++].toInt(); return List(n) { (a[i++] * scale) to (a[i++] * scale) } }
+        fun rects(): List<FloatArray> { val n = a[i++].toInt(); return List(n) { FloatArray(4) { a[i++] * scale } } }
+        val enemies = pts(); val path = pts(); val bush = rects(); val gas = rects()
+        return Result(
+            State.values()[a[0].toInt().coerceIn(0, 4)], a[1] > 0.5f, if (a[2] > 0.5f) a[3].toDouble() else null,
+            a[4] * scale, a[5] * scale, a[6] * scale, MODE_TEXT[a[7].toInt().coerceIn(0, MODE_TEXT.size - 1)],
+            if (a[8] >= 0) (a[8] * scale) to (a[9] * scale) else null, enemies, path, bush, gas
+        )
+    }
+}

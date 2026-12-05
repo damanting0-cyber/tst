@@ -1,0 +1,429 @@
+//! 두뇌: 게임 상태 추적 + 지도(카메라 추적·칸 기억) + 목표 고르기 + 경로 계획.
+//! 내 캐릭터는 항상 게임 영역 가운데. 맵은 반 타일 칸(가로 0.0665H/2, 세로 0.055H/2)으로 나눔.
+
+use crate::detect::{self, Palette, State, Terrain, TH, TW};
+use crate::frame::Frame;
+use std::cmp::Ordering;
+use std::collections::{BinaryHeap, HashMap};
+
+#[derive(Default, Clone, Copy)]
+struct Cell { bush: i16, wall: i16, seen: i16, gas: bool }
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode { Idle = 0, Wait = 1, ToBush = 2, InBush = 3, Wiggle = 4, Flee = 5, Keep = 6, Gas = 7, Search = 8 }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Goal { None, Bush, Flee, Safe, Wiggle }
+
+pub struct Output {
+    pub state: State,
+    pub in_bush: bool,
+    pub dir: Option<f32>,
+    pub self_xy: (f32, f32),
+    pub keep: f32,
+    pub mode: Mode,
+    pub play: Option<(f32, f32)>,
+    pub enemies: Vec<(f32, f32)>,
+    pub path: Vec<(f32, f32)>,
+    pub bush_cells: Vec<[f32; 4]>,
+    pub gas_cells: Vec<[f32; 4]>,
+}
+
+pub struct Brain {
+    pub palette: Palette,
+    // 상태 (흔들림 방지: 같은 판정이 연속으로 나와야 바뀜)
+    state: State,
+    cand: State,
+    cand_n: u32,
+    bush_hist: Vec<bool>,
+    gas_streak: u32,
+    // 지도
+    cam: (f32, f32),
+    cw: f32,
+    ch: f32,
+    cells: HashMap<(i32, i32), Cell>,
+    prev_thumb: Option<Vec<i8>>,
+    last_shift: (i32, i32),
+    // 계획
+    goal: Option<(i32, i32)>,
+    goal_kind: Goal,
+    path: Vec<(i32, i32)>,
+    last_plan: u64,
+    wait_since: u64,
+    wiggle: usize,
+    move_check: (u64, (f32, f32)),
+    prev_enemy: Option<(f32, f32, u64)>,
+    enemy_v: (f32, f32),
+}
+
+#[derive(PartialEq)]
+struct Node(f32, (i32, i32));
+impl Eq for Node {}
+impl Ord for Node { fn cmp(&self, o: &Self) -> Ordering { o.0.partial_cmp(&self.0).unwrap_or(Ordering::Equal) } }
+impl PartialOrd for Node { fn partial_cmp(&self, o: &Self) -> Option<Ordering> { Some(self.cmp(o)) } }
+
+impl Brain {
+    pub fn new() -> Self {
+        Brain {
+            palette: Palette { bush: vec![], wall: vec![] },
+            state: State::Unknown, cand: State::Unknown, cand_n: 0, bush_hist: vec![], gas_streak: 0,
+            cam: (0.0, 0.0), cw: 0.0, ch: 0.0, cells: HashMap::new(), prev_thumb: None, last_shift: (0, 0),
+            goal: None, goal_kind: Goal::None, path: vec![], last_plan: 0, wait_since: 0, wiggle: 0,
+            move_check: (0, (0.0, 0.0)), prev_enemy: None, enemy_v: (0.0, 0.0),
+        }
+    }
+
+    pub fn reset_map(&mut self) {
+        self.cam = (0.0, 0.0); self.cells.clear(); self.prev_thumb = None; self.last_shift = (0, 0);
+        self.goal = None; self.goal_kind = Goal::None; self.path.clear(); self.wait_since = 0;
+        self.prev_enemy = None; self.enemy_v = (0.0, 0.0); self.bush_hist.clear();
+    }
+
+    pub fn state(&self) -> State { self.state }
+    /// 카메라(=내 캐릭터) 맵 위치 (시험용)
+    pub fn cam(&self) -> (f32, f32) { self.cam }
+
+    /// 상태 판정: 게임 중 진입은 2번, 그 밖은 3번 연속 같아야 바뀜 (애매한 Unknown은 상태를 바꾸지 않음)
+    fn track_state(&mut self, raw: State) {
+        if raw == State::Unknown || raw == self.state { self.cand_n = 0; return; }
+        if raw == self.cand { self.cand_n += 1; } else { self.cand = raw; self.cand_n = 1; }
+        let need = if raw == State::Battle { 2 } else { 3 };
+        if self.cand_n >= need {
+            if self.state == State::Battle || raw == State::Battle { self.reset_map(); }
+            self.state = raw; self.cand_n = 0;
+        }
+    }
+
+    // ───── 칸 ─────
+    fn cell(&self, i: i32, j: i32) -> Option<&Cell> { self.cells.get(&(i, j)) }
+    fn is_bush(&self, i: i32, j: i32) -> bool { self.cell(i, j).map_or(false, |c| c.seen >= 2 && c.bush * 2 >= c.seen) }
+    fn is_wall(&self, i: i32, j: i32) -> bool { self.cell(i, j).map_or(false, |c| c.seen >= 2 && c.wall * 2 >= c.seen) }
+    fn is_gas(&self, i: i32, j: i32) -> bool { self.cell(i, j).map_or(false, |c| c.gas) }
+    fn danger(&self, i: i32, j: i32) -> bool {
+        for a in -2..=2 { for b in -2..=2 { if self.is_gas(i + a, j + b) { return true; } } }
+        false
+    }
+    fn to_cell(&self, x: f32, y: f32) -> (i32, i32) {
+        (((x + self.cam.0) / self.cw).floor() as i32, ((y + self.cam.1) / self.ch).floor() as i32)
+    }
+    fn cell_center(&self, c: (i32, i32)) -> (f32, f32) {
+        ((c.0 as f32 + 0.5) * self.cw - self.cam.0, (c.1 as f32 + 0.5) * self.ch - self.cam.1)
+    }
+
+    // ───── 한 화면 ─────
+
+    pub fn update(&mut self, f: &Frame, now: u64, keep_ratio: f32) -> Output {
+        let c = detect::cues(f);
+        self.track_state(detect::raw_state(&c));
+        let play = if self.state == State::Lobby || self.state == State::Result { detect::play_button(f) } else { None };
+        let mut out = Output {
+            state: self.state, in_bush: false, dir: None, self_xy: (0.0, 0.0), keep: 0.0, mode: Mode::Idle,
+            play, enemies: vec![], path: vec![], bush_cells: vec![], gas_cells: vec![],
+        };
+        if self.state != State::Battle { return out; }
+
+        let h = f.h as f32;
+        let (vl, vr) = detect::viewport(f);
+        self.cw = h * 0.0665 / 2.0; self.ch = h * 0.055 / 2.0;
+        let (sx, sy) = ((vl + vr) as f32 / 2.0, h * 0.5);
+        out.self_xy = (sx, sy);
+
+        // 부쉬 안: 캐릭터 명암 (최근 5장 중 다수결)
+        let inb = detect::self_contrast(f, sx as usize, sy as usize) < detect::IN_BUSH_CONTRAST;
+        self.bush_hist.push(inb); if self.bush_hist.len() > 5 { self.bush_hist.remove(0); }
+        let in_bush = self.bush_hist.iter().filter(|&&b| b).count() * 2 > self.bush_hist.len();
+        out.in_bush = in_bush;
+
+        // 지도: 카메라 추적 → 지도와 맞춰 보정 → 칸 투표
+        let th = detect::thumb(f, vl, vr, &self.palette);
+        self.track_camera(th, (vr - vl) as f32 / TW as f32, h * 0.92 / TH as f32);
+        let mut ter = detect::terrain(f, vl, vr, &self.palette);
+        // 독구름은 3장 연속 보여야 인정 (잠깐 터지는 효과 무시)
+        self.gas_streak = if ter.gas.is_empty() { 0 } else { self.gas_streak + 1 };
+        if self.gas_streak < 3 { ter.gas.clear(); }
+        self.correct_with_map(vl, vr, f.h, &ter);
+        self.remember(vl, vr, f.h, sx, sy, &ter);
+        let me = self.to_cell(sx, sy);
+        if in_bush { for a in -1..=1 { for b in -1..=1 {
+            let c = self.cells.entry((me.0 + a, me.1 + b)).or_default(); c.bush += 2; c.seen += 2;
+        } } }
+
+        let keep = h * keep_ratio * if in_bush { 0.6 } else { 1.0 };
+        out.keep = keep;
+        let enemies = detect::enemies(f, vl, vr);
+        let foe = enemies.iter().cloned().min_by(|a, b| {
+            ((a.0 - sx).hypot(a.1 - sy)).partial_cmp(&(b.0 - sx).hypot(b.1 - sy)).unwrap_or(Ordering::Equal)
+        });
+        let mut foe_cell = None;
+        let foe_dist = if let Some((fx, fy)) = foe {
+            let (mx, my) = (fx + self.cam.0, fy + self.cam.1);
+            if let Some((px, py, pt)) = self.prev_enemy {
+                let dt = ((now - pt) as f32 / 1000.0).clamp(0.01, 0.5);
+                self.enemy_v = (self.enemy_v.0 * 0.6 + (mx - px) / dt * 0.4, self.enemy_v.1 * 0.6 + (my - py) / dt * 0.4);
+            }
+            self.prev_enemy = Some((mx, my, now));
+            // 상대가 0.5초 뒤 있을 자리 기준으로 피함
+            foe_cell = Some((((mx + self.enemy_v.0 * 0.5) / self.cw).floor() as i32, ((my + self.enemy_v.1 * 0.5) / self.ch).floor() as i32));
+            (fx - sx).hypot(fy - sy)
+        } else { self.prev_enemy = None; self.enemy_v = (0.0, 0.0); f32::MAX };
+        out.enemies = enemies;
+
+        // ── 목표: 확실한 이유가 있을 때만 바꿈
+        let in_danger = self.danger(me.0, me.1);
+        let goal_bad = match self.goal {
+            None => true,
+            Some(g) => self.danger(g.0, g.1) || self.is_wall(g.0, g.1) || (self.goal_kind == Goal::Bush && !self.is_bush(g.0, g.1)),
+        };
+        // 내가 경로에서 2칸 넘게 벗어나면(직접 움직였을 때) 즉시 다시 계획
+        let off_path = self.path.first().map_or(false, |&p| ((p.0 - me.0).abs().max((p.1 - me.1).abs())) > 3);
+        let mut mode;
+        if in_danger && self.goal_kind != Goal::Safe {
+            self.pick_goal(me, Goal::Safe, foe_cell, now); mode = Mode::Gas;
+        } else if foe_dist < keep && self.goal_kind != Goal::Flee && !in_danger {
+            self.pick_goal(me, Goal::Flee, foe_cell, now); mode = Mode::Flee;
+        } else if self.goal_kind == Goal::Flee && foe_dist > keep * 1.3 {
+            self.clear_goal(); mode = Mode::Search;
+        } else if self.goal_kind == Goal::Safe && !in_danger {
+            self.clear_goal(); mode = Mode::Search;
+        } else if goal_bad && !in_bush && self.goal_kind != Goal::Wiggle {
+            self.pick_goal(me, Goal::Bush, foe_cell, now); mode = Mode::ToBush;
+        } else {
+            if let Some(g) = self.goal { if off_path || now - self.last_plan > 700 { self.plan_to(me, g, foe_cell, now); } }
+            mode = match self.goal_kind { Goal::Safe => Mode::Gas, Goal::Flee => Mode::Flee, Goal::Bush => Mode::ToBush, Goal::Wiggle => Mode::Wiggle, Goal::None => Mode::Search };
+        }
+        if foe_dist < keep * 1.25 && foe_dist >= keep && self.goal_kind != Goal::Safe { mode = Mode::Keep; }
+
+        // ── 부쉬 안: 기다리되 3.5초마다 옆 부쉬 칸으로 살짝 (잠수 경고 방지)
+        if in_bush && !in_danger && foe_dist >= keep {
+            if self.wait_since == 0 { self.wait_since = now; }
+            if self.goal_kind == Goal::Bush { self.clear_goal(); }
+            if now - self.wait_since > 3500 && self.goal.is_none() {
+                let opts: Vec<(i32, i32)> = [(2, 0), (-2, 0), (0, 2), (0, -2)].iter().map(|(a, b)| (me.0 + a, me.1 + b))
+                    .filter(|&(i, j)| self.is_bush(i, j) && !self.danger(i, j) && !self.is_wall(i, j)).collect();
+                let pick = if opts.is_empty() { [(me.0 + 2, me.1), (me.0 - 2, me.1)][self.wiggle % 2] } else { opts[self.wiggle % opts.len()] };
+                self.wiggle += 1;
+                self.goal = Some(pick); self.goal_kind = Goal::Wiggle; self.path = vec![pick];
+                self.wait_since = now;
+            }
+            mode = if self.goal.is_none() { Mode::InBush } else { Mode::Wiggle };
+        } else { self.wait_since = 0; }
+
+        // ── 경로 따라가기: 지나간 칸은 지우고 2~3칸 앞을 향함
+        while let Some(&p) = self.path.first() {
+            let (px, py) = self.cell_center(p);
+            if (px - sx).hypot(py - sy) < self.cw * 0.8 { self.path.remove(0); } else { break; }
+        }
+        let dir = if let Some(&look) = self.path.get(2.min(self.path.len().saturating_sub(1))) {
+            let (lx, ly) = self.cell_center(look);
+            Some((ly - sy).atan2(lx - sx))
+        } else {
+            if matches!(self.goal_kind, Goal::Wiggle | Goal::Bush) { self.clear_goal(); }
+            if !in_bush && mode == Mode::ToBush { mode = Mode::Search; }
+            None
+        };
+        // 막힘: 0.8초 동안 거의 안 움직이면 다음 칸을 벽으로 기록하고 다시 계획
+        if dir.is_some() {
+            if now - self.move_check.0 > 800 {
+                let moved = (self.cam.0 - self.move_check.1 .0).hypot(self.cam.1 - self.move_check.1 .1);
+                if self.move_check.0 != 0 && moved < self.cw * 0.3 {
+                    if let Some(&p) = self.path.first() { let c = self.cells.entry(p).or_default(); c.wall += 4; c.seen += 4; self.last_plan = 0; }
+                }
+                self.move_check = (now, self.cam);
+            }
+        } else { self.move_check.0 = 0; }
+
+        out.dir = dir;
+        out.mode = mode;
+        out.path = if self.path.is_empty() { vec![] } else {
+            std::iter::once((sx, sy)).chain(self.path.iter().map(|&p| self.cell_center(p))).collect()
+        };
+        out.bush_cells = self.visible(vl, vr, f.h, true);
+        out.gas_cells = self.visible(vl, vr, f.h, false);
+        out
+    }
+
+    fn clear_goal(&mut self) { self.goal = None; self.goal_kind = Goal::None; self.path.clear(); }
+
+    fn visible(&self, vl: usize, vr: usize, h: usize, bush: bool) -> Vec<[f32; 4]> {
+        let mut out = vec![];
+        let (i0, j0) = self.to_cell(vl as f32, 0.0); let (i1, j1) = self.to_cell(vr as f32, h as f32);
+        for i in i0..=i1 { for j in j0..=j1 {
+            let hit = if bush { self.is_bush(i, j) } else { self.is_gas(i, j) };
+            if !hit { continue; }
+            let l = i as f32 * self.cw - self.cam.0; let t = j as f32 * self.ch - self.cam.1;
+            if l >= vl as f32 && l + self.cw <= vr as f32 { out.push([l, t, l + self.cw, t + self.ch]); }
+        } }
+        out
+    }
+
+    // ───── 길 찾기 ─────
+
+    fn step_cost(&self, c: (i32, i32), foe: Option<(i32, i32)>, allow_danger: bool) -> Option<f32> {
+        if self.is_wall(c.0, c.1) { return None; }
+        if !allow_danger && self.danger(c.0, c.1) { return None; }
+        let mut cost = if self.cell(c.0, c.1).is_none() { 1.4 } else { 1.0 };
+        if self.is_bush(c.0, c.1) { cost *= 0.8; }
+        if let Some(f) = foe {
+            let d = ((c.0 - f.0) as f32).hypot((c.1 - f.1) as f32);
+            if d < 10.0 { cost += (10.0 - d) * 0.6; }
+        }
+        Some(cost)
+    }
+
+    /// 다익스트라. score가 Some(점수)를 주는 칸 중 가장 좋은 칸까지의 길. stop이 true면 그 즉시 끝냄
+    fn search(&self, start: (i32, i32), foe: Option<(i32, i32)>, allow_danger: bool,
+              mut score: impl FnMut(&Self, (i32, i32), f32) -> Option<(f32, bool)>) -> Option<((i32, i32), Vec<(i32, i32)>)> {
+        let mut dist: HashMap<(i32, i32), f32> = HashMap::new();
+        let mut prev: HashMap<(i32, i32), (i32, i32)> = HashMap::new();
+        let mut pq = BinaryHeap::new();
+        dist.insert(start, 0.0); pq.push(Node(0.0, start));
+        let (mut best, mut best_s) = (None, f32::MIN);
+        let mut n = 0;
+        while let Some(Node(d, c)) = pq.pop() {
+            if d > *dist.get(&c).unwrap_or(&f32::MAX) { continue; }
+            n += 1; if n > 5000 { break; }
+            if let Some((s, stop)) = score(self, c, d) {
+                if s > best_s { best_s = s; best = Some(c); }
+                if stop { break; }
+            }
+            for a in -1..=1 { for b in -1..=1 {
+                if a == 0 && b == 0 { continue; }
+                if a != 0 && b != 0 && (self.is_wall(c.0 + a, c.1) || self.is_wall(c.0, c.1 + b)) { continue; }
+                let nc = (c.0 + a, c.1 + b);
+                if let Some(k) = self.step_cost(nc, foe, allow_danger) {
+                    let nd = d + k * if a != 0 && b != 0 { 1.414 } else { 1.0 };
+                    if nd < *dist.get(&nc).unwrap_or(&f32::MAX) { dist.insert(nc, nd); prev.insert(nc, c); pq.push(Node(nd, nc)); }
+                }
+            } }
+        }
+        let end = best?;
+        if end == start { return None; }
+        let mut path = vec![]; let mut k = end;
+        while k != start { path.push(k); match prev.get(&k) { Some(&p) => k = p, None => break } }
+        path.reverse();
+        Some((end, path))
+    }
+
+    fn pick_goal(&mut self, me: (i32, i32), kind: Goal, foe: Option<(i32, i32)>, now: u64) {
+        let res = match kind {
+            Goal::Safe => self.search(me, foe, true, |s, c, d| if !s.danger(c.0, c.1) {
+                Some((-d + if s.is_bush(c.0, c.1) { 3.0 } else { 0.0 }, d > 6.0)) } else { None }),
+            Goal::Flee => self.search(me, foe, false, |s, c, d| match foe {
+                Some(f) if d > 3.0 => Some((((c.0 - f.0) as f32).hypot((c.1 - f.1) as f32) - d * 0.5 + if s.is_bush(c.0, c.1) { 3.0 } else { 0.0 }, d > 18.0)),
+                _ => None }),
+            Goal::Bush => self.search(me, foe, false, |s, c, d| if s.is_bush(c.0, c.1) {
+                let deep = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().filter(|(a, b)| s.is_bush(c.0 + a, c.1 + b)).count() >= 3;
+                Some((-d - if deep { 0.0 } else { 3.0 }, deep)) } else { None }),
+            _ => None,
+        };
+        self.last_plan = now;
+        match res {
+            Some((g, p)) => { self.goal = Some(g); self.goal_kind = kind; self.path = p; }
+            None => self.clear_goal(),
+        }
+    }
+
+    fn plan_to(&mut self, me: (i32, i32), g: (i32, i32), foe: Option<(i32, i32)>, now: u64) {
+        let allow = self.goal_kind == Goal::Safe;
+        let res = self.search(me, foe, allow, |_, c, _| if c == g { Some((0.0, true)) } else { None });
+        self.last_plan = now;
+        match res { Some((_, p)) => self.path = p, None => self.clear_goal() }
+    }
+
+    // ───── 카메라 추적·지도 ─────
+
+    /// 지형 지도(부쉬·벽)끼리 겹쳐 보며 어긋난 칸이 가장 적은 밀림 = 카메라 이동.
+    /// 앱이 그린 선·원은 부쉬·벽 색이 아니고, 내 주변·패널 자리는 빼서 영향 없음.
+    fn track_camera(&mut self, cur: Vec<i8>, cw: f32, ch: f32) {
+        let prev = match self.prev_thumb.take() { Some(p) => p, None => { self.prev_thumb = Some(cur); return; } };
+        let cost = |sx: i32, sy: i32| -> i32 {
+            let (mut bad, mut n, mut feat) = (0, 0, 0);
+            for j in 0..TH as i32 { let pj = j + sy; if pj < 0 || pj >= TH as i32 { continue; }
+                for i in 0..TW as i32 { let pi = i + sx; if pi < 0 || pi >= TW as i32 { continue; }
+                    let p = prev[(pj as usize) * TW + pi as usize]; let c = cur[(j as usize) * TW + i as usize];
+                    if p < 0 || c < 0 { continue; }
+                    n += 1; if p != c { bad += 1; } if c > 0 { feat += 1; }
+                } }
+            if n < (TW * TH / 4) as i32 || feat < 15 { i32::MAX } else { bad * 1000 / n }
+        };
+        let (mut best, mut best_c) = (self.last_shift, i32::MAX);
+        for sy in self.last_shift.1 - 8..=self.last_shift.1 + 8 { for sx in self.last_shift.0 - 8..=self.last_shift.0 + 8 {
+            let c = cost(sx, sy); if c < best_c { best_c = c; best = (sx, sy); } } }
+        if best_c == i32::MAX { self.last_shift = (0, 0); self.prev_thumb = Some(cur); return; }
+        if best_c > 60 { for sy in (-16..=16).step_by(2) { for sx in (-16..=16).step_by(2) {
+            let c = cost(sx, sy); if c < best_c { best_c = c; best = (sx, sy); } } } }
+        self.last_shift = best;
+        self.cam.0 -= best.0 as f32 * cw; self.cam.1 -= best.1 as f32 * ch;
+        self.prev_thumb = Some(cur);
+    }
+
+    /// 기억한 확실한 부쉬·벽 칸이 지금 화면과 가장 잘 겹치도록 반 칸 단위(±1칸)로 위치 보정
+    fn correct_with_map(&mut self, vl: usize, vr: usize, h: usize, t: &Terrain) {
+        let step = t.step;
+        let gw = vr / step + 2; let gh = h / step + 2;
+        let grid_sum = |pts: &[(u16, u16)]| {
+            let mut g = vec![0i32; gw * gh];
+            for &(x, y) in pts { g[(y as usize / step).min(gh - 1) * gw + (x as usize / step).min(gw - 1)] += 1; }
+            let mut s = vec![0i32; (gw + 1) * (gh + 1)];
+            for y in 0..gh { for x in 0..gw {
+                s[(y + 1) * (gw + 1) + x + 1] = g[y * gw + x] + s[y * (gw + 1) + x + 1] + s[(y + 1) * (gw + 1) + x] - s[y * (gw + 1) + x];
+            } }
+            s
+        };
+        let (bs, ws) = (grid_sum(&t.bush), grid_sum(&t.wall));
+        let rect = |s: &Vec<i32>, l: f32, tp: f32, r: f32, b: f32| -> i32 {
+            let x0 = ((l / step as f32) as usize).min(gw); let x1 = ((r / step as f32) as usize).min(gw);
+            let y0 = ((tp / step as f32) as usize).min(gh); let y1 = ((b / step as f32) as usize).min(gh);
+            if x1 <= x0 || y1 <= y0 { return 0; }
+            s[y1 * (gw + 1) + x1] - s[y0 * (gw + 1) + x1] - s[y1 * (gw + 1) + x0] + s[y0 * (gw + 1) + x0]
+        };
+        let sure: Vec<((i32, i32), bool)> = self.cells.iter()
+            .filter(|(_, c)| c.seen >= 4 && (c.bush * 3 >= c.seen * 2 || c.wall * 3 >= c.seen * 2))
+            .map(|(&k, c)| (k, c.bush * 3 >= c.seen * 2)).collect();
+        let expected = (self.cw / step as f32) * (self.ch / step as f32);
+        let score = |ox: f32, oy: f32| -> (f32, i32) {
+            let (mut s, mut n) = (0.0, 0);
+            for &((i, j), bush) in &sure {
+                let l = i as f32 * self.cw - self.cam.0 - ox; let tp = j as f32 * self.ch - self.cam.1 - oy;
+                if l < vl as f32 || l + self.cw > vr as f32 || tp < h as f32 * 0.10 || tp + self.ch > h as f32 { continue; }
+                s += (rect(if bush { &bs } else { &ws }, l, tp, l + self.cw, tp + self.ch) as f32 / expected).min(1.0); n += 1;
+            }
+            (if n == 0 { 0.0 } else { s / n as f32 }, n)
+        };
+        let (base, n0) = score(0.0, 0.0);
+        if n0 < 12 { return; }
+        let (mut best, mut best_s) = ((0.0, 0.0), base);
+        for a in -2..=2 { for b in -2..=2 {
+            if a == 0 && b == 0 { continue; }
+            let o = (a as f32 * self.cw / 2.0, b as f32 * self.ch / 2.0);
+            let (s, n) = score(o.0, o.1);
+            if n >= 12 && s > best_s { best_s = s; best = o; }
+        } }
+        if best_s - base >= 0.06 { self.cam.0 += best.0; self.cam.1 += best.1; }
+    }
+
+    /// 화면 안에 온전히 보이는 칸마다 부쉬·벽 투표, 독구름은 한 번 보이면 끝까지 위험
+    fn remember(&mut self, vl: usize, vr: usize, h: usize, sx: f32, sy: f32, t: &Terrain) {
+        let count = |pts: &[(u16, u16)], s: &Self| {
+            let mut m: HashMap<(i32, i32), i32> = HashMap::new();
+            for &(x, y) in pts { *m.entry(s.to_cell(x as f32, y as f32)).or_insert(0) += 1; }
+            m
+        };
+        let (b, w, g) = (count(&t.bush, self), count(&t.wall, self), count(&t.gas, self));
+        let expected = (self.cw / t.step as f32) * (self.ch / t.step as f32);
+        let (i0, j0) = self.to_cell(vl as f32, h as f32 * 0.08);
+        let (i1, j1) = self.to_cell(vr as f32, h as f32);
+        let ex = h as f32 * 0.06 + self.cw;
+        for i in i0 + 1..i1 { for j in j0 + 1..j1 {
+            let (cx, cy) = self.cell_center((i, j));
+            if (cx - sx).hypot(cy - sy) < ex { continue; }
+            let c = self.cells.entry((i, j)).or_default();
+            c.seen += 1;
+            if *b.get(&(i, j)).unwrap_or(&0) as f32 >= expected * 0.5 { c.bush += 1; }
+            if *w.get(&(i, j)).unwrap_or(&0) as f32 >= expected * 0.4 { c.wall += 1; }
+            if *g.get(&(i, j)).unwrap_or(&0) as f32 >= expected * 0.25 { c.gas = true; }
+            if c.seen > 40 { c.seen /= 2; c.bush /= 2; c.wall /= 2; }
+        } }
+        if self.cells.len() > 30000 { self.cells.retain(|_, c| c.bush > 0 || c.wall > 0 || c.gas); }
+    }
+}

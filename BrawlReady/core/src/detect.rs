@@ -1,0 +1,278 @@
+//! 화면 판단: 녹화 영상(1760x720, 플립5 쇼다운 한 판)과 스크린샷에서 잰 값으로 맞춘 기준들.
+
+use crate::frame::Frame;
+use std::collections::VecDeque;
+
+// ───────── 색 판정 ─────────
+
+/// 맵마다 다른 부쉬·벽 색: 사용자가 찍어서 배운 색 (RGB)
+pub struct Palette {
+    pub bush: Vec<u32>,
+    pub wall: Vec<u32>,
+}
+
+fn near_any(r: i32, g: i32, b: i32, list: &[u32], tol: i32) -> bool {
+    list.iter().any(|&c| {
+        let (cr, cg, cb) = (((c >> 16) & 0xff) as i32, ((c >> 8) & 0xff) as i32, (c & 0xff) as i32);
+        (r - cr).abs() + (g - cg).abs() + (b - cb).abs() < tol
+    })
+}
+
+pub fn is_bush(r: i32, g: i32, b: i32, p: &Palette) -> bool {
+    let teal = r < 45 && (110..=180).contains(&g) && (140..=205).contains(&b) && b > g;
+    let green = r < 70 && (115..=215).contains(&g) && b < 70 && g - r > 90 && g - b > 90;
+    teal || green || near_any(r, g, b, &p.bush, 60)
+}
+
+pub fn is_wall(r: i32, g: i32, b: i32, p: &Palette) -> bool {
+    (r > 170 && g < 80 && (95..=175).contains(&b) && r - b > 45)
+        || ((90..=135).contains(&r) && g < 40 && (60..=105).contains(&b))
+        || near_any(r, g, b, &p.wall, 60)
+}
+
+/// 독구름: 연한 초록 구름 (148, 229, 134), 해골 (174, 218, 165)
+pub fn is_gas(r: i32, g: i32, b: i32) -> bool {
+    g > 195 && (110..=200).contains(&r) && (95..=185).contains(&b) && g - r > 40 && g - b > 35
+}
+
+fn is_dark(r: i32, g: i32, b: i32) -> bool { r + g + b < 60 }
+fn is_yellow(r: i32, g: i32, b: i32) -> bool { r > 200 && (150..=235).contains(&g) && b < 110 && r - b > 120 }
+fn is_white(r: i32, g: i32, b: i32) -> bool { r > 225 && g > 225 && b > 225 }
+fn is_blue_bg(r: i32, g: i32, b: i32) -> bool { b > 170 && r < 90 && g < 170 }
+fn is_enemy_red(r: i32, g: i32, b: i32) -> bool { r > 195 && g < 75 && b < 95 && r - g > 140 }
+fn is_enemy_bar(r: i32, g: i32, b: i32) -> bool {
+    is_enemy_red(r, g, b) || ((100..=195).contains(&r) && g < 45 && b < 70 && r - g > 70)
+}
+
+// ───────── 게임 상태 ─────────
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum State { Unknown = 0, Lobby = 1, Matchmaking = 2, Battle = 3, Result = 4 }
+
+/// 상태 단서. 영상에서 잰 값:
+///  - 게임 중: 양옆 검은 띠 100% / 로비 55% / 매칭 69% / 결과 3%(대신 파란 배경 80%)
+pub struct Cues { pub side: f32, pub blue: f32, pub yellow: f32 }
+
+pub fn cues(f: &Frame) -> Cues {
+    Cues {
+        // 패널·프레임 표시가 있는 위쪽과 조이스틱이 있는 아래쪽은 빼고 가운데 높이만 봄
+        side: f.frac(0.0, 0.12, 0.42, 0.62, 6, is_dark).min(f.frac(0.88, 1.0, 0.42, 0.62, 6, is_dark)),
+        blue: f.frac(0.0, 1.0, 0.0, 1.0, 12, is_blue_bg),
+        yellow: f.frac(0.55, 1.0, 0.75, 1.0, 6, is_yellow),
+    }
+}
+
+pub fn raw_state(c: &Cues) -> State {
+    if c.side >= 0.9 { return State::Battle; }
+    if c.blue >= 0.5 && c.yellow >= 0.03 { return State::Result; }
+    if c.yellow >= 0.08 && (0.3..0.8).contains(&c.side) { return State::Lobby; }
+    if (0.6..0.85).contains(&c.side) && c.yellow < 0.05 { return State::Matchmaking; }
+    State::Unknown
+}
+
+// ───────── 화면 영역 ─────────
+
+/// 게임 영역 (양옆 검은 띠 제외)
+pub fn viewport(f: &Frame) -> (usize, usize) {
+    let lit = |x: usize| {
+        let (mut s, mut n) = (0i32, 0i32);
+        let mut y = (f.h as f32 * 0.12) as usize;
+        while (y as f32) < f.h as f32 * 0.6 { let (r, g, b) = f.rgb(x, y); s += r + g + b; n += 1; y += (f.h / 25).max(1); }
+        s / n.max(1) > 60
+    };
+    let mut l = 0; while l < f.w / 3 && !lit(l) { l += 2; }
+    let mut r = f.w - 1; while r > f.w * 2 / 3 && !lit(r) { r -= 2; }
+    (l, r)
+}
+
+// ───────── 내 캐릭터 ─────────
+
+/// 부쉬 안이면 캐릭터가 어둡고 반투명해져 명암 차이가 작아짐.
+/// 영상 시험: 부쉬 안 중간값 16, 밖 중간값 32 → 22 미만이면 안 (75초 중 65초 맞음).
+pub fn self_contrast(f: &Frame, cx: usize, cy: usize) -> f32 {
+    let h = f.h as f32;
+    let (y0, y1) = ((cy as f32 - 0.058 * h) as usize, (cy as f32 + 0.008 * h) as usize);
+    let (x0, x1) = ((cx as f32 - 0.039 * h) as usize, (cx as f32 + 0.039 * h) as usize);
+    let mut v: Vec<f32> = Vec::new();
+    let step = ((h / 360.0) as usize).max(1) * 2;
+    let mut y = y0;
+    while y < y1 {
+        let mut x = x0;
+        while x < x1 {
+            let (r, g, b) = f.rgb(x, y);
+            if !(g > 150 && g - r > 50 && g - b > 50) { v.push(0.3 * r as f32 + 0.59 * g as f32 + 0.11 * b as f32); }
+            x += step;
+        }
+        y += step;
+    }
+    if v.is_empty() { return 99.0; }
+    let m = v.iter().sum::<f32>() / v.len() as f32;
+    (v.iter().map(|x| (x - m) * (x - m)).sum::<f32>() / v.len() as f32).sqrt()
+}
+
+pub const IN_BUSH_CONTRAST: f32 = 22.0;
+
+// ───────── 색 덩어리 ─────────
+
+pub struct Blob { pub min_x: usize, pub min_y: usize, pub max_x: usize, pub max_y: usize, pub count: usize, pub step: usize }
+impl Blob {
+    pub fn w(&self) -> usize { (self.max_x - self.min_x + 1) * self.step }
+    pub fn h(&self) -> usize { (self.max_y - self.min_y + 1) * self.step }
+    pub fn cx(&self) -> usize { (self.min_x + self.max_x + 1) * self.step / 2 }
+    pub fn cy(&self) -> usize { (self.min_y + self.max_y + 1) * self.step / 2 }
+    pub fn fill(&self) -> f32 { self.count as f32 / ((self.max_x - self.min_x + 1) * (self.max_y - self.min_y + 1)) as f32 }
+}
+
+pub fn blobs(f: &Frame, x0: usize, y0: usize, x1: usize, y1: usize, step: usize, pred: impl Fn(i32, i32, i32) -> bool) -> Vec<Blob> {
+    let (gx0, gy0) = (x0 / step, y0 / step);
+    let gw = x1.saturating_sub(x0) / step; let gh = y1.saturating_sub(y0) / step;
+    if gw == 0 || gh == 0 { return vec![]; }
+    let mut mask = vec![false; gw * gh];
+    for gy in 0..gh { for gx in 0..gw {
+        let (r, g, b) = f.rgb((gx0 + gx) * step, (gy0 + gy) * step);
+        mask[gy * gw + gx] = pred(r, g, b);
+    } }
+    let mut seen = vec![false; gw * gh];
+    let mut out = vec![];
+    let mut q = VecDeque::new();
+    for s in 0..mask.len() {
+        if !mask[s] || seen[s] { continue; }
+        seen[s] = true; q.push_back(s);
+        let (mut mnx, mut mny, mut mxx, mut mxy, mut n) = (usize::MAX, usize::MAX, 0, 0, 0);
+        while let Some(i) = q.pop_front() {
+            n += 1;
+            let (x, y) = (i % gw, i / gw);
+            mnx = mnx.min(x); mxx = mxx.max(x); mny = mny.min(y); mxy = mxy.max(y);
+            let mut push = |k: usize| if mask[k] && !seen[k] { seen[k] = true; q.push_back(k); };
+            if x > 0 { push(i - 1); } if x + 1 < gw { push(i + 1); }
+            if y > 0 { push(i - gw); } if y + 1 < gh { push(i + gw); }
+        }
+        if n >= 6 { out.push(Blob { min_x: mnx + gx0, min_y: mny + gy0, max_x: mxx + gx0, max_y: mxy + gy0, count: n, step }); }
+    }
+    out
+}
+
+// ───────── 상대 ─────────
+
+/// 상대 위치 (체력바 아래 몸통). 파워 큐브 상자(아래 주황 면)·초상화 테두리·공격 버튼 제외
+pub fn enemies(f: &Frame, vl: usize, vr: usize) -> Vec<(f32, f32)> {
+    let (w, h) = (f.w as f32, f.h as f32);
+    let step = (f.w / 1300).max(1);
+    let frac_in = |x0: usize, x1: usize, y0: usize, y1: usize, st: usize, p: &dyn Fn(i32, i32, i32) -> bool| {
+        let (mut hit, mut tot) = (0, 0);
+        let mut y = y0; while y < y1.min(f.h) { let mut x = x0; while x < x1.min(f.w) {
+            let (r, g, b) = f.rgb(x, y); tot += 1; if p(r, g, b) { hit += 1; } x += st; } y += st; }
+        if tot == 0 { 0.0 } else { hit as f32 / tot as f32 }
+    };
+    let mut out: Vec<(usize, f32, f32)> = blobs(f, vl, (h * 0.03) as usize, vr, (h * 0.97) as usize, step, is_enemy_bar)
+        .into_iter()
+        .filter(|b| {
+            let (bw, bh) = (b.w() as f32, b.h() as f32);
+            bw >= w * 0.015 && bh <= h * 0.03 && bw / bh >= 3.0 && b.fill() >= 0.5
+        })
+        .filter(|b| !(b.cx() as f32 > w * 0.86 && b.cy() as f32 > h * 0.68))
+        .filter(|b| {
+            let (x0, x1) = (b.min_x * b.step, (b.max_x + 1) * b.step);
+            let wa = frac_in(x0, x1, (b.cy() as f32 - h * 0.055).max(0.0) as usize, b.cy().saturating_sub(b.h()), 2, &is_white);
+            let crate_ = frac_in(x0, x1, (b.cy() as f32 + h * 0.02) as usize, (b.cy() as f32 + h * 0.08) as usize, 3,
+                &|r, g, b| r > 200 && (110..=185).contains(&g) && b < 140);
+            wa >= 0.03 && crate_ < 0.10
+        })
+        .map(|b| (b.count, b.cx() as f32, b.cy() as f32 + h * 0.075))
+        .collect();
+    out.sort_by(|a, b| b.0.cmp(&a.0));
+    out.into_iter().take(5).map(|(_, x, y)| (x, y)).collect()
+}
+
+// ───────── 플레이 버튼 ─────────
+
+pub fn play_button(f: &Frame) -> Option<(f32, f32)> {
+    let (w, h) = (f.w as f32, f.h as f32);
+    let step = (f.w / 400).max(4);
+    blobs(f, 0, (h * 0.40) as usize, f.w, f.h, step, is_yellow)
+        .into_iter()
+        .filter(|b| {
+            let a = b.w() as f32 / b.h() as f32;
+            b.w() as f32 >= w * 0.09 && b.h() as f32 >= h * 0.05 && (1.8..7.0).contains(&a) && b.fill() >= 0.45
+        })
+        .max_by_key(|b| b.count)
+        .map(|b| (b.cx() as f32, b.cy() as f32))
+}
+
+// ───────── 지형 점들 ─────────
+
+pub struct Terrain {
+    pub bush: Vec<(u16, u16)>,
+    pub wall: Vec<(u16, u16)>,
+    pub gas: Vec<(u16, u16)>,
+    pub step: usize,
+}
+
+/// 게임 영역을 훑어 부쉬·벽·독구름 점을 모음.
+/// 독구름은 '화면 가장자리와 이어진 것'만 인정 (영상: 독구름 전엔 0칸, 들어온 뒤엔 수백 칸).
+pub fn terrain(f: &Frame, vl: usize, vr: usize, pal: &Palette) -> Terrain {
+    let h = f.h;
+    let step = ((h as f32 * 0.0665 / 8.0) as usize).max(2);
+    let (sx, sy) = ((vl + vr) / 2, h / 2);
+    let ex = h as f32 * 0.06;
+    let y0 = (h as f32 * 0.08) as usize;
+    let gw = (vr - vl) / step + 1; let gh = (h - y0) / step + 1;
+    let mut gas_mask = vec![false; gw * gh];
+    let mut t = Terrain { bush: vec![], wall: vec![], gas: vec![], step };
+    for j in 0..gh { for i in 0..gw {
+        let (x, y) = (vl + i * step, y0 + j * step);
+        if x >= vr || y >= h { continue; }
+        let (r, g, b) = f.rgb(x, y);
+        let near_self = ((x as f32 - sx as f32).powi(2) + (y as f32 - sy as f32).powi(2)).sqrt() < ex;
+        let panel = (y as f32) < h as f32 * 0.22 && x < vl + (vr - vl) * 35 / 100;
+        if near_self || panel { continue; }
+        if is_gas(r, g, b) { gas_mask[j * gw + i] = true; }
+        else if is_bush(r, g, b, pal) { t.bush.push((x as u16, y as u16)); }
+        else if is_wall(r, g, b, pal) { t.wall.push((x as u16, y as u16)); }
+    } }
+    // 독구름: 2칸 넓혀 구름 사이 틈을 메운 뒤, 가장자리에서 이어진 것만
+    let r = 2usize;
+    let mut dil = vec![false; gw * gh];
+    for j in 0..gh { for i in 0..gw { if gas_mask[j * gw + i] {
+        for b in j.saturating_sub(r)..(j + r + 1).min(gh) { for a in i.saturating_sub(r)..(i + r + 1).min(gw) { dil[b * gw + a] = true; } }
+    } } }
+    let mut seen = vec![false; gw * gh];
+    let mut q = VecDeque::new();
+    for j in 0..gh { for i in 0..gw {
+        if dil[j * gw + i] && (i == 0 || j == 0 || i == gw - 1 || j == gh - 1) { seen[j * gw + i] = true; q.push_back(j * gw + i); }
+    } }
+    while let Some(k) = q.pop_front() {
+        let (i, j) = (k % gw, k / gw);
+        let mut push = |n: usize| if dil[n] && !seen[n] { seen[n] = true; q.push_back(n); };
+        if i > 0 { push(k - 1); } if i + 1 < gw { push(k + 1); }
+        if j > 0 { push(k - gw); } if j + 1 < gh { push(k + gw); }
+    }
+    for j in 0..gh { for i in 0..gw { if gas_mask[j * gw + i] && seen[j * gw + i] {
+        t.gas.push(((vl + i * step) as u16, (y0 + j * step) as u16));
+    } } }
+    // 독구름은 넓게 퍼져 있음: 게임 영역의 1.2% 미만이면 효과(상자 깨짐 등)로 보고 버림
+    // 영상: 독구름 전 최대 83점(상자 깨지는 효과), 독구름 후 평균 1,486점
+    if (t.gas.len() as f32) < (gw * gh) as f32 * 0.012 { t.gas.clear(); }
+    t
+}
+
+/// 카메라 추적용 축소 지형 지도: 1 부쉬, 2 벽, 0 기타, -1 판단 안 함(내 주변·패널 자리)
+pub const TW: usize = 96;
+pub const TH: usize = 40;
+pub fn thumb(f: &Frame, vl: usize, vr: usize, pal: &Palette) -> Vec<i8> {
+    let h = f.h as f32;
+    let y0 = h * 0.08;
+    let cw = (vr - vl) as f32 / TW as f32; let ch = (h - y0) / TH as f32;
+    let (sx, sy) = ((vl + vr) as f32 / 2.0, h / 2.0);
+    let mut out = vec![0i8; TW * TH];
+    for j in 0..TH { for i in 0..TW {
+        let x = vl as f32 + (i as f32 + 0.5) * cw; let y = y0 + (j as f32 + 0.5) * ch;
+        out[j * TW + i] = if ((x - sx).powi(2) + (y - sy).powi(2)).sqrt() < h * 0.13 { -1 }
+            else if y < h * 0.22 && x < vl as f32 + (vr - vl) as f32 * 0.35 { -1 }
+            else {
+                let (r, g, b) = f.rgb(x as usize, y as usize);
+                if is_bush(r, g, b, pal) { 1 } else if is_wall(r, g, b, pal) { 2 } else { 0 }
+            };
+    } }
+    out
+}

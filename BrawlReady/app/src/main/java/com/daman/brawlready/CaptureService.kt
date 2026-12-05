@@ -163,21 +163,9 @@ class CaptureService : Service() {
             if (now - rateT0 > 2000) { Log.i("BR", "realtime fps=${frames * 1000 / (now - rateT0).coerceAtLeast(1)} foes=$foes"); frames = 0; rateT0 = now }
             main.post { ReadyService.instance?.onRealtimeEnemies(foes, size) }
             if (ReadyService.instance?.autoOn == true) {
-                val sc = scale
-                val (vl, vr) = Detector.viewport(b)
-                val step = maxOf(2, (b.height * 0.0665 / 8).toInt())
-                val cx = (vl + vr) / 2; val cy = b.height / 2
-                fun up(list: List<Long>) = list.map { p ->
-                    val x = ((p shr 32).toInt() * sc).toLong(); val y = (p.toInt() * sc).toLong()
-                    (x shl 32) or y
-                }
-                val pts = up(Detector.bushPoints(b, vl, vr, cx, cy, step))
-                val walls = up(Detector.points(b, vl, vr, cx, cy, step, 1))
-                val gasP = up(Detector.points(b, vl, vr, cx, cy, step, 0))
-                val th = Detector.thumb(b, vl, vr)
-                val inB = Detector.selfInBush(b, cx, cy)
-                val W = (b.width * sc).toInt(); val H = (b.height * sc).toInt()
-                main.post { ReadyService.instance?.onAutoFrame(W, H, (vl * sc).toInt(), (vr * sc).toInt(), foes, pts, walls, gasP, (step * sc).toInt(), th, inB) }
+                // Rust 두뇌에 화면을 넘김 (절반 크기 그대로, 좌표는 실제 화면 기준으로 되돌려 받음)
+                val keep = ReadyService.instance?.keepPct() ?: 30
+                Core.update(b, now, keep, scale)?.let { r -> main.post { ReadyService.instance?.onCoreResult(r) } }
             }
         } catch (e: Throwable) {
             CrashLog.write(this, "오류(실시간찾기)", e)

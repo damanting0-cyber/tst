@@ -1,0 +1,76 @@
+//! 브롤 준비 두뇌 (Rust). 안드로이드 앱(코틀린)이 화면을 넘기면 판단 결과를 숫자 배열로 돌려줌.
+
+pub mod brain;
+pub mod detect;
+pub mod frame;
+
+use brain::Brain;
+use frame::Frame;
+use jni::objects::{JClass, JIntArray};
+use jni::sys::{jfloatArray, jint, jlong};
+use jni::JNIEnv;
+
+/// 결과를 코틀린으로 넘기는 숫자 배열:
+/// [상태, 부쉬안, 방향있음, 방향, 내x, 내y, 거리, 모드, 플레이x, 플레이y,
+///  상대수, (x,y)…, 경로수, (x,y)…, 부쉬칸수, (l,t,r,b)…, 독칸수, (l,t,r,b)…]
+pub fn encode(o: &brain::Output) -> Vec<f32> {
+    let mut v = vec![
+        o.state as i32 as f32, o.in_bush as i32 as f32, o.dir.is_some() as i32 as f32, o.dir.unwrap_or(0.0),
+        o.self_xy.0, o.self_xy.1, o.keep, o.mode as i32 as f32,
+        o.play.map_or(-1.0, |p| p.0), o.play.map_or(-1.0, |p| p.1),
+    ];
+    v.push(o.enemies.len() as f32); for e in &o.enemies { v.push(e.0); v.push(e.1); }
+    v.push(o.path.len() as f32); for p in &o.path { v.push(p.0); v.push(p.1); }
+    v.push(o.bush_cells.len() as f32); for c in &o.bush_cells { v.extend_from_slice(c); }
+    v.push(o.gas_cells.len() as f32); for c in &o.gas_cells { v.extend_from_slice(c); }
+    v
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_daman_brawlready_Core_nativeNew(_e: JNIEnv, _c: JClass) -> jlong {
+    Box::into_raw(Box::new(Brain::new())) as jlong
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_daman_brawlready_Core_nativeFree(_e: JNIEnv, _c: JClass, h: jlong) {
+    if h != 0 { unsafe { drop(Box::from_raw(h as *mut Brain)); } }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_daman_brawlready_Core_nativeReset(_e: JNIEnv, _c: JClass, h: jlong) {
+    if h != 0 { unsafe { (*(h as *mut Brain)).reset_map(); } }
+}
+
+/// 배운 색(부쉬·벽) 넘기기
+#[no_mangle]
+pub extern "system" fn Java_com_daman_brawlready_Core_nativePalette<'l>(env: JNIEnv<'l>, _c: JClass, h: jlong, bush: JIntArray<'l>, wall: JIntArray<'l>) {
+    if h == 0 { return; }
+    let read = |a: &JIntArray| -> Vec<u32> {
+        let n = env.get_array_length(a).unwrap_or(0) as usize;
+        let mut buf = vec![0i32; n];
+        if n > 0 { let _ = env.get_int_array_region(a, 0, &mut buf); }
+        buf.into_iter().map(|x| x as u32).collect()
+    };
+    let b = unsafe { &mut *(h as *mut Brain) };
+    b.palette.bush = read(&bush);
+    b.palette.wall = read(&wall);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_daman_brawlready_Core_nativeUpdate<'l>(
+    mut env: JNIEnv<'l>, _c: JClass, h: jlong, px: JIntArray<'l>, w: jint, hh: jint, now: jlong, keep_pct: jint,
+) -> jfloatArray {
+    let empty = || env.new_float_array(0).map(|a| a.into_raw()).unwrap_or(std::ptr::null_mut());
+    if h == 0 || w <= 0 || hh <= 0 { return empty(); }
+    let n = (w * hh) as usize;
+    let mut buf = vec![0i32; n];
+    if env.get_int_array_region(&px, 0, &mut buf).is_err() { return empty(); }
+    let pix: &[u32] = unsafe { std::slice::from_raw_parts(buf.as_ptr() as *const u32, n) };
+    let brain = unsafe { &mut *(h as *mut Brain) };
+    let out = brain.update(&Frame::new(w as usize, hh as usize, pix), now as u64, keep_pct as f32 / 100.0);
+    let v = encode(&out);
+    match env.new_float_array(v.len() as i32) {
+        Ok(arr) => { let _ = env.set_float_array_region(&arr, 0, &v); arr.into_raw() }
+        Err(_) => std::ptr::null_mut(),
+    }
+}
