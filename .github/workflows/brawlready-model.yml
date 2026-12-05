@@ -1,5 +1,8 @@
 name: BrawlReady model
 on:
+  push:
+    branches: [brawlready]
+    paths: [BrawlReady/model/train-trigger]
   workflow_dispatch:
     inputs:
       epochs:
