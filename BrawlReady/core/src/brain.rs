@@ -3,6 +3,7 @@
 
 use crate::detect::{self, Palette, State, Terrain, TH, TW};
 use crate::frame::Frame;
+use crate::mapdb;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
@@ -76,6 +77,14 @@ pub struct Brain {
     speed: f32,
     speed_meas: (u64, (f32, f32)),
     afk_until: u64,
+    // 맵 칸 지도
+    pub maps: Vec<mapdb::MapInfo>,
+    /// (맵 번호, ox, oy): 맵 칸 = 내 칸 + (ox, oy)
+    pub map: Option<(usize, i32, i32)>,
+    obs_acc: HashMap<(i32, i32), [u16; 4]>,
+    cur_obs: Vec<((i32, i32), u8)>,
+    last_ident: u64,
+    map_bad: u32,
     prev_enemy: Option<(f32, f32, u64)>,
     enemy_v: (f32, f32),
 }
@@ -93,12 +102,13 @@ impl Brain {
             state: State::Unknown, cand: State::Unknown, cand_n: 0, bush_hist: vec![], gas_streak: 0,
             cam: (0.0, 0.0), cw: 0.0, ch: 0.0, cells: HashMap::new(), grid_off: None, prev_thumb: None, last_shift: (0, 0),
             goal: None, goal_kind: Goal::None, path: vec![], last_plan: 0, wait_since: 0, wiggle: 0, reject: vec![], arrived_at: 0, now: 0,
-            move_check: (0, (0.0, 0.0)), blocked: vec![], track_ok: false, plan: vec![], plan_t0: 0, plan_cam0: (0.0, 0.0), plan_dirty: false, speed: 2.4, speed_meas: (0, (0.0, 0.0)), afk_until: 0, prev_enemy: None, enemy_v: (0.0, 0.0),
+            move_check: (0, (0.0, 0.0)), blocked: vec![], track_ok: false, plan: vec![], plan_t0: 0, plan_cam0: (0.0, 0.0), plan_dirty: false, speed: 2.4, speed_meas: (0, (0.0, 0.0)), afk_until: 0,
+            maps: vec![], map: None, obs_acc: HashMap::new(), cur_obs: vec![], last_ident: 0, map_bad: 0, prev_enemy: None, enemy_v: (0.0, 0.0),
         }
     }
 
     pub fn reset_map(&mut self) {
-        self.cam = (0.0, 0.0); self.cells.clear(); self.grid_off = None; self.prev_thumb = None; self.last_shift = (0, 0); self.blocked.clear(); self.move_check = (0, (0.0, 0.0));
+        self.cam = (0.0, 0.0); self.cells.clear(); self.grid_off = None; self.prev_thumb = None; self.last_shift = (0, 0); self.blocked.clear(); self.move_check = (0, (0.0, 0.0)); self.map = None; self.obs_acc.clear(); self.cur_obs.clear(); self.map_bad = 0;
         self.goal = None; self.goal_kind = Goal::None; self.path.clear(); self.wait_since = 0;
         self.prev_enemy = None; self.enemy_v = (0.0, 0.0); self.bush_hist.clear();
     }
@@ -123,8 +133,16 @@ impl Brain {
 
     // ───── 칸 ─────
     fn cell(&self, i: i32, j: i32) -> Option<&Cell> { self.cells.get(&(i, j)) }
-    fn is_bush(&self, i: i32, j: i32) -> bool { self.cell(i, j).map_or(false, |c| c.seen >= 1 && c.bush >= 0.5) }
-    fn is_wall(&self, i: i32, j: i32) -> bool { self.cell(i, j).map_or(false, |c| c.seen >= 1 && c.wall >= 0.5) }
+    fn map_at(&self, i: i32, j: i32) -> Option<u8> { self.map.map(|(k, ox, oy)| self.maps[k].at(i + ox, j + oy)) }
+    fn is_bush(&self, i: i32, j: i32) -> bool {
+        if let Some(m) = self.map_at(i, j) { return m == mapdb::BUSH; }
+        self.cell(i, j).map_or(false, |c| c.seen >= 1 && c.bush >= 0.5)
+    }
+    fn is_wall(&self, i: i32, j: i32) -> bool {
+        if let Some(m) = self.map_at(i, j) { return m == mapdb::WALL || m == mapdb::WATER; }
+        self.cell(i, j).map_or(false, |c| c.seen >= 1 && c.wall >= 0.5)
+    }
+    pub fn map_name(&self) -> Option<String> { self.map.map(|(k, _, _)| self.maps[k].name.clone()) }
     fn is_gas(&self, i: i32, j: i32) -> bool { self.cell(i, j).map_or(false, |c| c.gas) }
     fn danger(&self, i: i32, j: i32) -> bool {
         for a in -1..=1 { for b in -1..=1 { if self.is_gas(i + a, j + b) { return true; } } }
@@ -160,7 +178,7 @@ impl Brain {
 
         let h = f.h as f32;
         let (vl, vr) = detect::viewport(f);
-        self.cw = h * 0.0667; self.ch = h * 0.057;   // 실제 타일 한 칸
+        self.cw = h * 0.0722; self.ch = h * 0.0625;   // 실제 타일 한 칸
         let (sx, sy) = ((vl + vr) as f32 / 2.0, h * 0.5);
         out.self_xy = (sx, sy);
 
@@ -191,6 +209,7 @@ impl Brain {
         self.correct_with_map(vl, vr, f.h, &ter);
         self.remember(vl, vr, f.h, sx, sy, &ter);
         let me = self.to_cell(sx, sy);
+        self.locate_on_map(now);
         // 내 자리(화면에서 캐릭터에 가려 직접 못 보는 칸): 부쉬 안이면 부쉬, 밖이면 부쉬 아님으로 바로 고침
         for a in -1..=1 { for bb in -1..=1 {
             let c = self.cells.entry((me.0 + a, me.1 + bb)).or_default();
@@ -363,7 +382,7 @@ impl Brain {
     }
 
     /// 경로 칸들 → (조이스틱 각도, 누를 시간) 순서. 같은 방향 칸은 하나로 묶음.
-    /// 화면은 위아래가 눌려 보이므로(타일 세로 0.057H, 가로 0.0667H) 칸 단위로 바꿔서 각도·거리를 셈
+    /// 화면은 위아래가 눌려 보이므로(타일 세로 0.0625H, 가로 0.0722H) 칸 단위로 바꿔서 각도·거리를 셈
     fn build_plan(&mut self, sx: f32, sy: f32, now: u64) {
         self.plan.clear();
         let mut pts = vec![(sx, sy)];
@@ -425,6 +444,53 @@ impl Brain {
         }
     }
 
+    /// 맵 찾기·위치 맞추기.
+    ///  - 아직 모름: 1.5초마다 지금까지 본 칸(다수결)을 모든 맵과 맞춰 봄. 확실히 1등이면 그 맵으로 정함
+    ///  - 앎: 매 화면 지금 보이는 칸으로 주변 ±2칸만 다시 맞춤 → 화면 추적이 밀려도 바로 바로잡힘
+    fn locate_on_map(&mut self, now: u64) {
+        if self.maps.is_empty() { return; }
+        match self.map {
+            None => {
+                if now - self.last_ident < 1500 || self.obs_acc.len() < 120 { return; }
+                self.last_ident = now;
+                let obs: Vec<((i32, i32), u8)> = self.obs_acc.iter().filter_map(|(&k, v)| {
+                    let (bi, bv) = v.iter().enumerate().max_by_key(|x| *x.1)?;
+                    let tot: u16 = v.iter().sum();
+                    if *bv as f32 >= tot as f32 * 0.7 { Some((k, bi as u8)) } else { None }
+                }).collect();
+                let rare = obs.iter().filter(|o| o.1 != mapdb::GROUND).count();
+                if rare < 25 { return; }
+                let mut r = mapdb::identify(&self.maps, &obs, true);
+                if r.map_or(true, |x| x.3 < rare as f32 * 0.5) { r = mapdb::identify(&self.maps, &obs, false); }
+                if let Some((k, ox, oy, best, second)) = r {
+                    if best >= rare as f32 * 0.6 && best >= second * 1.25 + 5.0 { self.map = Some((k, ox, oy)); self.map_bad = 0; self.last_plan = 0; }
+                }
+            }
+            Some((k, ox, oy)) => {
+                if self.cur_obs.len() < 40 { return; }
+                let m = &self.maps[k];
+                let cur = mapdb::score_at(m, &self.cur_obs, ox, oy);
+                let mut best = (cur, ox, oy);
+                for dx in -4..=4 { for dy in -4..=4 {
+                    if dx == 0 && dy == 0 { continue; }
+                    let s = mapdb::score_at(m, &self.cur_obs, ox + dx, oy + dy);
+                    if s > best.0 { best = (s, ox + dx, oy + dy); }
+                } }
+                // 조금 나은 정도로는 안 바꿈 (흔들림 방지)
+                if best.0 > cur + 2.0 { self.map = Some((k, best.1, best.2)); }
+                let rare = self.cur_obs.iter().filter(|o| o.1 != mapdb::GROUND).count() as f32;
+                // 계속 안 맞으면(다른 맵이었거나 크게 밀림) 다시 찾기
+                if best.0 < rare * 0.2 { self.map_bad += 1; } else { self.map_bad = 0; }
+                if self.map_bad > 30 { self.map = None; self.obs_acc.clear(); }
+            }
+        }
+    }
+
+    /// 기억한 칸: ((i, j), 부쉬, 벽) — 맵 맞추기용
+    pub fn known_cells(&self) -> Vec<((i32, i32), bool, bool)> {
+        self.cells.iter().filter(|(_, c)| c.seen >= 1).map(|(&k, c)| (k, c.bush >= 0.5, c.wall >= 0.5)).collect()
+    }
+
     /// 시험용 요약
     pub fn debug(&self) -> String { format!("cam=({:.0},{:.0}) goal={:?} walls={} rej={}", self.cam.0, self.cam.1, self.goal, self.cells.values().filter(|c| c.wall > 0.5).count(), self.reject.len()) }
 
@@ -466,7 +532,7 @@ impl Brain {
     fn step_cost(&self, c: (i32, i32), foe: Option<(i32, i32)>, allow_danger: bool) -> Option<f32> {
         if self.is_wall(c.0, c.1) || self.is_blocked(c) { return None; }
         if !allow_danger && self.danger(c.0, c.1) { return None; }
-        let mut cost = if self.cell(c.0, c.1).is_none() { 1.4 } else { 1.0 };
+        let mut cost = if self.map.is_none() && self.cell(c.0, c.1).is_none() { 1.4 } else { 1.0 };
         if self.is_bush(c.0, c.1) { cost *= 0.8; }
         if let Some(f) = foe {
             let d = ((c.0 - f.0) as f32).hypot((c.1 - f.1) as f32);
@@ -629,6 +695,8 @@ impl Brain {
             m
         };
         let (b, w, g) = (count(&t.bush, self), count(&t.wall, self), count(&t.gas, self));
+        let wa = count(&t.water, self);
+        self.cur_obs.clear();
         let expected = (self.cw / t.step as f32) * (self.ch / t.step as f32);
         let (i0, j0) = self.to_cell(vl as f32, h as f32 * 0.08);
         let (i1, j1) = self.to_cell(vr as f32, h as f32);
@@ -647,6 +715,20 @@ impl Brain {
             c.wall += (if nw >= 0.35 { 1.0 } else { 0.0 } - c.wall) * k;
             // 독구름은 지금 보이는 대로만 (옛 기록이 남아 화면 전체가 '독'이 되는 일 방지)
             c.gas = *g.get(&(i, j)).unwrap_or(&0) as f32 >= expected * 0.25;
+        } }
+        // 맵 맞추기용 관찰 (애매한 칸은 뺌). 한 칸이 여러 화면에 걸쳐 투표됨
+        for i in i0 + 1..i1 { for j in j0 + 1..j1 {
+            let (cx, cy) = self.cell_center((i, j));
+            if (cx - sx).hypot(cy - sy) < ex { continue; }
+            let nb = (*b.get(&(i, j)).unwrap_or(&0) as f32 / expected).min(1.0);
+            let nw = (*w.get(&(i, j)).unwrap_or(&0) as f32 / expected).min(1.0);
+            let nwa = (*wa.get(&(i, j)).unwrap_or(&0) as f32 / expected).min(1.0);
+            let ng = (*g.get(&(i, j)).unwrap_or(&0) as f32 / expected).min(1.0);
+            if ng > 0.1 { continue; }
+            let kind = if nb >= 0.45 { mapdb::BUSH } else if nwa >= 0.45 { mapdb::WATER } else if nw >= 0.35 { mapdb::WALL }
+                else if nb < 0.1 && nw < 0.1 && nwa < 0.1 { mapdb::GROUND } else { continue };
+            self.cur_obs.push(((i, j), kind));
+            if self.map.is_none() { self.obs_acc.entry((i, j)).or_insert([0; 4])[kind as usize] += 1; }
         } }
         if self.cells.len() > 30000 { self.cells.retain(|_, c| c.bush > 0.1 || c.wall > 0.1 || c.gas); }
     }

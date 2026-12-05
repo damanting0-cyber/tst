@@ -13,6 +13,8 @@ object Core {
     @JvmStatic external fun nativeFree(h: Long)
     @JvmStatic external fun nativeReset(h: Long)
     @JvmStatic external fun nativePalette(h: Long, bush: IntArray, wall: IntArray)
+    @JvmStatic external fun nativeMaps(h: Long, text: String): Int
+    @JvmStatic external fun nativeMapName(h: Long): String
     @JvmStatic external fun nativeUpdate(h: Long, px: IntArray, w: Int, hgt: Int, now: Long, keepPct: Int): FloatArray
 
     private val lock = Any()
@@ -22,6 +24,12 @@ object Core {
     private fun h(): Long { if (handle == 0L && loaded) handle = nativeNew(); return handle }
 
     fun palette(bush: IntArray, wall: IntArray) = synchronized(lock) { if (loaded) nativePalette(h(), bush, wall) }
+    /** 쇼다운 맵 칸 지도 넘기기 → 읽은 맵 수 */
+    fun maps(text: String): Int = synchronized(lock) { if (loaded) nativeMaps(h(), text) else 0 }
+    /** 지금 게임의 맵 이름 (아직 모르면 "") */
+    fun mapName(): String = synchronized(lock) { if (loaded && handle != 0L) nativeMapName(handle) else "" }
+    var mapCount = 0
+
     fun reset() = synchronized(lock) { if (loaded && handle != 0L) nativeReset(handle) }
 
     enum class State { UNKNOWN, LOBBY, MATCHMAKING, BATTLE, RESULT, OVER }

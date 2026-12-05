@@ -47,6 +47,9 @@ class ReadyService : AccessibilityService() {
 
     companion object {
         const val GAME_PKG = "com.supercell.brawlstars"
+        /** 앱의 '브롤스타즈 실행' 버튼으로 실행했을 때만 켜짐 → 그때만 플로팅 표시. 홈 화면으로 나가면 꺼짐 */
+        const val KEY_ARMED = "armed"
+        const val MAPS_URL = "https://github.com/damanting0-cyber/tst/releases/download/brawlready-maps/grids.txt"
         const val PREFS = "brawl_ready"
 
         const val KEY_RADIUS = "spin_radius_dp"
@@ -152,6 +155,8 @@ class ReadyService : AccessibilityService() {
     private var lastUserDown = 0L
     private var lastTickLog = 0L
     private var corePlan = ""
+    @Volatile private var coreMap = ""
+    private var lastMapName = 0L
     private var gestOk = 0; private var gestCut = 0   // 조이스틱 조작 완료·끊김 횟수 (화면에 표시해 원인 확인용)
     private var lastOwnDown = 0L
     private var lastCancel = 0L
@@ -194,6 +199,7 @@ class ReadyService : AccessibilityService() {
         }
         safe("터치관찰") { observeTouches = tryObserveTouches() }
         safe("색불러오기") { loadPalette() }
+        loadMaps()
         Log.i("BR", "observeTouches=$observeTouches")
     }
 
@@ -201,6 +207,7 @@ class ReadyService : AccessibilityService() {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return@safe
         val pkg = event.packageName?.toString() ?: return@safe
         if (pkg == GAME_PKG) {
+            if (!prefs.getBoolean(KEY_ARMED, false)) return@safe   // 앱에서 실행한 게 아니면 아무것도 안 띄움
             if (!inGame) {
                 inGame = true; showOverlay()
                 // 테스트용: 앱에서 예약해 둔 경우 자동 플레이 바로 켜기
@@ -226,6 +233,9 @@ class ReadyService : AccessibilityService() {
             packageManager.getActivityInfo(ComponentName(pkg, cls), 0); true
         } catch (e: Exception) { false }
         if (!isActivity) return@safe
+        // 홈 화면(런처)으로 나가면 '앱에서 실행' 상태 해제 → 다음에 브롤을 그냥 켜면 플로팅 안 나옴
+        val home = packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
+        if (pkg == home) prefs.edit().putBoolean(KEY_ARMED, false).apply()
         if (inGame) {
             inGame = false
             wantRelease = true
@@ -792,6 +802,7 @@ class ReadyService : AccessibilityService() {
         if (!autoOn) { updateUi(); return@safe }
         lastAutoFrame = SystemClock.uptimeMillis()
         autoDir = r.dir
+        if (SystemClock.uptimeMillis() - lastMapName > 1000) { lastMapName = SystemClock.uptimeMillis(); Thread { coreMap = Core.mapName() }.start() }
         coreMode = r.mode + (if (r.inBush) " · 부쉬 안" else "") + (if (r.afk) " · 잠수 경고 감지" else "")
         corePlan = if (r.plan.isEmpty()) "" else {
             val k = r.planIdx.coerceIn(0, r.plan.size - 1)
@@ -851,6 +862,7 @@ class ReadyService : AccessibilityService() {
                 (autoDir?.let { " · 방향 ${Math.toDegrees(it).toInt()}°" } ?: " · 멈춤") + " · 조작 ${gestOk}/${gestCut}"
         )
         if (autoOn && battle && corePlan.isNotEmpty()) parts.add(corePlan)
+        if (autoOn && battle) parts.add(if (coreMap.isNotEmpty()) "맵: $coreMap" else "맵 찾는 중 (${Core.mapCount}개 중)")
         if (enemyOn) {
             parts.add("상대 ${enemyCount}명" + if (CaptureService.running) " · 실시간" else " · 1초 3번")
             parts.add(if (BrawlerDb.list.isEmpty()) BrawlerDb.status else if (foeNames.isNotEmpty()) "상대 브롤러: $foeNames" else BrawlerDb.status)
@@ -1103,6 +1115,30 @@ class ReadyService : AccessibilityService() {
     // ───────── 맵마다 다른 색 배우기 ─────────
 
     private var learnView: View? = null
+
+    /**
+     * 쇼다운 맵 칸 지도: 앱에 들어 있는 것(또는 전에 받아 둔 것)을 바로 쓰고,
+     * GitHub에서 새 것을 받아 바뀌었으면 교체 (새 맵이 나와도 앱 업데이트 없이 반영)
+     */
+    private fun loadMaps() {
+        Thread {
+            try {
+                val cache = java.io.File(filesDir, "grids.txt")
+                val text = if (cache.exists() && cache.length() > 1000) cache.readText() else assets.open("grids.txt").bufferedReader().readText()
+                Core.mapCount = Core.maps(text)
+                Log.i("BR", "maps loaded ${Core.mapCount}")
+                val conn = java.net.URL(MAPS_URL).openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 8000; conn.readTimeout = 20000; conn.instanceFollowRedirects = true
+                if (conn.responseCode == 200) {
+                    val fresh = conn.inputStream.bufferedReader().readText()
+                    if (fresh != text && fresh.length > 100_000) {
+                        val n = Core.maps(fresh)
+                        if (n > 0) { cache.writeText(fresh); Core.mapCount = n; Log.i("BR", "maps updated $n") }
+                    }
+                }
+            } catch (e: Throwable) { Log.i("BR", "maps: ${e.message}") }
+        }.start()
+    }
 
     private fun loadPalette() {
         fun parse(k: String) = prefs.getString(k, "")!!.split(",").mapNotNull { it.toIntOrNull() }.toIntArray()

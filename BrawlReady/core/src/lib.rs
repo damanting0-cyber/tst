@@ -3,11 +3,12 @@
 pub mod brain;
 pub mod detect;
 pub mod frame;
+pub mod mapdb;
 
 use brain::Brain;
 use frame::Frame;
-use jni::objects::{JClass, JIntArray};
-use jni::sys::{jfloatArray, jint, jlong};
+use jni::objects::{JClass, JIntArray, JString};
+use jni::sys::{jfloatArray, jint, jlong, jstring};
 use jni::JNIEnv;
 
 /// 결과를 코틀린으로 넘기는 숫자 배열:
@@ -77,4 +78,22 @@ pub extern "system" fn Java_com_daman_brawlready_Core_nativeUpdate<'l>(
         Ok(arr) => { let _ = env.set_float_array_region(&arr, 0, &v); arr.into_raw() }
         Err(_) => std::ptr::null_mut(),
     }
+}
+
+/// 맵 칸 지도 넘기기 (grids.txt 내용). 돌려주는 값: 읽은 맵 수
+#[no_mangle]
+pub extern "system" fn Java_com_daman_brawlready_Core_nativeMaps<'l>(mut env: JNIEnv<'l>, _c: JClass, h: jlong, text: JString<'l>) -> jint {
+    if h == 0 { return 0; }
+    let t: String = match env.get_string(&text) { Ok(s) => s.into(), Err(_) => return 0 };
+    let b = unsafe { &mut *(h as *mut Brain) };
+    b.maps = mapdb::parse(&t);
+    b.map = None;
+    b.maps.len() as jint
+}
+
+/// 지금 맵 이름 (모르면 빈 글자)
+#[no_mangle]
+pub extern "system" fn Java_com_daman_brawlready_Core_nativeMapName<'l>(env: JNIEnv<'l>, _c: JClass, h: jlong) -> jstring {
+    let name = if h == 0 { String::new() } else { unsafe { &*(h as *mut Brain) }.map_name().unwrap_or_default() };
+    env.new_string(name).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
 }

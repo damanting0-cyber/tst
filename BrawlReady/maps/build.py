@@ -15,3 +15,10 @@ with zipfile.ZipFile(f"{out}/showdown_png.zip", "w") as z:
             z.writestr(f"{m['id']}.png", get(m["imageUrl"]))
         except Exception as e:
             print("fail", m["id"], e)
+
+# 칸 지도 만들기
+import subprocess
+os.makedirs(f"{out}/png", exist_ok=True)
+with zipfile.ZipFile(f"{out}/showdown_png.zip") as z: z.extractall(f"{out}/png")
+subprocess.check_call([sys.executable, os.path.join(os.path.dirname(__file__), "grids.py"), f"{out}/maps.json", f"{out}/png", f"{out}/grids.txt"])
+import shutil; shutil.rmtree(f"{out}/png")

@@ -107,6 +107,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         CrashLog.install(this)
         val prefs = getSharedPreferences(ReadyService.PREFS, Context.MODE_PRIVATE)
+        if (intent?.hasExtra("test_auto") == true || intent?.hasExtra("test_auto_move") == true) prefs.edit().putBoolean(ReadyService.KEY_ARMED, true).apply()
         if (intent?.getBooleanExtra("test_auto", false) == true) {
             prefs.edit().putBoolean("test_auto", true).apply()
         }
@@ -153,7 +154,8 @@ class MainActivity : Activity() {
         }
         secondary(st, "브롤스타즈 실행") {
             val i = packageManager.getLaunchIntentForPackage(ReadyService.GAME_PKG)
-            if (i != null) startActivity(i)
+            // 이 버튼으로 실행했을 때만 게임 위에 플로팅이 나옴
+            if (i != null) { prefs.edit().putBoolean(ReadyService.KEY_ARMED, true).apply(); startActivity(i) }
             else Toast.makeText(this, "브롤스타즈가 설치되어 있지 않습니다", Toast.LENGTH_SHORT).show()
         }
 

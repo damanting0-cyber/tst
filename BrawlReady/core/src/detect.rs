@@ -41,6 +41,9 @@ pub fn is_gas(r: i32, g: i32, b: i32) -> bool {
     g > 195 && (110..=200).contains(&r) && (95..=185).contains(&b) && g - r > 40 && g - b > 35
 }
 
+/// 물웅덩이 (하늘색). 조이스틱 파랑(30,110,230)은 초록이 작아서, 청록 부쉬는 파랑이 작아서 제외
+pub fn is_water(r: i32, g: i32, b: i32) -> bool { b > 200 && (130..=215).contains(&g) && r < 130 && b - r > 90 }
+
 fn is_dark(r: i32, g: i32, b: i32) -> bool { r + g + b < 60 }
 fn is_yellow(r: i32, g: i32, b: i32) -> bool { r > 200 && (150..=235).contains(&g) && b < 110 && r - b > 120 }
 fn is_white(r: i32, g: i32, b: i32) -> bool { r > 225 && g > 225 && b > 225 }
@@ -213,6 +216,7 @@ pub struct Terrain {
     pub bush: Vec<(u16, u16)>,
     pub wall: Vec<(u16, u16)>,
     pub gas: Vec<(u16, u16)>,
+    pub water: Vec<(u16, u16)>,
     pub step: usize,
 }
 
@@ -226,7 +230,7 @@ pub fn terrain(f: &Frame, vl: usize, vr: usize, pal: &Palette) -> Terrain {
     let y0 = (h as f32 * 0.08) as usize;
     let gw = (vr - vl) / step + 1; let gh = (h - y0) / step + 1;
     let mut gas_mask = vec![false; gw * gh];
-    let mut t = Terrain { bush: vec![], wall: vec![], gas: vec![], step };
+    let mut t = Terrain { bush: vec![], wall: vec![], gas: vec![], water: vec![], step };
     for j in 0..gh { for i in 0..gw {
         let (x, y) = (vl + i * step, y0 + j * step);
         if x >= vr || y >= h { continue; }
@@ -237,6 +241,7 @@ pub fn terrain(f: &Frame, vl: usize, vr: usize, pal: &Palette) -> Terrain {
         if is_gas(r, g, b) { gas_mask[j * gw + i] = true; }
         else if is_bush(r, g, b, pal) { t.bush.push((x as u16, y as u16)); }
         else if is_wall(r, g, b, pal) { t.wall.push((x as u16, y as u16)); }
+        else if is_water(r, g, b) { t.water.push((x as u16, y as u16)); }
     } }
     // 독구름: 2칸 넓혀 구름 사이 틈을 메운 뒤, 가장자리에서 이어진 것만
     let r = 2usize;
@@ -286,7 +291,7 @@ pub fn thumb(f: &Frame, vl: usize, vr: usize, pal: &Palette) -> Vec<i8> {
 }
 
 /// 타일 줄 위치(화면 좌표 기준 위상): 벽·부쉬 경계가 가장 많이 겹치는 자리.
-/// 타일 간격: 가로 0.0667H, 세로 0.057H (영상에서 벽 반복 간격으로 잼: 48px·41px @720)
+/// 타일 간격: 가로 0.0722H, 세로 0.0625H (맵 파일과 영상을 겹쳐 맞춰서 잼: 52px·45px @720)
 pub fn tile_phase(f: &Frame, vl: usize, vr: usize, pal: &Palette, cw: f32, ch: f32) -> Option<(f32, f32)> {
     let h = f.h;
     let y0 = (h as f32 * 0.12) as usize;

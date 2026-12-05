@@ -6,6 +6,7 @@ fn main() {
     let (dir, at, outp) = (&a[1], a[2].parse::<f32>().unwrap(), &a[3]);
     let mut v: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect(); v.sort();
     let mut b = Brain::new();
+    if let Ok(m) = std::env::var("MAPS") { b.maps = brawl_core::mapdb::parse(&std::fs::read_to_string(m).unwrap()); }
     for (i, p) in v.iter().enumerate() {
         let t = i as f32 * 0.5; if t > at { break; }
         let mut img = image::open(p).unwrap().to_rgb8();
