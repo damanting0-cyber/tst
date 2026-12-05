@@ -13,7 +13,7 @@ struct Cell { bush: f32, wall: f32, seen: i16, gas: bool }
 pub enum Mode { Idle = 0, Wait = 1, ToBush = 2, InBush = 3, Wiggle = 4, Flee = 5, Keep = 6, Gas = 7, Search = 8 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Goal { None, Bush, Flee, Safe, Wiggle }
+enum Goal { None, Bush, Flee, Safe, Wiggle, Explore }
 
 pub struct Output {
     pub state: State,
@@ -59,6 +59,9 @@ pub struct Brain {
     arrived_at: u64,
     now: u64,
     move_check: (u64, (f32, f32)),
+    /// 막혀서 못 지나간 칸 (잠깐만 피함 — 영구 벽으로 적으면 조이스틱이 늦게 눌린 것만으로 사방이 막힘)
+    blocked: Vec<((i32, i32), u64)>,
+    track_ok: bool,
     prev_enemy: Option<(f32, f32, u64)>,
     enemy_v: (f32, f32),
 }
@@ -76,12 +79,12 @@ impl Brain {
             state: State::Unknown, cand: State::Unknown, cand_n: 0, bush_hist: vec![], gas_streak: 0,
             cam: (0.0, 0.0), cw: 0.0, ch: 0.0, cells: HashMap::new(), grid_off: None, prev_thumb: None, last_shift: (0, 0),
             goal: None, goal_kind: Goal::None, path: vec![], last_plan: 0, wait_since: 0, wiggle: 0, reject: vec![], arrived_at: 0, now: 0,
-            move_check: (0, (0.0, 0.0)), prev_enemy: None, enemy_v: (0.0, 0.0),
+            move_check: (0, (0.0, 0.0)), blocked: vec![], track_ok: false, prev_enemy: None, enemy_v: (0.0, 0.0),
         }
     }
 
     pub fn reset_map(&mut self) {
-        self.cam = (0.0, 0.0); self.cells.clear(); self.grid_off = None; self.prev_thumb = None; self.last_shift = (0, 0);
+        self.cam = (0.0, 0.0); self.cells.clear(); self.grid_off = None; self.prev_thumb = None; self.last_shift = (0, 0); self.blocked.clear(); self.move_check = (0, (0.0, 0.0));
         self.goal = None; self.goal_kind = Goal::None; self.path.clear(); self.wait_since = 0;
         self.prev_enemy = None; self.enemy_v = (0.0, 0.0); self.bush_hist.clear();
     }
@@ -216,18 +219,30 @@ impl Brain {
             self.clear_goal(); mode = Mode::Search;
         } else if self.goal_kind == Goal::Safe && !in_danger {
             self.clear_goal(); mode = Mode::Search;
-        } else if goal_bad && !in_bush && self.goal_kind != Goal::Wiggle {
+        } else if goal_bad && !in_bush && !matches!(self.goal_kind, Goal::Wiggle | Goal::Explore) {
             self.pick_goal(me, Goal::Bush, foe_cell, now); mode = Mode::ToBush;
+            // 아는 부쉬가 없으면 그냥 서 있지 않고 아직 못 본 쪽으로 돌아다니며 찾음
+            if self.goal.is_none() { self.pick_goal(me, Goal::Explore, foe_cell, now); mode = Mode::Search; }
+        } else if self.goal_kind == Goal::Explore && !in_bush && now - self.last_plan > 1000 {
+            // 돌아다니는 중에도 1초마다 부쉬가 새로 보였는지 확인
+            let keep_goal = (self.goal, self.path.clone());
+            self.pick_goal(me, Goal::Bush, foe_cell, now);
+            if self.goal.is_some() { mode = Mode::ToBush; } else {
+                self.goal = keep_goal.0; self.path = keep_goal.1; self.goal_kind = Goal::Explore;
+                if let Some(g) = self.goal { self.plan_to(me, g, foe_cell, now); }
+                if self.goal.is_none() { self.pick_goal(me, Goal::Explore, foe_cell, now); }
+                mode = Mode::Search;
+            }
         } else {
             if let Some(g) = self.goal { if off_path || now - self.last_plan > 700 { self.plan_to(me, g, foe_cell, now); } }
-            mode = match self.goal_kind { Goal::Safe => Mode::Gas, Goal::Flee => Mode::Flee, Goal::Bush => Mode::ToBush, Goal::Wiggle => Mode::Wiggle, Goal::None => Mode::Search };
+            mode = match self.goal_kind { Goal::Safe => Mode::Gas, Goal::Flee => Mode::Flee, Goal::Bush => Mode::ToBush, Goal::Wiggle => Mode::Wiggle, Goal::Explore | Goal::None => Mode::Search };
         }
         if foe_dist < keep * 1.25 && foe_dist >= keep && self.goal_kind != Goal::Safe { mode = Mode::Keep; }
 
         // ── 부쉬 안: 기다리되 3.5초마다 옆 부쉬 칸으로 살짝 (잠수 경고 방지)
         if in_bush && !in_danger && foe_dist >= keep {
             if self.wait_since == 0 { self.wait_since = now; }
-            if self.goal_kind == Goal::Bush { self.clear_goal(); }
+            if matches!(self.goal_kind, Goal::Bush | Goal::Explore) { self.clear_goal(); }
             if now - self.wait_since > 3500 && self.goal.is_none() {
                 let opts: Vec<(i32, i32)> = [(2, 0), (-2, 0), (0, 2), (0, -2)].iter().map(|(a, b)| (me.0 + a, me.1 + b))
                     .filter(|&(i, j)| self.is_bush(i, j) && !self.danger(i, j) && !self.is_wall(i, j)).collect();
@@ -258,17 +273,20 @@ impl Brain {
                 }
             } else {
                 self.arrived_at = 0;
-                if matches!(self.goal_kind, Goal::Wiggle | Goal::Bush) { self.clear_goal(); }
+                if matches!(self.goal_kind, Goal::Wiggle | Goal::Bush | Goal::Explore) { self.clear_goal(); }
             }
             if !in_bush && mode == Mode::ToBush && self.goal.is_none() { mode = Mode::Search; }
             None
         };
-        // 막힘: 0.8초 동안 거의 안 움직이면 다음 칸을 벽으로 기록하고 다시 계획
-        if dir.is_some() {
-            if now - self.move_check.0 > 800 {
+        // 막힘: 1.5초 동안 같은 쪽으로 가려는데 화면이 거의 안 움직이면 다음 칸을 3초만 피하고 다시 계획
+        //  (카메라 추적이 안 되는 화면에서는 판단하지 않음)
+        self.blocked.retain(|&(_, t)| t > now);
+        if dir.is_some() && self.track_ok {
+            if self.move_check.0 == 0 { self.move_check = (now, self.cam); }
+            else if now - self.move_check.0 > 1500 {
                 let moved = (self.cam.0 - self.move_check.1 .0).hypot(self.cam.1 - self.move_check.1 .1);
-                if self.move_check.0 != 0 && moved < self.cw * 0.3 {
-                    if let Some(&p) = self.path.first() { let c = self.cells.entry(p).or_default(); c.wall = 1.0; c.seen = c.seen.max(1); self.last_plan = 0; }
+                if moved < self.cw * 0.3 {
+                    if let Some(&p) = self.path.first() { self.blocked.push((p, now + 3000)); self.last_plan = 0; }
                 }
                 self.move_check = (now, self.cam);
             }
@@ -287,6 +305,8 @@ impl Brain {
 
     /// 시험용 요약
     pub fn debug(&self) -> String { format!("cam=({:.0},{:.0}) goal={:?} walls={} rej={}", self.cam.0, self.cam.1, self.goal, self.cells.values().filter(|c| c.wall > 0.5).count(), self.reject.len()) }
+
+    fn is_blocked(&self, c: (i32, i32)) -> bool { self.blocked.iter().any(|&(k, t)| k == c && self.now < t) }
 
     fn rejected(&self, c: (i32, i32)) -> bool { self.reject.iter().any(|&(k, t)| k == c && self.now < t) }
 
@@ -322,7 +342,7 @@ impl Brain {
     // ───── 길 찾기 ─────
 
     fn step_cost(&self, c: (i32, i32), foe: Option<(i32, i32)>, allow_danger: bool) -> Option<f32> {
-        if self.is_wall(c.0, c.1) { return None; }
+        if self.is_wall(c.0, c.1) || self.is_blocked(c) { return None; }
         if !allow_danger && self.danger(c.0, c.1) { return None; }
         let mut cost = if self.cell(c.0, c.1).is_none() { 1.4 } else { 1.0 };
         if self.is_bush(c.0, c.1) { cost *= 0.8; }
@@ -378,8 +398,20 @@ impl Brain {
             Goal::Bush => self.search(me, foe, false, |s, c, d| if s.is_bush(c.0, c.1) && d >= 1.9 && !s.rejected(c) {
                 let deep = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().filter(|(a, b)| s.is_bush(c.0 + a, c.1 + b)).count() >= 3;
                 Some((-d - if deep { 0.0 } else { 3.0 }, deep)) } else { None }),
+            // 아직 못 본 칸 중 3칸 이상 떨어진 가장 가까운 곳 (없으면 6칸쯤 떨어진 아무 곳)
+            Goal::Explore => {
+                let turn = self.wiggle;
+                self.search(me, foe, false, |s, c, d| {
+                    let unseen = s.cell(c.0, c.1).map_or(true, |k| k.seen == 0);
+                    if d < 3.0 { return None; }
+                    // 같은 거리면 매번 조금 다른 쪽을 고르도록 살짝 섞음
+                    let jitter = (((c.0 * 31 + c.1 * 17 + turn as i32 * 7).rem_euclid(13)) as f32) * 0.03;
+                    if unseen { Some((20.0 - d + jitter, d > 7.0)) } else { Some((d.min(7.0) * 0.5 + jitter, false)) }
+                })
+            }
             _ => None,
         };
+        if kind == Goal::Explore { self.wiggle += 1; }
         self.last_plan = now;
         match res {
             Some((g, p)) => { self.goal = Some(g); self.goal_kind = kind; self.path = p; }
@@ -413,7 +445,8 @@ impl Brain {
         let (mut best, mut best_c) = (self.last_shift, i32::MAX);
         for sy in self.last_shift.1 - 8..=self.last_shift.1 + 8 { for sx in self.last_shift.0 - 8..=self.last_shift.0 + 8 {
             let c = cost(sx, sy); if c < best_c { best_c = c; best = (sx, sy); } } }
-        if best_c == i32::MAX { self.last_shift = (0, 0); self.prev_thumb = Some(cur); return; }
+        if best_c == i32::MAX { self.last_shift = (0, 0); self.prev_thumb = Some(cur); self.track_ok = false; return; }
+        self.track_ok = true;
         if best_c > 60 { for sy in (-16..=16).step_by(2) { for sx in (-16..=16).step_by(2) {
             let c = cost(sx, sy); if c < best_c { best_c = c; best = (sx, sy); } } } }
         self.last_shift = best;

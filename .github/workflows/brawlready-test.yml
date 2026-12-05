@@ -65,7 +65,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          { echo "## accept"; cat accept.txt 2>/dev/null; echo "## top"; cat top.txt 2>/dev/null; echo "## crash"; cat crash.txt 2>/dev/null; echo "## applog"; cat applog.txt 2>/dev/null; echo "## log"; cat log.txt 2>/dev/null; } | head -c 60000 > notes.md
+          { for f in top crash log; do echo "## $f"; cat $f.txt 2>/dev/null || true; done; } | head -c 60000 > notes.md
           gh release delete brawlready-test --yes --cleanup-tag || true
           gh release create brawlready-test --prerelease --target "${GITHUB_SHA}" --title "BrawlReady test log" --notes-file notes.md
           [ -f shot.png ] && gh release upload brawlready-test shot.png --clobber || true

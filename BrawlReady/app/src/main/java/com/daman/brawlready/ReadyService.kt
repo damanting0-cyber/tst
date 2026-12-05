@@ -150,6 +150,7 @@ class ReadyService : AccessibilityService() {
     // 사용자 터치 감지 (공격 등) → 몇 초간 '짧게 끊어 새로 누르기' 모드
     private var watcher: View? = null
     private var lastUserDown = 0L
+    private var gestOk = 0; private var gestCut = 0   // 조이스틱 조작 완료·끊김 횟수 (화면에 표시해 원인 확인용)
     private var lastOwnDown = 0L
     private var lastCancel = 0L
     private var strokeStart = 0L
@@ -623,7 +624,7 @@ class ReadyService : AccessibilityService() {
             addView(grip); addView(icAuto); addView(icEnemy); addView(icRoute); addView(icSet); addView(close)
         }
 
-        autoStatus = label("", 11f, 0xFF9A9A9A.toInt()).apply { setPadding(dp(4), dp(6), dp(4), 0); isSingleLine = false; maxLines = 3 }
+        autoStatus = label("", 11f, 0xFF9A9A9A.toInt()).apply { setPadding(dp(4), dp(6), dp(4), 0); isSingleLine = false; maxLines = 4 }
 
         // 설정(슬라이더) — 슬라이더 아이콘을 누르면 펼쳐짐
         val r0 = prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT)
@@ -793,7 +794,7 @@ class ReadyService : AccessibilityService() {
         if (!spinActive && !userTouching) startSpin(quiet = true)
         if (SystemClock.uptimeMillis() - lastAutoLog > 1000) {
             lastAutoLog = SystemClock.uptimeMillis()
-            Log.i("BR", "core state=${r.state} mode=${r.mode} inBush=${r.inBush} dir=${r.dir} path=${r.path.size} gas=${r.gasCells.size}")
+            Log.i("BR", "core state=${r.state} mode=${r.mode} inBush=${r.inBush} dir=${r.dir} path=${r.path.size} gas=${r.gasCells.size} press=$spinActive ok=$gestOk cut=$gestCut user=$userTouching")
         }
         if (autoOn) fx?.auto = FxView.AutoViz(
             r.selfX, r.selfY, r.keep, r.dir, r.path.lastOrNull(),
@@ -837,6 +838,10 @@ class ReadyService : AccessibilityService() {
         if (running) parts.add(if (foundNow) "플레이 버튼 발견 · ${tapDone}회" else "플레이 찾는 중 · ${tapDone}회")
         if (spinOn) parts.add(if (spinActive) "도는 중" else joyStatus)
         if (autoOn) parts.add(if (battle) "자동: $coreMode · 부쉬 ${coreBushCells}칸" else "자동: $joyStatus")
+        if (autoOn && battle) parts.add(
+            (if (spinActive) "조이스틱 누름" else "조이스틱 안 누름") +
+                (autoDir?.let { " · 방향 ${Math.toDegrees(it).toInt()}°" } ?: " · 멈춤") + " · 조작 ${gestOk}/${gestCut}"
+        )
         if (enemyOn) {
             parts.add("상대 ${enemyCount}명" + if (CaptureService.running) " · 실시간" else " · 1초 3번")
             parts.add(if (BrawlerDb.list.isEmpty()) BrawlerDb.status else if (foeNames.isNotEmpty()) "상대 브롤러: $foeNames" else BrawlerDb.status)
@@ -1213,6 +1218,7 @@ class ReadyService : AccessibilityService() {
             GestureDescription.Builder().addStroke(s).build(),
             object : GestureResultCallback() {
                 override fun onCompleted(g: GestureDescription?) = safe("회전") {
+                    gestOk++
                     if (gen != spinGen) return@safe
                     if (s.willContinue()) nextSpin(gen)
                     else if (restartAfterEnd && driving && inGame && !wantRelease) {
@@ -1224,6 +1230,7 @@ class ReadyService : AccessibilityService() {
                     } else endSpin()
                 }
                 override fun onCancelled(g: GestureDescription?) = safe("회전취소") {
+                    gestCut++
                     if (gen != spinGen) return@safe
                     // 공격 등 실제 화면 터치가 들어오면 안드로이드가 앱의 터치를 끊음.
                     // 끊긴 각도부터 0.12초마다 다시 시도 → 손가락을 떼는 즉시 이어서 돎
@@ -1246,7 +1253,7 @@ class ReadyService : AccessibilityService() {
                 }
             }, main
         )
-        if (!ok) endSpin()
+        if (!ok) { gestCut++; Log.i("BR", "gesture rejected"); endSpin() }
     }
 
     /**
