@@ -54,6 +54,10 @@ pub struct Brain {
     last_plan: u64,
     wait_since: u64,
     wiggle: usize,
+    /// 도착했는데 부쉬 안이 아니었던 칸 (잠시 목표에서 뺌)
+    reject: Vec<((i32, i32), u64)>,
+    arrived_at: u64,
+    now: u64,
     move_check: (u64, (f32, f32)),
     prev_enemy: Option<(f32, f32, u64)>,
     enemy_v: (f32, f32),
@@ -71,7 +75,7 @@ impl Brain {
             palette: Palette { bush: vec![], wall: vec![] },
             state: State::Unknown, cand: State::Unknown, cand_n: 0, bush_hist: vec![], gas_streak: 0,
             cam: (0.0, 0.0), cw: 0.0, ch: 0.0, cells: HashMap::new(), grid_off: None, prev_thumb: None, last_shift: (0, 0),
-            goal: None, goal_kind: Goal::None, path: vec![], last_plan: 0, wait_since: 0, wiggle: 0,
+            goal: None, goal_kind: Goal::None, path: vec![], last_plan: 0, wait_since: 0, wiggle: 0, reject: vec![], arrived_at: 0, now: 0,
             move_check: (0, (0.0, 0.0)), prev_enemy: None, enemy_v: (0.0, 0.0),
         }
     }
@@ -126,6 +130,7 @@ impl Brain {
     // ───── 한 화면 ─────
 
     pub fn update(&mut self, f: &Frame, now: u64, keep_ratio: f32) -> Output {
+        self.now = now;
         let c = detect::cues(f);
         self.track_state(detect::raw_state(&c));
         let play = if self.state == State::Lobby || self.state == State::Result { detect::play_button(f) } else { None };
@@ -243,8 +248,19 @@ impl Brain {
             let (lx, ly) = self.cell_center(look);
             Some((ly - sy).atan2(lx - sx))
         } else {
-            if matches!(self.goal_kind, Goal::Wiggle | Goal::Bush) { self.clear_goal(); }
-            if !in_bush && mode == Mode::ToBush { mode = Mode::Search; }
+            if self.goal_kind == Goal::Bush && !in_bush {
+                // 부쉬 칸에 도착했는데 부쉬 안이 아님: 1초 기다려 보고, 그래도 아니면 그 칸은 6초간 목표에서 빼고 다른 부쉬로
+                if self.arrived_at == 0 { self.arrived_at = now; }
+                if now - self.arrived_at > 1000 {
+                    if let Some(g) = self.goal { self.reject.push((g, now + 6000)); }
+                    self.reject.retain(|&(_, t)| t > now);
+                    self.clear_goal(); self.arrived_at = 0;
+                }
+            } else {
+                self.arrived_at = 0;
+                if matches!(self.goal_kind, Goal::Wiggle | Goal::Bush) { self.clear_goal(); }
+            }
+            if !in_bush && mode == Mode::ToBush && self.goal.is_none() { mode = Mode::Search; }
             None
         };
         // 막힘: 0.8초 동안 거의 안 움직이면 다음 칸을 벽으로 기록하고 다시 계획
@@ -268,6 +284,8 @@ impl Brain {
         out.bush_edges = self.bush_outline(vl, vr, f.h);
         out
     }
+
+    fn rejected(&self, c: (i32, i32)) -> bool { self.reject.iter().any(|&(k, t)| k == c && self.now < t) }
 
     fn clear_goal(&mut self) { self.goal = None; self.goal_kind = Goal::None; self.path.clear(); }
 
@@ -353,7 +371,8 @@ impl Brain {
             Goal::Flee => self.search(me, foe, false, |s, c, d| match foe {
                 Some(f) if d > 3.0 => Some((((c.0 - f.0) as f32).hypot((c.1 - f.1) as f32) - d * 0.5 + if s.is_bush(c.0, c.1) { 3.0 } else { 0.0 }, d > 18.0)),
                 _ => None }),
-            Goal::Bush => self.search(me, foe, false, |s, c, d| if s.is_bush(c.0, c.1) {
+            // 부쉬 가장자리가 아니라 사방이 부쉬인 깊숙한 칸, 그리고 최소 2칸은 떨어진 곳 (바로 옆 칸만 왔다갔다 방지)
+            Goal::Bush => self.search(me, foe, false, |s, c, d| if s.is_bush(c.0, c.1) && d >= 1.9 && !s.rejected(c) {
                 let deep = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().filter(|(a, b)| s.is_bush(c.0 + a, c.1 + b)).count() >= 3;
                 Some((-d - if deep { 0.0 } else { 3.0 }, deep)) } else { None }),
             _ => None,

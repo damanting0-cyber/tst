@@ -23,7 +23,11 @@ pub fn is_bush(r: i32, g: i32, b: i32, p: &Palette) -> bool {
     // 일반 초록 부쉬 (0~10, 157~196, 0~13) + 내가 다가가 연해진 밝은 부쉬 (0~40, 220~240, 0~80)
     // + 그늘진 어두운 부쉬 (0~20, 100~120, 0~60). 독구름(148, 229, 134)·내 초록 고리(91, 223, 85)는 빨강이 커서 제외
     let green = r < 88 && (95..=255).contains(&g) && b < 100 && g - r > 75 && g - b > 65;
-    teal || green || near_any(r, g, b, &p.bush, 60)
+    // 잎 끝 노란빛 초록 (75~105, 165~225, 15~30) — 내 고리·체력바는 파랑이 85 정도라 제외됨
+    let tips = (60..=120).contains(&r) && (160..=235).contains(&g) && b < 45 && g - r > 80;
+    // 그늘진 부쉬 (15~30, 90~105, 30~45)
+    let shade = r < 40 && (80..=118).contains(&g) && (18..=62).contains(&b) && g - r > 55;
+    teal || green || tips || shade || near_any(r, g, b, &p.bush, 60)
 }
 
 pub fn is_wall(r: i32, g: i32, b: i32, p: &Palette) -> bool {

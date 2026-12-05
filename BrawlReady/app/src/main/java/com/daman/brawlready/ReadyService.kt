@@ -173,7 +173,7 @@ class ReadyService : AccessibilityService() {
     private var fx: FxView? = null
 
     /** 조이스틱을 앱이 잡고 움직이는 기능(빙글 또는 자동 이동)이 켜져 있는지 */
-    private val driving get() = spinOn || autoOn
+    private val driving get() = autoOn   // 빙글 기능은 없앰
 
     private inline fun safe(where: String, block: () -> Unit) {
         try { block() } catch (e: Throwable) { CrashLog.write(this, "오류($where)", e) }
@@ -353,46 +353,57 @@ class ReadyService : AccessibilityService() {
         }
     }
 
-    /** 동그라미가 작아지며 사라지고, 패널이 그 자리에서 커지며 나타남 (뒤는 흐리게) */
-    private fun openPanel() {
+    /** 창 전체(배경 도형 포함) 투명도 + 내용 크기 + 뒤 블러를 한 번에 움직임 */
+    private fun animatePanel(open: Boolean, ms: Long, end: () -> Unit = {}) {
         val d = panelDialog ?: return
         val root = panel ?: return
+        blurAnim?.cancel()
+        root.pivotX = 0f; root.pivotY = 0f
+        val from = if (open) 0f else 1f; val to = if (open) 1f else 0f
+        blurAnim = android.animation.ValueAnimator.ofFloat(from, to).apply {
+            duration = ms
+            interpolator = if (open) android.view.animation.DecelerateInterpolator(2f) else android.view.animation.AccelerateInterpolator(1.5f)
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                runCatching { d.window?.attributes = d.window!!.attributes.apply { alpha = t } }
+                val sc = 0.86f + 0.14f * t
+                root.scaleX = sc; root.scaleY = sc; root.alpha = t
+                setBlur((dp(22) * t).toInt())
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: android.animation.Animator) { end() }
+            })
+            start()
+        }
+    }
+
+    /** 동그라미가 작아지며 사라지고, 패널(배경 도형까지)이 그 자리에서 커지며 나타남 (뒤는 흐리게) */
+    private fun openPanel() {
+        val d = panelDialog ?: return
         if (panelShown) return
         panelShown = true
         bubble?.animate()?.alpha(0f)?.scaleX(0.6f)?.scaleY(0.6f)?.setDuration(120)
             ?.withEndAction { if (panelShown) bubble?.visibility = View.GONE }?.start()
+        runCatching { d.window?.attributes = d.window!!.attributes.apply { alpha = 0f } }
         runCatching { d.show() }
-        root.pivotX = 0f; root.pivotY = 0f
-        root.alpha = 0f; root.scaleX = 0.88f; root.scaleY = 0.88f
-        root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(230)
-            .setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
-        animateBlur(0, dp(22), 230)
+        animatePanel(true, 240)
     }
 
     /** 패널이 작아지며 사라지고 동그라미가 통통 튀며 돌아옴 */
     private fun closePanel(animated: Boolean) {
         val d = panelDialog
-        val root = panel
         if (!panelShown) { if (!expanded && inGame) bubble?.visibility = View.VISIBLE; return }
         panelShown = false
-        val showBubble = {
-            if (inGame) bubble?.let {
-                it.visibility = View.VISIBLE
-                if (animated) {
-                    it.alpha = 0f; it.scaleX = 0.6f; it.scaleY = 0.6f
-                    it.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220)
-                        .setInterpolator(android.view.animation.OvershootInterpolator(1.6f)).start()
-                } else { it.alpha = 1f; it.scaleX = 1f; it.scaleY = 1f }
-            }
+        if (inGame) bubble?.let {
+            it.visibility = View.VISIBLE
+            if (animated) {
+                it.alpha = 0f; it.scaleX = 0.6f; it.scaleY = 0.6f
+                it.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(90).setDuration(220)
+                    .setInterpolator(android.view.animation.OvershootInterpolator(1.6f)).start()
+            } else { it.alpha = 1f; it.scaleX = 1f; it.scaleY = 1f }
         }
-        if (!animated || root == null) {
-            blurAnim?.cancel(); setBlur(0); runCatching { d?.hide() }; showBubble(); return
-        }
-        root.animate().alpha(0f).scaleX(0.9f).scaleY(0.9f).setDuration(160)
-            .setInterpolator(android.view.animation.AccelerateInterpolator(1.5f))
-            .withEndAction { if (!panelShown) runCatching { d?.hide() } }.start()
-        animateBlur(dp(22), 0, 160)
-        showBubble()
+        if (!animated) { blurAnim?.cancel(); setBlur(0); runCatching { d?.hide() }; return }
+        animatePanel(false, 170) { if (!panelShown) runCatching { d?.hide() } }
     }
 
     /** 화면 전체 표시층 (터치는 그대로 통과). 패널보다 먼저 붙여서 아래에 깔림 */
@@ -599,7 +610,6 @@ class ReadyService : AccessibilityService() {
             layoutParams = LinearLayout.LayoutParams(dp(22), size)
         }
         icAuto = icon(RoundIcon.Kind.PLAY) { toggleRunning() }
-        icSpin = icon(RoundIcon.Kind.SPIN) { toggleSpin() }
         icEnemy = icon(RoundIcon.Kind.TARGET) { toggleEnemy() }
         icRoute = icon(RoundIcon.Kind.ROUTE) { toggleAuto() }
         icSet = icon(RoundIcon.Kind.SLIDERS) {
@@ -613,7 +623,7 @@ class ReadyService : AccessibilityService() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(grip); addView(icAuto); addView(icSpin); addView(icEnemy); addView(icRoute); addView(icSet); addView(close)
+            addView(grip); addView(icAuto); addView(icEnemy); addView(icRoute); addView(icSet); addView(close)
         }
 
         autoStatus = label("", 11f, 0xFF9A9A9A.toInt()).apply { setPadding(dp(4), dp(6), dp(4), 0); isSingleLine = false; maxLines = 3 }
@@ -637,8 +647,6 @@ class ReadyService : AccessibilityService() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
-            addView(radiusLabel, lpRow()); addView(radiusBar, lpRow())
-            addView(speedLabelView, lpRow()); addView(speedBar, lpRow())
             addView(keepLabel, lpRow()); addView(keepBar, lpRow())
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -681,8 +689,13 @@ class ReadyService : AccessibilityService() {
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_SPLIT_TOUCH
         )
-        w.setLayout(dp(312), WindowManager.LayoutParams.WRAP_CONTENT)
+        w.setLayout(dp(268), WindowManager.LayoutParams.WRAP_CONTENT)
         w.setWindowAnimations(0)   // 기본 창 애니메이션 끄고 직접 만든 애니메이션 사용
+        // 위쪽 빈 여백 원인: 대화상자가 상태바 높이만큼 안쪽 여백을 넣음 → 끔
+        w.setDecorFitsSystemWindows(false)
+        root.fitsSystemWindows = false
+        w.decorView.setPadding(0, 0, 0, 0)
+        w.decorView.setOnApplyWindowInsetsListener { _, insets -> android.view.WindowInsets.CONSUMED }
         val lp = w.attributes.apply {
             gravity = Gravity.TOP or Gravity.START
             x = prefs.getInt("panel_x", dp(16)); y = prefs.getInt("panel_y", dp(16))
@@ -748,6 +761,8 @@ class ReadyService : AccessibilityService() {
     fun onCoreResult(r: Core.Result) = safe("두뇌결과") {
         if (!inGame) return@safe
         coreState = r.state; coreAt = SystemClock.uptimeMillis()
+        // 상대 범위 원 판정용: 내 위치(화면 가운데)와 유지 거리 (부쉬 안이면 좁아짐)
+        if (r.state == Core.State.BATTLE && r.keep > 0f) fx?.let { it.selfX = r.selfX; it.selfY = r.selfY; it.foeRange = r.keep }
         if (r.state != Core.State.BATTLE) {
             // 게임 중이 아니면 그린 것 전부 지우고 아무것도 안 함
             fx?.let { it.auto = null; it.setEnemies(emptyList(), 0f); it.tags = emptyList(); it.joyR = 0f; it.loading = false; it.invalidate() }
@@ -817,7 +832,6 @@ class ReadyService : AccessibilityService() {
 
     private fun updateUi() {
         icAuto?.active = running
-        icSpin?.active = spinOn
         icEnemy?.active = enemyOn
         icRoute?.active = autoOn
         keepLabel?.text = "상대와 거리  화면 높이의 ${prefs.getInt(KEY_KEEP, KEEP_DEFAULT)}%"
@@ -831,8 +845,7 @@ class ReadyService : AccessibilityService() {
             parts.add(if (BrawlerDb.list.isEmpty()) BrawlerDb.status else if (foeNames.isNotEmpty()) "상대 브롤러: $foeNames" else BrawlerDb.status)
         }
         autoStatus?.text = if (parts.isEmpty()) "자동 플레이 · 빙글 · 상대 표시 · 설정" else parts.joinToString("  ·  ")
-        radiusLabel?.text = "반지름  ${radiusLabel(prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT))}"
-        speedLabelView?.text = "속도  ${speedLabel(prefs.getInt(KEY_SPEED, SPEED_DEFAULT))}"
+
         fx?.let {
             val searching = driving && inGame && playing && !spinActive
             if (it.loading != searching) { it.loading = searching; it.invalidate() }

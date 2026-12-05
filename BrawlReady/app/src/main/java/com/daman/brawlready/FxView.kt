@@ -42,6 +42,13 @@ class FxView(ctx: Context) : View(ctx) {
     }
     private val foeFill = Paint().apply { color = Color.argb(40, 255, 50, 120) }
 
+    /** 상대 범위 원: 반지름 = 상대와 유지할 거리. 내가 그 안이면 빨강(위험), 밖이면 흰색 */
+    var foeRange = 0f
+    var selfX = -1f
+    var selfY = -1f
+    private val rangeStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3.5f * density }
+    private val rangeFill = Paint(Paint.ANTI_ALIAS_FLAG)
+
     private fun foePos(f: Foe, now: Long): Pair<Float, Float> = f.dx to f.dy
 
     /** 새 감지 결과: 가까운 기존 표시와 짝지어 속도 갱신 */
@@ -201,6 +208,13 @@ class FxView(ctx: Context) : View(ctx) {
                 fo.dx += (px - fo.dx) * 0.45f; fo.dy += (py - fo.dy) * 0.45f
                 if (fo.hits < minHits) continue   // 여러 번 연속 보인 것만 표시 (순간 오인식 무시)
                 val x = fo.dx; val y = fo.dy
+                if (foeRange > 0f) {
+                    val inside = selfX >= 0f && Math.hypot((selfX - x).toDouble(), (selfY - y).toDouble()) < foeRange
+                    rangeStroke.color = if (inside) Color.rgb(255, 40, 70) else Color.argb(235, 255, 255, 255)
+                    rangeFill.color = if (inside) Color.argb(45, 255, 40, 70) else Color.argb(22, 255, 255, 255)
+                    c.drawCircle(x, y, foeRange, rangeFill)      // 필: 연하게
+                    c.drawCircle(x, y, foeRange, rangeStroke)    // 스트로크: 진하게
+                }
                 c.drawRect(x - h, y - h, x + h, y + h, foeFill)
                 c.drawRect(x - h, y - h, x + h, y + h, foeEdge)
             }
