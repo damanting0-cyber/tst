@@ -12,7 +12,7 @@ use jni::JNIEnv;
 
 /// 결과를 코틀린으로 넘기는 숫자 배열:
 /// [상태, 부쉬안, 방향있음, 방향, 내x, 내y, 거리, 모드, 플레이x, 플레이y,
-///  상대수, (x,y)…, 경로수, (x,y)…, 부쉬칸수, (l,t,r,b)…, 독칸수, (l,t,r,b)…]
+///  상대수, (x,y)…, 경로수, (x,y)…, 부쉬칸수, (l,t,r,b)…, 독칸수, (l,t,r,b)…, 부쉬테두리수, (x1,y1,x2,y2)…]
 pub fn encode(o: &brain::Output) -> Vec<f32> {
     let mut v = vec![
         o.state as i32 as f32, o.in_bush as i32 as f32, o.dir.is_some() as i32 as f32, o.dir.unwrap_or(0.0),
@@ -23,6 +23,7 @@ pub fn encode(o: &brain::Output) -> Vec<f32> {
     v.push(o.path.len() as f32); for p in &o.path { v.push(p.0); v.push(p.1); }
     v.push(o.bush_cells.len() as f32); for c in &o.bush_cells { v.extend_from_slice(c); }
     v.push(o.gas_cells.len() as f32); for c in &o.gas_cells { v.extend_from_slice(c); }
+    v.push(o.bush_edges.len() as f32); for c in &o.bush_edges { v.extend_from_slice(c); }
     v
 }
 

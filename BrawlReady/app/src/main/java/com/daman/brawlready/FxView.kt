@@ -75,7 +75,8 @@ class FxView(ctx: Context) : View(ctx) {
         val selfX: Float, val selfY: Float, val keep: Float,
         val dir: Double?, val target: Pair<Float, Float>?,
         val cells: List<FloatArray>, val gasCells: List<FloatArray>, val mode: String,
-        val path: List<Pair<Float, Float>>
+        val path: List<Pair<Float, Float>>,
+        val edges: List<FloatArray> = emptyList()
     )
     var auto: AutoViz? = null
         set(v) { field = v; postInvalidateOnAnimation() }
@@ -84,9 +85,10 @@ class FxView(ctx: Context) : View(ctx) {
         pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f * density, 6f * density), 0f)
     }
     private val bushPaint = Paint().apply {
-        style = Paint.Style.STROKE; color = Color.argb(200, 200, 255, 200); strokeWidth = 1.5f * density
+        style = Paint.Style.STROKE; color = Color.argb(230, 220, 255, 220); strokeWidth = 2f * density
     }
     private val pathDot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 230, 90) }
+    private val bushFill = Paint().apply { color = Color.argb(45, 200, 255, 200) }
     private val selfRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; color = Color.WHITE; strokeWidth = 3f * density
     }
@@ -107,7 +109,9 @@ class FxView(ctx: Context) : View(ctx) {
 
     private fun drawAuto(c: Canvas, a: AutoViz) {
         for (r in a.gasCells) c.drawRect(r[0], r[1], r[2], r[3], gasCell)                  // 기억한 독구름 칸
-        for (r in a.cells) c.drawRect(r[0] + 1, r[1] + 1, r[2] - 1, r[3] - 1, bushPaint)   // 기억한 부쉬 칸
+        // 부쉬: 칸은 연하게 채우고, 붙어 있는 칸끼리는 하나로 보이게 바깥 테두리만 그림
+        for (r in a.cells) c.drawRect(r[0], r[1], r[2], r[3], bushFill)
+        for (e in a.edges) c.drawLine(e[0], e[1], e[2], e[3], bushPaint)
         // 미리 짠 경로: 노란 선 + 칸마다 점, 끝(목표)은 큰 원
         if (a.path.size >= 2) {
             val p = android.graphics.Path()

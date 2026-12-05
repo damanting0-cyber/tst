@@ -7,7 +7,7 @@ use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
 #[derive(Default, Clone, Copy)]
-struct Cell { bush: i16, wall: i16, seen: i16, gas: bool }
+struct Cell { bush: f32, wall: f32, seen: i16, gas: bool }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode { Idle = 0, Wait = 1, ToBush = 2, InBush = 3, Wiggle = 4, Flee = 5, Keep = 6, Gas = 7, Search = 8 }
@@ -27,6 +27,8 @@ pub struct Output {
     pub path: Vec<(f32, f32)>,
     pub bush_cells: Vec<[f32; 4]>,
     pub gas_cells: Vec<[f32; 4]>,
+    /// 부쉬 덩어리 바깥 테두리 선 (x1, y1, x2, y2) — 붙어 있는 칸 사이에는 선이 없음
+    pub bush_edges: Vec<[f32; 4]>,
 }
 
 pub struct Brain {
@@ -42,6 +44,7 @@ pub struct Brain {
     cw: f32,
     ch: f32,
     cells: HashMap<(i32, i32), Cell>,
+    grid_off: Option<(f32, f32)>,
     prev_thumb: Option<Vec<i8>>,
     last_shift: (i32, i32),
     // 계획
@@ -67,14 +70,14 @@ impl Brain {
         Brain {
             palette: Palette { bush: vec![], wall: vec![] },
             state: State::Unknown, cand: State::Unknown, cand_n: 0, bush_hist: vec![], gas_streak: 0,
-            cam: (0.0, 0.0), cw: 0.0, ch: 0.0, cells: HashMap::new(), prev_thumb: None, last_shift: (0, 0),
+            cam: (0.0, 0.0), cw: 0.0, ch: 0.0, cells: HashMap::new(), grid_off: None, prev_thumb: None, last_shift: (0, 0),
             goal: None, goal_kind: Goal::None, path: vec![], last_plan: 0, wait_since: 0, wiggle: 0,
             move_check: (0, (0.0, 0.0)), prev_enemy: None, enemy_v: (0.0, 0.0),
         }
     }
 
     pub fn reset_map(&mut self) {
-        self.cam = (0.0, 0.0); self.cells.clear(); self.prev_thumb = None; self.last_shift = (0, 0);
+        self.cam = (0.0, 0.0); self.cells.clear(); self.grid_off = None; self.prev_thumb = None; self.last_shift = (0, 0);
         self.goal = None; self.goal_kind = Goal::None; self.path.clear(); self.wait_since = 0;
         self.prev_enemy = None; self.enemy_v = (0.0, 0.0); self.bush_hist.clear();
     }
@@ -85,7 +88,10 @@ impl Brain {
 
     /// 상태 판정: 게임 중 진입은 2번, 그 밖은 3번 연속 같아야 바뀜 (애매한 Unknown은 상태를 바꾸지 않음)
     fn track_state(&mut self, raw: State) {
-        if raw == State::Unknown || raw == self.state { self.cand_n = 0; return; }
+        if raw == self.state { self.cand_n = 0; return; }
+        // 게임 중에서 벗어나는 건 애매한 화면(Unknown)이어도 3장 연속이면 바로 벗어남
+        let raw = if raw == State::Unknown && self.state == State::Battle { State::Over } else { raw };
+        if raw == State::Unknown { self.cand_n = 0; return; }
         if raw == self.cand { self.cand_n += 1; } else { self.cand = raw; self.cand_n = 1; }
         let need = if raw == State::Battle { 2 } else { 3 };
         if self.cand_n >= need {
@@ -96,18 +102,25 @@ impl Brain {
 
     // ───── 칸 ─────
     fn cell(&self, i: i32, j: i32) -> Option<&Cell> { self.cells.get(&(i, j)) }
-    fn is_bush(&self, i: i32, j: i32) -> bool { self.cell(i, j).map_or(false, |c| c.seen >= 2 && c.bush * 2 >= c.seen) }
-    fn is_wall(&self, i: i32, j: i32) -> bool { self.cell(i, j).map_or(false, |c| c.seen >= 2 && c.wall * 2 >= c.seen) }
+    fn is_bush(&self, i: i32, j: i32) -> bool { self.cell(i, j).map_or(false, |c| c.seen >= 1 && c.bush >= 0.5) }
+    fn is_wall(&self, i: i32, j: i32) -> bool { self.cell(i, j).map_or(false, |c| c.seen >= 1 && c.wall >= 0.5) }
     fn is_gas(&self, i: i32, j: i32) -> bool { self.cell(i, j).map_or(false, |c| c.gas) }
     fn danger(&self, i: i32, j: i32) -> bool {
         for a in -2..=2 { for b in -2..=2 { if self.is_gas(i + a, j + b) { return true; } } }
         false
     }
+    fn off(&self) -> (f32, f32) { self.grid_off.unwrap_or((0.0, 0.0)) }
     fn to_cell(&self, x: f32, y: f32) -> (i32, i32) {
-        (((x + self.cam.0) / self.cw).floor() as i32, ((y + self.cam.1) / self.ch).floor() as i32)
+        let o = self.off();
+        (((x + self.cam.0 - o.0) / self.cw).floor() as i32, ((y + self.cam.1 - o.1) / self.ch).floor() as i32)
+    }
+    /// 칸의 화면 위 왼쪽 위 모서리
+    fn cell_tl(&self, c: (i32, i32)) -> (f32, f32) {
+        let o = self.off();
+        (c.0 as f32 * self.cw + o.0 - self.cam.0, c.1 as f32 * self.ch + o.1 - self.cam.1)
     }
     fn cell_center(&self, c: (i32, i32)) -> (f32, f32) {
-        ((c.0 as f32 + 0.5) * self.cw - self.cam.0, (c.1 as f32 + 0.5) * self.ch - self.cam.1)
+        let (l, t) = self.cell_tl(c); (l + self.cw * 0.5, t + self.ch * 0.5)
     }
 
     // ───── 한 화면 ─────
@@ -118,13 +131,13 @@ impl Brain {
         let play = if self.state == State::Lobby || self.state == State::Result { detect::play_button(f) } else { None };
         let mut out = Output {
             state: self.state, in_bush: false, dir: None, self_xy: (0.0, 0.0), keep: 0.0, mode: Mode::Idle,
-            play, enemies: vec![], path: vec![], bush_cells: vec![], gas_cells: vec![],
+            play, enemies: vec![], path: vec![], bush_cells: vec![], gas_cells: vec![], bush_edges: vec![],
         };
         if self.state != State::Battle { return out; }
 
         let h = f.h as f32;
         let (vl, vr) = detect::viewport(f);
-        self.cw = h * 0.0665 / 2.0; self.ch = h * 0.055 / 2.0;
+        self.cw = h * 0.0667; self.ch = h * 0.057;   // 실제 타일 한 칸
         let (sx, sy) = ((vl + vr) as f32 / 2.0, h * 0.5);
         out.self_xy = (sx, sy);
 
@@ -137,6 +150,17 @@ impl Brain {
         // 지도: 카메라 추적 → 지도와 맞춰 보정 → 칸 투표
         let th = detect::thumb(f, vl, vr, &self.palette);
         self.track_camera(th, (vr - vl) as f32 / TW as f32, h * 0.92 / TH as f32);
+        // 실제 타일 줄에 칸을 맞춤: 처음엔 그대로, 이후엔 조금씩만 따라감 (지도가 흔들리지 않게)
+        if let Some((px, py)) = detect::tile_phase(f, vl, vr, &self.palette, self.cw, self.ch) {
+            let wo = ((px + self.cam.0).rem_euclid(self.cw), (py + self.cam.1).rem_euclid(self.ch));
+            self.grid_off = Some(match self.grid_off {
+                None => wo,
+                Some(o) => {
+                    let blend = |cur: f32, new: f32, p: f32| { let mut d = new - cur; if d > p / 2.0 { d -= p } if d < -p / 2.0 { d += p } (cur + d * 0.1).rem_euclid(p) };
+                    (blend(o.0, wo.0, self.cw), blend(o.1, wo.1, self.ch))
+                }
+            });
+        }
         let mut ter = detect::terrain(f, vl, vr, &self.palette);
         // 독구름은 3장 연속 보여야 인정 (잠깐 터지는 효과 무시)
         self.gas_streak = if ter.gas.is_empty() { 0 } else { self.gas_streak + 1 };
@@ -144,9 +168,11 @@ impl Brain {
         self.correct_with_map(vl, vr, f.h, &ter);
         self.remember(vl, vr, f.h, sx, sy, &ter);
         let me = self.to_cell(sx, sy);
-        if in_bush { for a in -1..=1 { for b in -1..=1 {
-            let c = self.cells.entry((me.0 + a, me.1 + b)).or_default(); c.bush += 2; c.seen += 2;
-        } } }
+        // 내 자리(화면에서 캐릭터에 가려 직접 못 보는 칸): 부쉬 안이면 부쉬, 밖이면 부쉬 아님으로 바로 고침
+        for a in -1..=1 { for bb in -1..=1 {
+            let c = self.cells.entry((me.0 + a, me.1 + bb)).or_default();
+            if in_bush { c.bush = 1.0; c.seen = c.seen.max(1); } else if a == 0 && bb == 0 { c.bush = 0.0; }
+        } }
 
         let keep = h * keep_ratio * if in_bush { 0.6 } else { 1.0 };
         out.keep = keep;
@@ -226,7 +252,7 @@ impl Brain {
             if now - self.move_check.0 > 800 {
                 let moved = (self.cam.0 - self.move_check.1 .0).hypot(self.cam.1 - self.move_check.1 .1);
                 if self.move_check.0 != 0 && moved < self.cw * 0.3 {
-                    if let Some(&p) = self.path.first() { let c = self.cells.entry(p).or_default(); c.wall += 4; c.seen += 4; self.last_plan = 0; }
+                    if let Some(&p) = self.path.first() { let c = self.cells.entry(p).or_default(); c.wall = 1.0; c.seen = c.seen.max(1); self.last_plan = 0; }
                 }
                 self.move_check = (now, self.cam);
             }
@@ -239,6 +265,7 @@ impl Brain {
         };
         out.bush_cells = self.visible(vl, vr, f.h, true);
         out.gas_cells = self.visible(vl, vr, f.h, false);
+        out.bush_edges = self.bush_outline(vl, vr, f.h);
         out
     }
 
@@ -250,8 +277,23 @@ impl Brain {
         for i in i0..=i1 { for j in j0..=j1 {
             let hit = if bush { self.is_bush(i, j) } else { self.is_gas(i, j) };
             if !hit { continue; }
-            let l = i as f32 * self.cw - self.cam.0; let t = j as f32 * self.ch - self.cam.1;
+            let (l, t) = self.cell_tl((i, j));
             if l >= vl as f32 && l + self.cw <= vr as f32 { out.push([l, t, l + self.cw, t + self.ch]); }
+        } }
+        out
+    }
+
+    fn bush_outline(&self, vl: usize, vr: usize, h: usize) -> Vec<[f32; 4]> {
+        let mut out = vec![];
+        let (i0, j0) = self.to_cell(vl as f32, 0.0); let (i1, j1) = self.to_cell(vr as f32, h as f32);
+        for i in i0..=i1 { for j in j0..=j1 {
+            if !self.is_bush(i, j) { continue; }
+            let (l, t) = self.cell_tl((i, j)); let (r, b) = (l + self.cw, t + self.ch);
+            if r < vl as f32 || l > vr as f32 { continue; }
+            if !self.is_bush(i, j - 1) { out.push([l, t, r, t]); }
+            if !self.is_bush(i, j + 1) { out.push([l, b, r, b]); }
+            if !self.is_bush(i - 1, j) { out.push([l, t, l, b]); }
+            if !self.is_bush(i + 1, j) { out.push([r, t, r, b]); }
         } }
         out
     }
@@ -378,13 +420,13 @@ impl Brain {
             s[y1 * (gw + 1) + x1] - s[y0 * (gw + 1) + x1] - s[y1 * (gw + 1) + x0] + s[y0 * (gw + 1) + x0]
         };
         let sure: Vec<((i32, i32), bool)> = self.cells.iter()
-            .filter(|(_, c)| c.seen >= 4 && (c.bush * 3 >= c.seen * 2 || c.wall * 3 >= c.seen * 2))
-            .map(|(&k, c)| (k, c.bush * 3 >= c.seen * 2)).collect();
+            .filter(|(_, c)| c.seen >= 4 && (c.bush >= 0.8 || c.wall >= 0.8))
+            .map(|(&k, c)| (k, c.bush >= 0.8)).collect();
         let expected = (self.cw / step as f32) * (self.ch / step as f32);
         let score = |ox: f32, oy: f32| -> (f32, i32) {
             let (mut s, mut n) = (0.0, 0);
             for &((i, j), bush) in &sure {
-                let l = i as f32 * self.cw - self.cam.0 - ox; let tp = j as f32 * self.ch - self.cam.1 - oy;
+                let (l0, t0) = self.cell_tl((i, j)); let l = l0 - ox; let tp = t0 - oy;
                 if l < vl as f32 || l + self.cw > vr as f32 || tp < h as f32 * 0.10 || tp + self.ch > h as f32 { continue; }
                 s += (rect(if bush { &bs } else { &ws }, l, tp, l + self.cw, tp + self.ch) as f32 / expected).min(1.0); n += 1;
             }
@@ -418,12 +460,16 @@ impl Brain {
             let (cx, cy) = self.cell_center((i, j));
             if (cx - sx).hypot(cy - sy) < ex { continue; }
             let c = self.cells.entry((i, j)).or_default();
-            c.seen += 1;
-            if *b.get(&(i, j)).unwrap_or(&0) as f32 >= expected * 0.5 { c.bush += 1; }
-            if *w.get(&(i, j)).unwrap_or(&0) as f32 >= expected * 0.4 { c.wall += 1; }
+            // 지금 보이는 칸은 지금 화면이 빨리 이김 (최근 판정 비중 50%) → 옛 위치가 남지 않음
+            let nb = (*b.get(&(i, j)).unwrap_or(&0) as f32 / expected).min(1.0);
+            let nw = (*w.get(&(i, j)).unwrap_or(&0) as f32 / expected).min(1.0);
+            let first = c.seen == 0;
+            c.seen = (c.seen + 1).min(100);
+            let k = if first { 1.0 } else { 0.5 };
+            c.bush += (if nb >= 0.45 { 1.0 } else { 0.0 } - c.bush) * k;
+            c.wall += (if nw >= 0.35 { 1.0 } else { 0.0 } - c.wall) * k;
             if *g.get(&(i, j)).unwrap_or(&0) as f32 >= expected * 0.25 { c.gas = true; }
-            if c.seen > 40 { c.seen /= 2; c.bush /= 2; c.wall /= 2; }
         } }
-        if self.cells.len() > 30000 { self.cells.retain(|_, c| c.bush > 0 || c.wall > 0 || c.gas); }
+        if self.cells.len() > 30000 { self.cells.retain(|_, c| c.bush > 0.1 || c.wall > 0.1 || c.gas); }
     }
 }

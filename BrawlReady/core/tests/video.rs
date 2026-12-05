@@ -25,6 +25,7 @@ fn truth(t: f32) -> Option<State> {
         t if t < 3.6 => Some(State::Lobby),
         t if (4.4..8.6).contains(&t) => Some(State::Matchmaking),
         t if (20.0..109.0).contains(&t) => Some(State::Battle),
+        t if (111.5..115.0).contains(&t) => Some(State::Over),   // 패배 연출 (공격 버튼 사라짐)
         t if t >= 116.0 => Some(State::Result),
         _ => None, // 로딩·카운트다운·패배 연출 등 전환 구간
     }
@@ -42,7 +43,7 @@ fn states_follow_the_match() {
         let o = b.update(&Frame::new(w, h, &px), (t * 1000.0) as u64, 0.3);
         if let Some(exp) = truth(t) {
             // 상태가 바뀐 직후 1초는 흔들림 방지 때문에 늦게 바뀌는 게 정상
-            let settle = [3.6, 4.4, 20.0, 116.0].iter().any(|&b| t >= b && t < b + 1.6);
+            let settle = [3.6, 4.4, 20.0, 109.0, 116.0].iter().any(|&b| t >= b && t < b + 1.6);
             if o.state == exp { ok += 1 } else if !settle { bad += 1; wrong.push((t, exp, o.state)); }
         }
     }
@@ -107,4 +108,24 @@ fn camera_still_when_standing() {
     let walk = moved(50.0, 60.0);     // 걸어 다닌 구간
     eprintln!("가만히 10초 동안 카메라 이동 {still:.0}px, 걸은 10초 동안 {walk:.0}px");
     assert!(still < walk * 0.25, "가만히 있을 때도 많이 움직였다고 봄");
+}
+
+/// 두 번째 영상(앱을 켠 채 찍음): 시작 전 화면·패배 뒤에는 '게임 중'이 아니어야 함
+#[test]
+fn not_battle_before_start_or_after_death() {
+    let Ok(dir) = std::env::var("BRAWL_FRAMES2") else { return };
+    let mut v: Vec<_> = std::fs::read_dir(dir).unwrap().filter_map(|e| e.ok().map(|e| e.path())).collect();
+    v.sort();
+    let mut b = Brain::new();
+    let mut wrong = vec![];
+    for (i, p) in v.iter().enumerate() {
+        let t = i as f32 * 0.5;
+        let (w, h, px) = load(p);
+        let o = b.update(&Frame::new(w, h, &px), (t * 1000.0) as u64, 0.3);
+        let battle = o.state == State::Battle;
+        let exp = if t <= 8.0 || t >= 24.5 { Some(false) } else if (10.5..=22.5).contains(&t) { Some(true) } else { None };
+        if let Some(e) = exp { if e != battle { wrong.push((t, o.state)); } }
+    }
+    eprintln!("두 번째 영상 틀린 장면: {wrong:?}");
+    assert!(wrong.is_empty());
 }

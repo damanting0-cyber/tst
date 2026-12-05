@@ -95,6 +95,11 @@ class ReadyService : AccessibilityService() {
     private var autoDir: Double? = null
     private var lastAutoLog = 0L
     private var coreMode = "대기"
+    /** Rust 두뇌가 본 게임 상태 (모든 기능의 기준) */
+    private var coreState = Core.State.UNKNOWN
+    private var coreAt = 0L
+    /** 지금 실제 게임 중인지: 두뇌가 최근(2초 안)에 '게임 중'이라고 했을 때만 */
+    private val playing get() = coreState == Core.State.BATTLE && SystemClock.uptimeMillis() - coreAt < 2000
     private var coreBushCells = 0
     private var icRoute: RoundIcon? = null
     private var keepLabel: TextView? = null
@@ -631,6 +636,7 @@ class ReadyService : AccessibilityService() {
     fun onCaptureStarted() { updateUi() }
 
     fun keepPct() = prefs.getInt(KEY_KEEP, KEEP_DEFAULT)
+    fun anyOn() = autoOn || spinOn || enemyOn
 
     /** 자동 이동 켜기/끄기 (빙글과 동시에는 안 됨). 실시간 화면 분석이 필요해서 화면 공유도 요청 */
     private fun toggleAuto() {
@@ -660,14 +666,21 @@ class ReadyService : AccessibilityService() {
      *  - 방향·경로·부쉬 칸·독구름 칸을 설명 화면에 그림
      */
     fun onCoreResult(r: Core.Result) = safe("두뇌결과") {
-        if (!autoOn || !inGame) return@safe
+        if (!inGame) return@safe
+        coreState = r.state; coreAt = SystemClock.uptimeMillis()
+        if (r.state != Core.State.BATTLE) {
+            // 게임 중이 아니면 그린 것 전부 지우고 아무것도 안 함
+            fx?.let { it.auto = null; it.setEnemies(emptyList(), 0f); it.tags = emptyList(); it.joyR = 0f; it.loading = false; it.invalidate() }
+        }
+        if (!driving) { updateUi(); return@safe }
         when (r.state) {
-            Core.State.LOBBY, Core.State.RESULT, Core.State.MATCHMAKING -> {
+            Core.State.LOBBY, Core.State.RESULT, Core.State.MATCHMAKING, Core.State.OVER -> {
                 if (battle || spinActive) forceRelease("게임 끝 (${r.state})")
                 battle = false
                 joyStatus = when (r.state) {
                     Core.State.MATCHMAKING -> "매칭 중 · 대기"
                     Core.State.RESULT -> "결과 화면 · 대기"
+                    Core.State.OVER -> "패배 · 대기"
                     else -> "로비 · 대기"
                 }
                 fx?.auto = null
@@ -680,6 +693,7 @@ class ReadyService : AccessibilityService() {
             else -> {}
         }
         if (!battle) return@safe
+        if (!autoOn) { updateUi(); return@safe }
         lastAutoFrame = SystemClock.uptimeMillis()
         autoDir = r.dir
         coreMode = r.mode + if (r.inBush) " · 부쉬 안" else ""
@@ -689,16 +703,16 @@ class ReadyService : AccessibilityService() {
             lastAutoLog = SystemClock.uptimeMillis()
             Log.i("BR", "core state=${r.state} mode=${r.mode} inBush=${r.inBush} dir=${r.dir} path=${r.path.size} gas=${r.gasCells.size}")
         }
-        fx?.auto = FxView.AutoViz(
+        if (autoOn) fx?.auto = FxView.AutoViz(
             r.selfX, r.selfY, r.keep, r.dir, r.path.lastOrNull(),
-            r.bushCells, r.gasCells, coreMode, r.path
+            r.bushCells, r.gasCells, coreMode, r.path, r.bushEdges
         )
         updateUi()
     }
 
     /** 초상화 아래 이름표 + 상태줄에 상대 브롤러 이름 */
     private fun showNames(res: List<Triple<android.graphics.Rect, Boolean, BrawlerDb.Brawler?>>) {
-        if (!enemyOn) return
+        if (!enemyOn || !playing) { fx?.tags = emptyList(); return }
         fx?.tags = res.mapNotNull { (r, enemy, b) ->
             b?.let { FxView.Tag(r.exactCenterX(), r.bottom + dp(4).toFloat(), "${it.name} · ${it.role}", enemy) }
         }
@@ -714,7 +728,7 @@ class ReadyService : AccessibilityService() {
 
     /** 실시간 캡처 결과 (약 30번/초) */
     fun onRealtimeEnemies(foes: List<Pair<Int, Int>>, size: Float) = safe("실시간상대") {
-        if (!enemyOn || !inGame || (driving && !battle)) { fx?.setEnemies(emptyList(), 0f); return@safe }
+        if (!enemyOn || !inGame || !playing) { fx?.setEnemies(emptyList(), 0f); return@safe }
         val changed = enemyCount != foes.size
         enemyCount = foes.size
         fx?.setEnemies(foes, size, lerpMs = 45f, missLimit = 4, needHits = 4)
@@ -740,7 +754,7 @@ class ReadyService : AccessibilityService() {
         radiusLabel?.text = "반지름  ${radiusLabel(prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT))}"
         speedLabelView?.text = "속도  ${speedLabel(prefs.getInt(KEY_SPEED, SPEED_DEFAULT))}"
         fx?.let {
-            val searching = driving && inGame && !spinActive && !joyStatus.startsWith("게임 끝")
+            val searching = driving && inGame && playing && !spinActive
             if (it.loading != searching) { it.loading = searching; it.invalidate() }
         }
         (bubble?.background as? GradientDrawable)?.setStroke(
@@ -793,7 +807,7 @@ class ReadyService : AccessibilityService() {
                     val wantJoy = driving
                     val savedSnap = joySaved
                     val activeSnap = spinActive
-                    val wantAutoShot = autoOn && !CaptureService.running
+                    val wantAutoShot = (autoOn || spinOn || enemyOn) && !CaptureService.running
                     val wantEnemy = (enemyOn || autoOn) && !CaptureService.running
                     // 3초마다 위쪽 초상화로 브롤러 이름 확인
                     val wantBrawler = enemyOn && BrawlerDb.list.isNotEmpty() &&
@@ -941,6 +955,8 @@ class ReadyService : AccessibilityService() {
         }
         if (!spinActive) {
             if (!battle && joySeen < 2) { joyStatus = "조이스틱 확인 중"; return }
+            // 두뇌가 '게임 중'이라고 하기 전에는 시작하지 않음 (시작 전 화면·카운트다운·패배 화면 제외)
+            if (Core.loaded && !playing) { joyStatus = "게임 시작 기다리는 중"; return }
             battle = true
             joyStatus = "게임 중"
             // 기억한 자리가 있으면 그 자리를 그대로 씀 (누를 때 손잡이가 움직여 위치가 흔들리지 않게)

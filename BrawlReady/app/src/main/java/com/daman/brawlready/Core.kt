@@ -24,7 +24,7 @@ object Core {
     fun palette(bush: IntArray, wall: IntArray) = synchronized(lock) { if (loaded) nativePalette(h(), bush, wall) }
     fun reset() = synchronized(lock) { if (loaded && handle != 0L) nativeReset(handle) }
 
-    enum class State { UNKNOWN, LOBBY, MATCHMAKING, BATTLE, RESULT }
+    enum class State { UNKNOWN, LOBBY, MATCHMAKING, BATTLE, RESULT, OVER }
 
     val MODE_TEXT = arrayOf(
         "대기", "기다리는 중", "부쉬로 이동 중", "부쉬 안에서 대기", "부쉬 안에서 꼼지락 (잠수 방지)",
@@ -35,7 +35,7 @@ object Core {
         val state: State, val inBush: Boolean, val dir: Double?, val selfX: Float, val selfY: Float,
         val keep: Float, val mode: String, val play: Pair<Float, Float>?,
         val enemies: List<Pair<Float, Float>>, val path: List<Pair<Float, Float>>,
-        val bushCells: List<FloatArray>, val gasCells: List<FloatArray>
+        val bushCells: List<FloatArray>, val gasCells: List<FloatArray>, val bushEdges: List<FloatArray>
     )
 
     /** 화면 한 장 → 결과. scale: 넘긴 그림이 실제 화면보다 작으면 그 배율 (좌표를 실제 화면 기준으로 돌려줌) */
@@ -52,10 +52,11 @@ object Core {
         fun pts(): List<Pair<Float, Float>> { val n = a[i++].toInt(); return List(n) { (a[i++] * scale) to (a[i++] * scale) } }
         fun rects(): List<FloatArray> { val n = a[i++].toInt(); return List(n) { FloatArray(4) { a[i++] * scale } } }
         val enemies = pts(); val path = pts(); val bush = rects(); val gas = rects()
+        val edges = if (i < a.size) rects() else emptyList()
         return Result(
-            State.values()[a[0].toInt().coerceIn(0, 4)], a[1] > 0.5f, if (a[2] > 0.5f) a[3].toDouble() else null,
+            State.values()[a[0].toInt().coerceIn(0, 5)], a[1] > 0.5f, if (a[2] > 0.5f) a[3].toDouble() else null,
             a[4] * scale, a[5] * scale, a[6] * scale, MODE_TEXT[a[7].toInt().coerceIn(0, MODE_TEXT.size - 1)],
-            if (a[8] >= 0) (a[8] * scale) to (a[9] * scale) else null, enemies, path, bush, gas
+            if (a[8] >= 0) (a[8] * scale) to (a[9] * scale) else null, enemies, path, bush, gas, edges
         )
     }
 }

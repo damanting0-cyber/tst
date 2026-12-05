@@ -47,11 +47,11 @@ fn is_enemy_bar(r: i32, g: i32, b: i32) -> bool {
 // ───────── 게임 상태 ─────────
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum State { Unknown = 0, Lobby = 1, Matchmaking = 2, Battle = 3, Result = 4 }
+pub enum State { Unknown = 0, Lobby = 1, Matchmaking = 2, Battle = 3, Result = 4, Over = 5 }
 
 /// 상태 단서. 영상에서 잰 값:
 ///  - 게임 중: 양옆 검은 띠 100% / 로비 55% / 매칭 69% / 결과 3%(대신 파란 배경 80%)
-pub struct Cues { pub side: f32, pub blue: f32, pub yellow: f32 }
+pub struct Cues { pub side: f32, pub blue: f32, pub yellow: f32, pub attack: f32 }
 
 pub fn cues(f: &Frame) -> Cues {
     Cues {
@@ -59,11 +59,13 @@ pub fn cues(f: &Frame) -> Cues {
         side: f.frac(0.0, 0.12, 0.42, 0.62, 6, is_dark).min(f.frac(0.88, 1.0, 0.42, 0.62, 6, is_dark)),
         blue: f.frac(0.0, 1.0, 0.0, 1.0, 12, is_blue_bg),
         yellow: f.frac(0.55, 1.0, 0.75, 1.0, 6, is_yellow),
+        // 오른쪽 아래 공격 버튼(어두운 빨강): 살아서 싸우는 중 0.22, 시작 전·카운트다운·패배·결과 0.00
+        attack: f.frac(0.89, 0.995, 0.74, 0.99, 4, |r, g, b| r > 40 && r > 2 * g + 10 && r > 2 * b + 10),
     }
 }
 
 pub fn raw_state(c: &Cues) -> State {
-    if c.side >= 0.9 { return State::Battle; }
+    if c.side >= 0.9 { return if c.attack >= 0.1 { State::Battle } else { State::Over }; }
     if c.blue >= 0.5 && c.yellow >= 0.03 { return State::Result; }
     if c.yellow >= 0.08 && (0.3..0.8).contains(&c.side) { return State::Lobby; }
     if (0.6..0.85).contains(&c.side) && c.yellow < 0.05 { return State::Matchmaking; }
@@ -275,4 +277,34 @@ pub fn thumb(f: &Frame, vl: usize, vr: usize, pal: &Palette) -> Vec<i8> {
             };
     } }
     out
+}
+
+/// 타일 줄 위치(화면 좌표 기준 위상): 벽·부쉬 경계가 가장 많이 겹치는 자리.
+/// 타일 간격: 가로 0.0667H, 세로 0.057H (영상에서 벽 반복 간격으로 잼: 48px·41px @720)
+pub fn tile_phase(f: &Frame, vl: usize, vr: usize, pal: &Palette, cw: f32, ch: f32) -> Option<(f32, f32)> {
+    let h = f.h;
+    let y0 = (h as f32 * 0.12) as usize;
+    let cls = |x: usize, y: usize| { let (r, g, b) = f.rgb(x, y); if is_wall(r, g, b, pal) { 2 } else if is_bush(r, g, b, pal) { 1 } else { 0 } };
+    let (nx, ny) = (cw.round() as usize, ch.round() as usize);
+    if nx < 4 || ny < 4 { return None; }
+    let mut hx = vec![0u32; nx]; let mut hy = vec![0u32; ny];
+    let mut y = y0;
+    while y < h - 2 {
+        let mut prev = cls(vl, y);
+        for x in (vl + 1)..vr { let c = cls(x, y); if c != prev && (c == 2 || prev == 2 || c == 1 || prev == 1) { hx[x % nx] += 1; } prev = c; }
+        y += 6;
+    }
+    let mut x = vl + 2;
+    while x < vr {
+        let mut prev = cls(x, y0);
+        for y in (y0 + 1)..h { let c = cls(x, y); if c != prev && (c == 2 || prev == 2 || c == 1 || prev == 1) { hy[y % ny] += 1; } prev = c; }
+        x += 6;
+    }
+    let best = |hh: &Vec<u32>| {
+        let n = hh.len();
+        (0..n).max_by_key(|&i| hh[(i + n - 1) % n] + hh[i] * 2 + hh[(i + 1) % n]).map(|i| (i, hh.iter().sum::<u32>()))
+    };
+    let (px, sx) = best(&hx)?; let (py, sy) = best(&hy)?;
+    if sx < 40 || sy < 40 { return None; }
+    Some((px as f32, py as f32))
 }

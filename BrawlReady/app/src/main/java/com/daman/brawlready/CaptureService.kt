@@ -162,7 +162,7 @@ class CaptureService : Service() {
             frames++
             if (now - rateT0 > 2000) { Log.i("BR", "realtime fps=${frames * 1000 / (now - rateT0).coerceAtLeast(1)} foes=$foes"); frames = 0; rateT0 = now }
             main.post { ReadyService.instance?.onRealtimeEnemies(foes, size) }
-            if (ReadyService.instance?.autoOn == true) {
+            if (ReadyService.instance?.anyOn() == true) {
                 // Rust 두뇌에 화면을 넘김 (절반 크기 그대로, 좌표는 실제 화면 기준으로 되돌려 받음)
                 val keep = ReadyService.instance?.keepPct() ?: 30
                 Core.update(b, now, keep, scale)?.let { r -> main.post { ReadyService.instance?.onCoreResult(r) } }
