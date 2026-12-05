@@ -52,11 +52,14 @@ jobs:
             adb logcat -c
             adb shell settings put secure enabled_accessibility_services com.daman.brawlready/com.daman.brawlready.ReadyService; adb shell settings put secure accessibility_enabled 1; sleep 5
             adb shell am start -W -n com.daman.brawlready/.MainActivity --ez test_auto true --ez test_auto_move true --ez test_no_capture true; sleep 4
-            adb shell am start -W -n com.supercell.brawlstars/.GameApp; sleep 30
+            adb shell am start -W -n com.supercell.brawlstars/.GameApp; sleep 10
+            adb shell dumpsys accessibility | grep -iE 'brawl|Bound|Enabled' | head -20 > acc.txt || true
+            adb shell input tap 1956 919; sleep 20
             adb shell screencap -p /sdcard/shot.png; adb pull /sdcard/shot.png shot.png || true
             sleep 30
             adb logcat -d -b crash > crash.txt || true
             adb logcat -d -s BR:I FAKE:I | grep -vE 'foes=|found=' | tail -300 > log.txt || true
+            adb logcat -d | grep -iE 'brawlready|AccessibilityManagerService|AndroidRuntime' | tail -60 > sys.txt || true
             adb shell run-as com.daman.brawlready cat files/crash.txt > applog.txt 2>/dev/null || true
             adb shell dumpsys activity activities | grep -iE "topResumedActivity" > top.txt || true
 
@@ -65,7 +68,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          { for f in top crash log; do echo "## $f"; cat $f.txt 2>/dev/null || true; done; } | head -c 60000 > notes.md
+          { for f in acc top crash sys log; do echo "## $f"; cat $f.txt 2>/dev/null || true; done; } | head -c 60000 > notes.md
           gh release delete brawlready-test --yes --cleanup-tag || true
           gh release create brawlready-test --prerelease --target "${GITHUB_SHA}" --title "BrawlReady test log" --notes-file notes.md
           [ -f shot.png ] && gh release upload brawlready-test shot.png --clobber || true
