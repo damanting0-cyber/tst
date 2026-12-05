@@ -49,6 +49,8 @@ class Autopilot {
     var self: Pair<Float, Float> = 0f to 0f; private set
     var dir: Double? = null; private set
     var keepDist = 0f; private set
+    var inBush = false; private set
+    var correction = 0f to 0f; private set
     val bushCount get() = cells.count { (k, c) -> c.seen >= 2 && c.hit * 2 >= c.seen }
 
     fun reset() {
@@ -57,14 +59,14 @@ class Autopilot {
     }
 
     /** 화면에 보이는 부쉬 칸들 (화면 좌표의 사각형: 왼, 위, 오른, 아래) */
-    fun visibleBushCells(W: Int, H: Int): List<FloatArray> {
+    fun visibleBushCells(W: Int, H: Int, viewL: Int = 0, viewR: Int = W): List<FloatArray> {
         val out = ArrayList<FloatArray>()
         if (cellW <= 0f) return out
         val i0 = floor(camX / cellW).toInt() - 1; val i1 = floor((camX + W) / cellW).toInt() + 1
         val j0 = floor(camY / cellH).toInt() - 1; val j1 = floor((camY + H) / cellH).toInt() + 1
         for (i in i0..i1) for (j in j0..j1) if (isBushCell(i, j)) {
             val l = i * cellW - camX; val t = j * cellH - camY
-            out.add(floatArrayOf(l, t, l + cellW, t + cellH))
+            if (l >= viewL && l + cellW <= viewR) out.add(floatArrayOf(l, t, l + cellW, t + cellH))
         }
         return out
     }
@@ -85,7 +87,7 @@ class Autopilot {
 
     fun update(
         W: Int, H: Int, viewL: Int, viewR: Int, enemies: List<Pair<Int, Int>>,
-        bushNow: List<Detector.Bush>, bushPts: List<Long>, ptStep: Int, thumb: IntArray?,
+        bushNow: List<Detector.Bush>, bushPts: List<Long>, ptStep: Int, thumb: IntArray?, inBushNow: Boolean,
         gas: List<Pair<Int, Int>>, keepRatio: Float
     ): Double? {
         val now = SystemClock.uptimeMillis()
@@ -100,8 +102,18 @@ class Autopilot {
         // 카메라 이동: 화면 전체(축소본)를 이전 화면과 겹쳐 보며 가장 잘 맞는 밀림을 찾음. 실패하면 부쉬 짝짓기
         val (dx, dy) = thumb?.let { trackByImage(it, (viewR - viewL).toFloat() / Detector.TW, (H * 0.92f) / Detector.TH) }
             ?: trackCamera(bushNow, W)
-        if (dt > 0f) { camVx = camVx * 0.7f + dx / dt * 0.3f; camVy = camVy * 0.7f + dy / dt * 0.3f }
+        // 기억한 부쉬 지도와 지금 화면을 맞춰 보며 오차를 계속 바로잡음
+        val (cx0, cy0) = correctWithMap(viewL, viewR, H, bushPts, ptStep)
+        if (dt > 0f) { camVx = camVx * 0.7f + (dx + cx0) / dt * 0.3f; camVy = camVy * 0.7f + (dy + cy0) / dt * 0.3f }
         rememberCells(viewL, viewR, H, sx, sy, bushPts, ptStep)
+        inBush = inBushNow
+        if (inBush) {
+            // 지금 서 있는 칸과 주변 칸은 부쉬로 확인
+            val si = floor((sx + camX) / cellW).toInt(); val sj = floor((sy + camY) / cellH).toInt()
+            for (di in -1..1) for (dj in -1..1) cells.getOrPut(key(si + di, sj + dj)) { Cell() }.let { it.hit += 2; it.seen += 2 }
+        }
+        // 부쉬 안이면 상대에게 덜 보이므로 거리 유지 범위를 좁힘
+        if (inBush) keepDist *= 0.6f
 
         // ── 1) 독구름
         val danger = H * 0.24f
@@ -141,7 +153,7 @@ class Autopilot {
 
         // ── 3) 부쉬: 내가 서 있는 칸이 부쉬면 대기, 아니면 가장 가까운 '깊숙한' 부쉬 칸으로
         val si = floor((sx + camX) / cellW).toInt(); val sj = floor((sy + camY) / cellH).toInt()
-        if (isBushCell(si, sj)) { mode = "부쉬 안에서 대기"; target = null; return finish(null, now) }
+        if (inBush || isBushCell(si, sj)) { mode = "부쉬 안에서 대기"; target = null; return finish(null, now) }
         var best: Pair<Int, Int>? = null; var bestD = Float.MAX_VALUE
         for ((k, c) in cells) {
             if (!(c.seen >= 2 && c.hit * 2 >= c.seen)) continue
@@ -187,22 +199,27 @@ class Autopilot {
         val prev = prevThumb
         prevThumb = cur
         if (prev == null) return 0f to 0f
+        // 부쉬 지도끼리 겹쳐 보며 '부쉬/아님'이 어긋난 칸의 비율(0~1000)
         fun cost(sx: Int, sy: Int): Int {
-            var sum = 0L; var n = 0
+            var bad = 0; var n = 0; var bushN = 0
             val tw = Detector.TW; val th = Detector.TH
             for (j in maxOf(0, -sy) until minOf(th, th - sy)) {
                 val r0 = j * tw; val r1 = (j + sy) * tw
                 for (i in maxOf(0, -sx) until minOf(tw, tw - sx)) {
-                    sum += kotlin.math.abs(prev[r1 + i + sx] - cur[r0 + i]); n++
+                    val p = prev[r1 + i + sx]; val c = cur[r0 + i]
+                    if (p < 0 || c < 0) continue
+                    n++; if (p != c) bad++; if (c == 1) bushN++
                 }
             }
-            return if (n < tw * th / 3) Int.MAX_VALUE else (sum / n).toInt()
+            if (n < tw * th / 4 || bushN < 15) return Int.MAX_VALUE
+            return bad * 1000 / n
         }
         var best = lastShift; var bestC = Int.MAX_VALUE
         for (sy in lastShift.second - 8..lastShift.second + 8) for (sx in lastShift.first - 8..lastShift.first + 8) {
             val c = cost(sx, sy); if (c < bestC) { bestC = c; best = sx to sy }
         }
-        if (bestC > 18) {
+        if (bestC == Int.MAX_VALUE) { lastShift = 0 to 0; return 0f to 0f }   // 부쉬가 거의 없으면 추적 보류
+        if (bestC > 60) {
             for (sy in -16..16 step 2) for (sx in -16..16 step 2) {
                 val c = cost(sx, sy); if (c < bestC) { bestC = c; best = sx to sy }
             }
@@ -232,6 +249,54 @@ class Autopilot {
         val dx = dxs[dxs.size / 2]; val dy = dys[dys.size / 2]
         camX += dx; camY += dy
         return dx to dy
+    }
+
+    /**
+     * 지도 맞추기: 기억한 '확실한 부쉬 칸'들이 지금 화면의 부쉬 점과 가장 잘 겹치도록
+     * 카메라 위치를 반 칸 단위(±1칸)로 살짝 옮겨 봄. 확실히 더 잘 맞으면 그만큼 보정.
+     */
+    private fun correctWithMap(viewL: Int, viewR: Int, H: Int, pts: List<Long>, step: Int): Pair<Float, Float> {
+        if (cellW <= 0f || step <= 0 || pts.isEmpty()) return 0f to 0f
+        // 지금 화면 부쉬 점의 누적합 격자 (사각형 안 점 개수를 바로 구함)
+        val gw = (viewR / step) + 2; val gh = (H / step) + 2
+        val grid = IntArray(gw * gh)
+        for (p in pts) {
+            val gx = ((p shr 32).toInt() / step).coerceIn(0, gw - 1); val gy = (p.toInt() / step).coerceIn(0, gh - 1)
+            grid[gy * gw + gx]++
+        }
+        val sum = IntArray((gw + 1) * (gh + 1))
+        for (y in 0 until gh) for (x in 0 until gw)
+            sum[(y + 1) * (gw + 1) + x + 1] = grid[y * gw + x] + sum[y * (gw + 1) + x + 1] + sum[(y + 1) * (gw + 1) + x] - sum[y * (gw + 1) + x]
+        fun rect(l: Float, t: Float, r: Float, b: Float): Int {
+            val x0 = (l / step).toInt().coerceIn(0, gw); val x1 = (r / step).toInt().coerceIn(0, gw)
+            val y0 = (t / step).toInt().coerceIn(0, gh); val y1 = (b / step).toInt().coerceIn(0, gh)
+            if (x1 <= x0 || y1 <= y0) return 0
+            return sum[y1 * (gw + 1) + x1] - sum[y0 * (gw + 1) + x1] - sum[y1 * (gw + 1) + x0] + sum[y0 * (gw + 1) + x0]
+        }
+        val sure = cells.filter { (_, c) -> c.seen >= 4 && c.hit * 3 >= c.seen * 2 }.keys.map { (it shr 32).toInt() to it.toInt() }
+        val expected = (cellW / step) * (cellH / step)
+        fun score(ox: Float, oy: Float): Pair<Float, Int> {
+            var s = 0f; var n = 0
+            for ((i, j) in sure) {
+                val l = i * cellW - camX - ox; val t = j * cellH - camY - oy
+                if (l < viewL || l + cellW > viewR || t < H * 0.10f || t + cellH > H) continue
+                s += (rect(l, t, l + cellW, t + cellH) / expected).coerceAtMost(1f); n++
+            }
+            return (if (n == 0) 0f else s / n) to n
+        }
+        val (base, n0) = score(0f, 0f)
+        if (n0 < 12) return 0f to 0f
+        var best = 0f to 0f; var bestS = base
+        for (a in -2..2) for (b in -2..2) {
+            if (a == 0 && b == 0) continue
+            val ox = a * cellW / 2; val oy = b * cellH / 2
+            val (s, n) = score(ox, oy)
+            if (n >= 12 && s > bestS) { bestS = s; best = ox to oy }
+        }
+        if (bestS - base < 0.06f) return 0f to 0f
+        camX += best.first; camY += best.second
+        correction = best
+        return best
     }
 
     /** 화면 안에 온전히 보이는 칸마다: 부쉬 점이 절반 넘게 차 있으면 '부쉬' 1표 */

@@ -207,19 +207,44 @@ object Detector {
         return hit >= knobCells * 0.3
     }
 
-    /** 카메라 추적용 축소 흑백 화면 (게임 영역만, 가로 96칸 x 세로 40칸) */
+    /**
+     * 카메라 추적용 축소 '부쉬 지도' (게임 영역만, 가로 96칸 x 세로 40칸): 1 = 부쉬, 0 = 아님, -1 = 판단 안 함.
+     * 앱이 그린 원·화살표·패널은 부쉬 색이 아니라 영향을 주지 않고,
+     * 내 캐릭터 주변(같이 움직이는 반투명 부쉬)과 위쪽 패널 자리는 빼서 '화면에 고정된 것'이 섞이지 않게 함.
+     */
     const val TW = 96
     const val TH = 40
     fun thumb(bmp: Bitmap, vl: Int, vr: Int): IntArray {
         val H = bmp.height
         val y0 = (H * 0.08).toInt()
         val cw = (vr - vl).toFloat() / TW; val ch = (H - y0).toFloat() / TH
+        val sx = (vl + vr) / 2f; val sy = H / 2f
         val out = IntArray(TW * TH)
         for (j in 0 until TH) for (i in 0 until TW) {
-            val c = bmp.getPixel((vl + (i + 0.5f) * cw).toInt().coerceIn(0, bmp.width - 1), (y0 + (j + 0.5f) * ch).toInt().coerceIn(0, H - 1))
-            out[j * TW + i] = (Color.red(c) * 3 + Color.green(c) * 6 + Color.blue(c)) / 10
+            val x = vl + (i + 0.5f) * cw; val y = y0 + (j + 0.5f) * ch
+            out[j * TW + i] = when {
+                Math.hypot((x - sx).toDouble(), (y - sy).toDouble()) < H * 0.13 -> -1
+                y < H * 0.22 && x < vl + (vr - vl) * 0.35f -> -1
+                isBush(bmp.getPixel(x.toInt().coerceIn(0, bmp.width - 1), y.toInt().coerceIn(0, H - 1))) -> 1
+                else -> 0
+            }
         }
         return out
+    }
+
+    /** 내가 부쉬 안인지: 캐릭터 둘레(고리 모양)에 부쉬(반투명 포함)가 충분히 있으면 안 */
+    fun selfInBush(bmp: Bitmap, sx: Int, sy: Int): Boolean {
+        val H = bmp.height
+        var hit = 0; var tot = 0
+        for (k in 0 until 32) {
+            val a = 2 * Math.PI * k / 32
+            for (rr in doubleArrayOf(0.06, 0.085, 0.11)) {
+                val x = (sx + H * rr * 1.2 * Math.cos(a)).toInt(); val y = (sy + H * rr * Math.sin(a)).toInt()
+                if (x in 0 until bmp.width && y in 0 until H) { tot++; if (isBush(bmp.getPixel(x, y))) hit++ }
+            }
+        }
+        // 실제 화면 시험: 부쉬 안 0.30·0.44, 맨바닥 0.02·0.04 → 0.2를 기준으로
+        return tot > 0 && hit.toDouble() / tot >= 0.2
     }
 
     /** 진짜 상대 체력바 위에는 흰 글씨(이름·체력 숫자)가 있음 */
@@ -279,7 +304,7 @@ object Detector {
         val teal = r < 45 && g in 110..180 && b in 140..205 && b > g
         val green = r < 70 && g in 115..215 && b < 70 && g - r > 90 && g - b > 90   // 쇼다운 맵 부쉬 (0~10, 157~196, 0~13)
         // 내가 들어가 있는 부쉬는 반투명해짐: 어두운 청록 (40~53, 80~113, 88~121)
-        val faded = r in 28..62 && g in 72..128 && b in 78..130 && kotlin.math.abs(g - b) < 38
+        val faded = r < 65 && g in 70..130 && b in 55..130 && g - r > 40 && kotlin.math.abs(g - b) < 60
         return teal || green || faded
     }
 

@@ -640,12 +640,12 @@ class ReadyService : AccessibilityService() {
     /** 한 화면 분석 결과 → 자동 이동 두뇌 → 조이스틱 방향 + 설명 화면 */
     fun onAutoFrame(
         W: Int, H: Int, viewL: Int, viewR: Int, foes: List<Pair<Int, Int>>,
-        bushes: List<Detector.Bush>, bushPts: List<Long>, ptStep: Int, gas: List<Pair<Int, Int>>, thumb: IntArray? = null
+        bushes: List<Detector.Bush>, bushPts: List<Long>, ptStep: Int, gas: List<Pair<Int, Int>>, thumb: IntArray? = null, inBushNow: Boolean = false
     ) = safe("자동이동") {
         if (!autoOn || !inGame || !battle) return@safe
         lastAutoFrame = SystemClock.uptimeMillis()
         val keep = prefs.getInt(KEY_KEEP, KEEP_DEFAULT) / 100f
-        autoDir = autopilot.update(W, H, viewL, viewR, foes, bushes, bushPts, ptStep, thumb, gas, keep)
+        autoDir = autopilot.update(W, H, viewL, viewR, foes, bushes, bushPts, ptStep, thumb, inBushNow, gas, keep)
         if (SystemClock.uptimeMillis() - lastAutoLog > 1000) {
             lastAutoLog = SystemClock.uptimeMillis()
             Log.i("BR", "auto active=$spinActive mode=${autopilot.mode} dir=$autoDir bushCells=${autopilot.bushCount} foes=${foes.size} view=$viewL..$viewR")
@@ -653,7 +653,7 @@ class ReadyService : AccessibilityService() {
         val ap = autopilot
         fx?.auto = FxView.AutoViz(
             ap.self.first, ap.self.second, ap.keepDist, ap.dir, ap.target,
-            ap.visibleBushCells(W, H), gas, ap.mode, ap.predictedPath(H)
+            ap.visibleBushCells(W, H, viewL, viewR), gas, ap.mode + if (ap.inBush) " · 부쉬 안" else "", ap.predictedPath(H)
         )
     }
 
@@ -768,6 +768,7 @@ class ReadyService : AccessibilityService() {
                         var aVL = 0; var aVR = 0; var aStep = 4
                         var aPts: List<Long> = emptyList()
                         var aThumb: IntArray? = null
+                        var aIn = false
                         var aBush: List<Detector.Bush> = emptyList()
                         var aGas: List<Pair<Int, Int>> = emptyList()
                         var aW = 0; var aH = 0
@@ -791,6 +792,7 @@ class ReadyService : AccessibilityService() {
                                     aPts = Detector.bushPoints(bmp, vl, vr, (vl + vr) / 2, bmp.height / 2, aStep)
                                     aGas = Detector.findGas(bmp).filter { it.first in vl..vr }
                                     aThumb = Detector.thumb(bmp, vl, vr)
+                                    aIn = Detector.selfInBush(bmp, (vl + vr) / 2, bmp.height / 2)
                                 }
                                 if (wantBrawler) names = Detector.portraitBoxes(bmp.width, bmp.height).map { (enemy, r) ->
                                     val crop = Bitmap.createBitmap(bmp, r.left, r.top, r.width(), r.height())
@@ -805,7 +807,7 @@ class ReadyService : AccessibilityService() {
                             safe("감시2") {
                                 if (wantJoy) onJoy(joy, btn)
                                 names?.let { showNames(it) }
-                                if (wantAutoShot && autoOn) onAutoFrame(aW, aH, aVL, aVR, foes, aBush, aPts, aStep, aGas, aThumb)
+                                if (wantAutoShot && autoOn) onAutoFrame(aW, aH, aVL, aVR, foes, aBush, aPts, aStep, aGas, aThumb, aIn)
                                 if (wantEnemy && enemyOn) { enemyCount = foes.size; fx?.setEnemies(foes, foeSize); Log.i("BR", "foes=$foes") }
                                 if (running) onFound(btn)
                                 updateUi()
