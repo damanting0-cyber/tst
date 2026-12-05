@@ -32,6 +32,7 @@ object CrashLog {
             val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.KOREA).format(Date())
             val f = file(ctx)
             val old = if (f.exists()) f.readText().takeLast(6000) else ""
+            android.util.Log.e("BR", "ERR $kind: ${sw.toString().take(600)}")
             f.writeText("[$time] $kind\n${sw.toString().take(2500)}\n\n$old")
         }
     }

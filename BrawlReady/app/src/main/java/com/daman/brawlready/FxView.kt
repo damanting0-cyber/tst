@@ -210,8 +210,8 @@ class FxView(ctx: Context) : View(ctx) {
                 val x = fo.dx; val y = fo.dy
                 if (foeRange > 0f) {
                     val inside = selfX >= 0f && Math.hypot((selfX - x).toDouble(), (selfY - y).toDouble()) < foeRange
-                    rangeStroke.color = if (inside) Color.rgb(255, 40, 70) else Color.argb(235, 255, 255, 255)
-                    rangeFill.color = if (inside) Color.argb(45, 255, 40, 70) else Color.argb(22, 255, 255, 255)
+                    rangeStroke.color = if (inside) Color.rgb(255, 70, 170) else Color.argb(235, 255, 255, 255)
+                    rangeFill.color = if (inside) Color.argb(45, 255, 70, 170) else Color.argb(22, 255, 255, 255)
                     c.drawCircle(x, y, foeRange, rangeFill)      // 필: 연하게
                     c.drawCircle(x, y, foeRange, rangeStroke)    // 스트로크: 진하게
                 }

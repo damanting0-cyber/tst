@@ -213,10 +213,7 @@ class ReadyService : AccessibilityService() {
                     prefs.edit().remove("test_enemy").apply()
                     if (!enemyOn) toggleEnemy()
                 }
-                if (prefs.getBoolean("test_spin", false)) {
-                    prefs.edit().remove("test_spin").apply()
-                    if (!spinOn) toggleSpin()
-                }
+                prefs.edit().remove("test_spin").apply()
                 ensureLoop()
             }
             return@safe

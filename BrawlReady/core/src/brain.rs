@@ -285,6 +285,9 @@ impl Brain {
         out
     }
 
+    /// 시험용 요약
+    pub fn debug(&self) -> String { format!("cam=({:.0},{:.0}) goal={:?} walls={} rej={}", self.cam.0, self.cam.1, self.goal, self.cells.values().filter(|c| c.wall > 0.5).count(), self.reject.len()) }
+
     fn rejected(&self, c: (i32, i32)) -> bool { self.reject.iter().any(|&(k, t)| k == c && self.now < t) }
 
     fn clear_goal(&mut self) { self.goal = None; self.goal_kind = Goal::None; self.path.clear(); }
