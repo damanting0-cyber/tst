@@ -150,6 +150,7 @@ class ReadyService : AccessibilityService() {
     // 사용자 터치 감지 (공격 등) → 몇 초간 '짧게 끊어 새로 누르기' 모드
     private var watcher: View? = null
     private var lastUserDown = 0L
+    private var lastTickLog = 0L
     private var gestOk = 0; private var gestCut = 0   // 조이스틱 조작 완료·끊김 횟수 (화면에 표시해 원인 확인용)
     private var lastOwnDown = 0L
     private var lastCancel = 0L
@@ -732,6 +733,7 @@ class ReadyService : AccessibilityService() {
     /** 자동 이동 켜기/끄기 (빙글과 동시에는 안 됨). 실시간 화면 분석이 필요해서 화면 공유도 요청 */
     private fun toggleAuto() {
         autoOn = !autoOn
+        Log.i("BR", "toggleAuto -> $autoOn loaded=${Core.loaded}")
         if (autoOn) {
             if (spinOn) spinOn = false
             joyMiss = 0
@@ -939,6 +941,10 @@ class ReadyService : AccessibilityService() {
                         main.post {
                             busy = false
                             safe("감시2") {
+                                if (SystemClock.uptimeMillis() - lastTickLog > 2000) {
+                                    lastTickLog = SystemClock.uptimeMillis()
+                                    Log.i("BR", "tick bmp=${bmp != null} auto=$autoOn run=$running joy=$joy saved=$joySaved core=${coreRes?.state}/${coreRes?.mode}/${coreRes?.dir} battle=$battle press=$spinActive status=$joyStatus cap=${CaptureService.running} ok=$gestOk cut=$gestCut")
+                                }
                                 if (wantJoy) onJoy(joy, btn)
                                 names?.let { showNames(it) }
                                 coreRes?.let { onCoreResult(it) }
