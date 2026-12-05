@@ -69,9 +69,14 @@ object Vision {
      */
     fun submit(frame: Bitmap, now: Long) {
         if (!ready || !busy.compareAndSet(false, true)) return
-        val w = frame.width; val h = frame.height
-        // 데이터셋이 정사각형으로 늘려서 학습됐으므로 그대로 늘려서 넣음
-        val small = try { Bitmap.createScaledBitmap(frame, S, S, true) } catch (e: Throwable) { busy.set(false); return }
+        val h = frame.height
+        // 양옆 검은 띠를 잘라낸 게임 화면만 정사각형으로 늘려서 넣음 (녹화 영상으로 해 보니 이게 상대를 제일 잘 찾음)
+        val row = h * 2 / 5
+        fun lit(x: Int): Boolean { val c = frame.getPixel(x, row); return ((c shr 16) and 0xff) + ((c shr 8) and 0xff) + (c and 0xff) > 60 }
+        var vl = 0; while (vl < frame.width / 3 && !lit(vl)) vl += 2
+        var vr = frame.width - 1; while (vr > frame.width * 2 / 3 && !lit(vr)) vr -= 2
+        val w = vr - vl
+        val small = try { Bitmap.createScaledBitmap(Bitmap.createBitmap(frame, vl, 0, w, h), S, S, true) } catch (e: Throwable) { busy.set(false); return }
         exec.execute {
             try {
                 val t0 = android.os.SystemClock.uptimeMillis()
@@ -89,7 +94,7 @@ object Vision {
                     sess.run(mapOf(sess.inputNames.first() to inp)).use { res ->
                         @Suppress("UNCHECKED_CAST")
                         val out = (res[0].value as Array<Array<FloatArray>>)[0]   // [4+종류][후보]
-                        decode(out, w / S.toFloat(), h / S.toFloat())
+                        decode(out, w / S.toFloat(), h / S.toFloat(), vl.toFloat())
                     }
                 }
                 last = dets; lastMs = android.os.SystemClock.uptimeMillis() - t0
@@ -102,7 +107,7 @@ object Vision {
         }
     }
 
-    private fun decode(o: Array<FloatArray>, sx: Float, sy: Float): List<Det> {
+    private fun decode(o: Array<FloatArray>, sx: Float, sy: Float, ox: Float): List<Det> {
         val nc = o.size - 4; val n = o[0].size
         val cand = ArrayList<Det>()
         for (i in 0 until n) {
@@ -110,7 +115,7 @@ object Vision {
             for (c in 0 until nc) { val v = o[4 + c][i]; if (v > bs) { bs = v; best = c } }
             if (bs < CONF) continue
             val cx = o[0][i]; val cy = o[1][i]; val bw = o[2][i]; val bh = o[3][i]
-            cand.add(Det(best, (cx - bw / 2) * sx, (cy - bh / 2) * sy, (cx + bw / 2) * sx, (cy + bh / 2) * sy, bs))
+            cand.add(Det(best, ox + (cx - bw / 2) * sx, (cy - bh / 2) * sy, ox + (cx + bw / 2) * sx, (cy + bh / 2) * sy, bs))
         }
         // 같은 종류끼리 겹치는 상자 정리 (NMS)
         cand.sortByDescending { it.conf }

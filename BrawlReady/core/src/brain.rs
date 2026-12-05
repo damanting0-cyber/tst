@@ -242,7 +242,12 @@ impl Brain {
         out.keep = keep;
         // 상대: 인식 모델이 있으면 모델 결과(상자 가운데 아래쪽 = 발밑), 없으면 빨간 체력바
         let enemies: Vec<(f32, f32)> = if model {
-            self.dets.iter().filter(|d| d.0 == DET_ENEMY).map(|d| ((d.1[0] + d.1[2]) / 2.0, d.1[1] + (d.1[3] - d.1[1]) * 0.75)).collect()
+            self.dets.iter().filter(|d| d.0 == DET_ENEMY).map(|d| {
+                // 모델이 체력바만 잡은 납작한 상자면 캐릭터는 그 아래쪽
+                let bh = d.1[3] - d.1[1];
+                let y = if bh < h * 0.05 { d.1[3] + h * 0.06 } else { d.1[1] + bh * 0.75 };
+                ((d.1[0] + d.1[2]) / 2.0, y)
+            }).collect()
         } else { detect::enemies(f, vl, vr) };
         let foe = enemies.iter().cloned().min_by(|a, b| {
             ((a.0 - sx).hypot(a.1 - sy)).partial_cmp(&(b.0 - sx).hypot(b.1 - sy)).unwrap_or(Ordering::Equal)
