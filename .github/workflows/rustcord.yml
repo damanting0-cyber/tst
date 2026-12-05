@@ -3,6 +3,8 @@ on:
   push:
     paths: ["rustcord/**", ".github/workflows/rustcord.yml"]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -16,7 +18,16 @@ jobs:
         with:
           workspaces: rustcord
       - run: cargo build --release
+      - run: Copy-Item target/release/rustcord.exe Rustcord.exe
       - uses: actions/upload-artifact@v4
         with:
           name: Rustcord-windows
-          path: rustcord/target/release/rustcord.exe
+          path: rustcord/Rustcord.exe
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: rustcord-latest
+          name: Rustcord (최신 빌드)
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          files: rustcord/Rustcord.exe
+          body: Rust로 만든 디스코드 클라이언트. Rustcord.exe를 받아 바로 실행하세요.
