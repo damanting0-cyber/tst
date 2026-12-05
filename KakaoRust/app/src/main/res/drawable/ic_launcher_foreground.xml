@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 카톡 Rust 아이콘: 노란 말풍선 + 가운데 톱니(Rust) 점 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M54,32 C40,32 30,40.5 30,51 C30,57.7 34.3,63.6 40.8,67 L38.5,76 L48.2,69.6 C50.1,69.9 52,70 54,70 C68,70 78,61.5 78,51 C78,40.5 68,32 54,32 Z"
+        android:fillColor="#FEE500" />
+    <path android:pathData="M54,44 A7,7 0 1,1 53.99,44 Z" android:fillColor="#141414" />
+    <path android:pathData="M54,47.5 A3.5,3.5 0 1,1 53.99,47.5 Z" android:fillColor="#FEE500" />
+</vector>
