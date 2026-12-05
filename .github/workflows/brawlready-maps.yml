@@ -1,0 +1,24 @@
+name: BrawlReady maps
+on:
+  push:
+    branches: [brawlready]
+    paths: [BrawlReady/maps/**]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  maps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch maps
+        run: |
+          pip install pillow numpy >/dev/null
+          python3 BrawlReady/maps/build.py out
+          ls out | head; du -sh out
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view brawlready-maps >/dev/null 2>&1 || gh release create brawlready-maps --prerelease --title "BrawlReady maps" --notes "맵 칸 지도"
+          for f in out/*; do for t in 1 2 3; do gh release upload brawlready-maps "$f" --clobber && break; sleep 5; done; done
