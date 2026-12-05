@@ -314,3 +314,37 @@ pub fn tile_phase(f: &Frame, vl: usize, vr: usize, pal: &Palette, cw: f32, ch: f
     if sx < 40 || sy < 40 { return None; }
     Some((px as f32, py as f32))
 }
+
+// ───────── "전투가 진행 중입니다! 어서 움직이세요!" (잠수 경고) ─────────
+
+/// 화면 가운데 위쪽(높이 33~42%)에 검은 테두리를 두른 흰 글자 줄이 뜨는지.
+/// 녹화 영상: 경고 화면 0.07~0.09, 평소 게임 화면 0.001 안팎 → 0.05 넘으면 경고.
+/// 앱이 그리는 흰 선·원은 검은 테두리가 없어서 걸리지 않음.
+pub fn afk_warning(f: &Frame, vl: usize, vr: usize) -> f32 {
+    let h = f.h as f32; let vw = (vr - vl) as f32;
+    let (y0, y1) = ((h * 0.33) as usize, (h * 0.42) as usize);
+    let (x0, x1) = (vl + (vw * 0.18) as usize, vl + (vw * 0.82) as usize);
+    let k = ((h / 360.0) as usize).max(1);   // 테두리 두께 (720p 기준 2~3픽셀)
+    let dark = |x: usize, y: usize| { let (r, g, b) = f.rgb(x, y); r + g + b < 110 };
+    let (mut hit, mut tot) = (0u32, 0u32);
+    let mut y = y0;
+    while y < y1 {
+        let mut x = x0;
+        while x < x1 {
+            tot += 1;
+            let (r, g, b) = f.rgb(x, y);
+            if r.min(g).min(b) > 232 {
+                let mut near = false;
+                for d in 1..=k + 1 {
+                    if dark(x + d, y) || dark(x.saturating_sub(d), y) || dark(x, y + d) || dark(x, y.saturating_sub(d)) { near = true; break; }
+                }
+                if near { hit += 1; }
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    if tot == 0 { 0.0 } else { hit as f32 / tot as f32 }
+}
+
+pub const AFK_WARNING: f32 = 0.03;

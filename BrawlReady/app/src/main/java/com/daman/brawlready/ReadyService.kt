@@ -151,6 +151,7 @@ class ReadyService : AccessibilityService() {
     private var watcher: View? = null
     private var lastUserDown = 0L
     private var lastTickLog = 0L
+    private var corePlan = ""
     private var gestOk = 0; private var gestCut = 0   // 조이스틱 조작 완료·끊김 횟수 (화면에 표시해 원인 확인용)
     private var lastOwnDown = 0L
     private var lastCancel = 0L
@@ -625,7 +626,7 @@ class ReadyService : AccessibilityService() {
             addView(grip); addView(icAuto); addView(icEnemy); addView(icRoute); addView(icSet); addView(close)
         }
 
-        autoStatus = label("", 11f, 0xFF9A9A9A.toInt()).apply { setPadding(dp(4), dp(6), dp(4), 0); isSingleLine = false; maxLines = 4 }
+        autoStatus = label("", 11f, 0xFF9A9A9A.toInt()).apply { setPadding(dp(4), dp(6), dp(4), 0); isSingleLine = false; maxLines = 5 }
 
         // 설정(슬라이더) — 슬라이더 아이콘을 누르면 펼쳐짐
         val r0 = prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT)
@@ -791,7 +792,11 @@ class ReadyService : AccessibilityService() {
         if (!autoOn) { updateUi(); return@safe }
         lastAutoFrame = SystemClock.uptimeMillis()
         autoDir = r.dir
-        coreMode = r.mode + if (r.inBush) " · 부쉬 안" else ""
+        coreMode = r.mode + (if (r.inBush) " · 부쉬 안" else "") + (if (r.afk) " · 잠수 경고 감지" else "")
+        corePlan = if (r.plan.isEmpty()) "" else {
+            val k = r.planIdx.coerceIn(0, r.plan.size - 1)
+            "동선 ${k + 1}/${r.plan.size}: ${Math.toDegrees(r.plan[k].first.toDouble()).toInt()}° %.1f초 남음 (전체 %.1f초)".format(r.planLeft, r.plan.sumOf { it.second.toDouble() })
+        }
         coreBushCells = r.bushCells.size
         // 갈 방향이 있을 때만 누름 (멈춤이면 손 뗀 채로) + 끊긴 직후 0.3초는 다시 누르지 않음 (덜컥거림 방지)
         if (!spinActive && !userTouching && r.dir != null && SystemClock.uptimeMillis() - lastCancel > 300) startSpin(quiet = true)
@@ -845,6 +850,7 @@ class ReadyService : AccessibilityService() {
             (if (spinActive) "조이스틱 누름" else "조이스틱 안 누름") +
                 (autoDir?.let { " · 방향 ${Math.toDegrees(it).toInt()}°" } ?: " · 멈춤") + " · 조작 ${gestOk}/${gestCut}"
         )
+        if (autoOn && battle && corePlan.isNotEmpty()) parts.add(corePlan)
         if (enemyOn) {
             parts.add("상대 ${enemyCount}명" + if (CaptureService.running) " · 실시간" else " · 1초 3번")
             parts.add(if (BrawlerDb.list.isEmpty()) BrawlerDb.status else if (foeNames.isNotEmpty()) "상대 브롤러: $foeNames" else BrawlerDb.status)

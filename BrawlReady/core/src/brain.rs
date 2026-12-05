@@ -29,6 +29,11 @@ pub struct Output {
     pub gas_cells: Vec<[f32; 4]>,
     /// 부쉬 덩어리 바깥 테두리 선 (x1, y1, x2, y2) — 붙어 있는 칸 사이에는 선이 없음
     pub bush_edges: Vec<[f32; 4]>,
+    /// 미리 짠 조이스틱 순서: (각도 라디안, 초)
+    pub plan: Vec<(f32, f32)>,
+    pub plan_idx: usize,
+    pub plan_left: f32,
+    pub afk: bool,
 }
 
 pub struct Brain {
@@ -62,6 +67,15 @@ pub struct Brain {
     /// 막혀서 못 지나간 칸 (잠깐만 피함 — 영구 벽으로 적으면 조이스틱이 늦게 눌린 것만으로 사방이 막힘)
     blocked: Vec<((i32, i32), u64)>,
     track_ok: bool,
+    // 미리 짠 조이스틱 순서 (각도, ms)
+    plan: Vec<(f32, u64)>,
+    plan_t0: u64,
+    plan_cam0: (f32, f32),
+    plan_dirty: bool,
+    /// 이동 속도 (초당 타일) — 실제 움직인 거리로 계속 보정
+    speed: f32,
+    speed_meas: (u64, (f32, f32)),
+    afk_until: u64,
     prev_enemy: Option<(f32, f32, u64)>,
     enemy_v: (f32, f32),
 }
@@ -79,7 +93,7 @@ impl Brain {
             state: State::Unknown, cand: State::Unknown, cand_n: 0, bush_hist: vec![], gas_streak: 0,
             cam: (0.0, 0.0), cw: 0.0, ch: 0.0, cells: HashMap::new(), grid_off: None, prev_thumb: None, last_shift: (0, 0),
             goal: None, goal_kind: Goal::None, path: vec![], last_plan: 0, wait_since: 0, wiggle: 0, reject: vec![], arrived_at: 0, now: 0,
-            move_check: (0, (0.0, 0.0)), blocked: vec![], track_ok: false, prev_enemy: None, enemy_v: (0.0, 0.0),
+            move_check: (0, (0.0, 0.0)), blocked: vec![], track_ok: false, plan: vec![], plan_t0: 0, plan_cam0: (0.0, 0.0), plan_dirty: false, speed: 2.4, speed_meas: (0, (0.0, 0.0)), afk_until: 0, prev_enemy: None, enemy_v: (0.0, 0.0),
         }
     }
 
@@ -140,6 +154,7 @@ impl Brain {
         let mut out = Output {
             state: self.state, in_bush: false, dir: None, self_xy: (0.0, 0.0), keep: 0.0, mode: Mode::Idle,
             play, enemies: vec![], path: vec![], bush_cells: vec![], gas_cells: vec![], bush_edges: vec![],
+            plan: vec![], plan_idx: 0, plan_left: 0.0, afk: false,
         };
         if self.state != State::Battle { return out; }
 
@@ -231,27 +246,49 @@ impl Brain {
             let keep_goal = (self.goal, self.path.clone());
             self.pick_goal(me, Goal::Bush, foe_cell, now);
             if self.goal.is_some() { mode = Mode::ToBush; } else {
-                self.goal = keep_goal.0; self.path = keep_goal.1; self.goal_kind = Goal::Explore;
-                if let Some(g) = self.goal { self.plan_to(me, g, foe_cell, now); }
+                self.goal = keep_goal.0; self.path = keep_goal.1; self.goal_kind = Goal::Explore; self.last_plan = now;
                 if self.goal.is_none() { self.pick_goal(me, Goal::Explore, foe_cell, now); }
                 mode = Mode::Search;
             }
         } else {
-            if let Some(g) = self.goal { if off_path || now - self.last_plan > 700 { self.plan_to(me, g, foe_cell, now); } }
+            // 경로는 한 번 짜면 그대로 따라감 (어긋났을 때만 다시 짬 — 아래 '순서 따라가기')
+            if self.goal_kind == Goal::Flee && now - self.last_plan > 1500 {
+                // 상대는 움직이므로 1.5초마다 피할 곳을 다시 정함
+                self.pick_goal(me, Goal::Flee, foe_cell, now);
+            } else if let Some(g) = self.goal { if off_path || (self.path.is_empty() && self.plan.is_empty()) { self.plan_to(me, g, foe_cell, now); } }
             mode = match self.goal_kind { Goal::Safe => Mode::Gas, Goal::Flee => Mode::Flee, Goal::Bush => Mode::ToBush, Goal::Wiggle => Mode::Wiggle, Goal::Explore | Goal::None => Mode::Search };
         }
         if foe_dist < keep * 1.25 && foe_dist >= keep && self.goal_kind != Goal::Safe { mode = Mode::Keep; }
 
-        // ── 부쉬 안: 기다리되 3.5초마다 옆 부쉬 칸으로 살짝 (잠수 경고 방지)
+        // ── 부쉬 안: 가만히 기다림. "어서 움직이세요!"가 뜨면(또는 20초 지나면) 부쉬 안에서만 1~2칸 움직임
+        let (vl0, vr0) = (vl, vr);
+        let afk_now = detect::afk_warning(f, vl0, vr0) >= detect::AFK_WARNING;
+        if afk_now { self.afk_until = now + 1500; }
+        out.afk = afk_now;
         if in_bush && !in_danger && foe_dist >= keep {
             if self.wait_since == 0 { self.wait_since = now; }
             if matches!(self.goal_kind, Goal::Bush | Goal::Explore) { self.clear_goal(); }
-            if now - self.wait_since > 3500 && self.goal.is_none() {
-                let opts: Vec<(i32, i32)> = [(2, 0), (-2, 0), (0, 2), (0, -2)].iter().map(|(a, b)| (me.0 + a, me.1 + b))
-                    .filter(|&(i, j)| self.is_bush(i, j) && !self.danger(i, j) && !self.is_wall(i, j)).collect();
-                let pick = if opts.is_empty() { [(me.0 + 2, me.1), (me.0 - 2, me.1)][self.wiggle % 2] } else { opts[self.wiggle % opts.len()] };
-                self.wiggle += 1;
-                self.goal = Some(pick); self.goal_kind = Goal::Wiggle; self.path = vec![pick];
+            if (now < self.afk_until || now - self.wait_since > 20000) && self.goal.is_none() {
+                // 부쉬 칸만 지나서 갈 수 있는 1~2칸 옆 (사방이 부쉬인 칸 우선) → 부쉬 밖으로 안 나감
+                let mut opts: Vec<((i32, i32), Vec<(i32, i32)>, bool)> = vec![];
+                for (a, b) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let mut cells = vec![];
+                    for k in 1..=2 {
+                        let c = (me.0 + a * k, me.1 + b * k);
+                        if !self.is_bush(c.0, c.1) || self.is_wall(c.0, c.1) || self.danger(c.0, c.1) { break; }
+                        cells.push(c);
+                    }
+                    if let Some(&last) = cells.last() {
+                        let deep = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().filter(|(x, y)| self.is_bush(last.0 + x, last.1 + y)).count() >= 3;
+                        opts.push((last, cells, deep));
+                    }
+                }
+                if opts.iter().any(|o| o.2) { opts.retain(|o| o.2); }
+                if !opts.is_empty() {
+                    let (g, cells, _) = opts[self.wiggle % opts.len()].clone();
+                    self.wiggle += 1;
+                    self.goal = Some(g); self.goal_kind = Goal::Wiggle; self.path = cells; self.plan_dirty = true;
+                }
                 self.wait_since = now;
             }
             mode = if self.goal.is_none() { Mode::InBush } else { Mode::Wiggle };
@@ -262,9 +299,18 @@ impl Brain {
             let (px, py) = self.cell_center(p);
             if (px - sx).hypot(py - sy) < self.cw * 0.8 { self.path.remove(0); } else { break; }
         }
-        let dir = if let Some(&look) = self.path.get(2.min(self.path.len().saturating_sub(1))) {
-            let (lx, ly) = self.cell_center(look);
-            Some((ly - sy).atan2(lx - sx))
+        // ── 미리 짠 순서(각도·시간)대로 조이스틱. 실제 위치가 예상과 1.3칸 넘게 어긋나면 그 자리에서 다시 짬
+        let mut planned = self.follow_plan(now, sx, sy);
+        // 순서를 다 했는데 아직 목표 칸에 못 갔으면(속도 차이 등) 그 자리에서 남은 길을 다시 짬
+        if planned.0.is_none() && !planned.1 {
+            if let Some(g) = self.goal { let (gx, gy) = self.cell_center(g);
+                if ((gx - sx) / self.cw).hypot((gy - sy) / self.ch) > 0.8 && now - self.last_plan > 300 { planned.1 = true; } }
+        }
+        if planned.1 { if let Some(g) = self.goal { self.plan_to(me, g, foe_cell, now); planned = self.follow_plan(now, sx, sy); } }
+        out.plan = self.plan.iter().map(|&(a, ms)| (a, ms as f32 / 1000.0)).collect();
+        if let Some((idx, left)) = planned.2 { out.plan_idx = idx; out.plan_left = left; }
+        let dir = if let Some(a) = planned.0 {
+            Some(a)
         } else {
             if self.goal_kind == Goal::Bush && !in_bush {
                 // 부쉬 칸에 도착했는데 부쉬 안이 아님: 1초 기다려 보고, 그래도 아니면 그 칸은 6초간 목표에서 빼고 다른 부쉬로
@@ -316,6 +362,69 @@ impl Brain {
         out
     }
 
+    /// 경로 칸들 → (조이스틱 각도, 누를 시간) 순서. 같은 방향 칸은 하나로 묶음.
+    /// 화면은 위아래가 눌려 보이므로(타일 세로 0.057H, 가로 0.0667H) 칸 단위로 바꿔서 각도·거리를 셈
+    fn build_plan(&mut self, sx: f32, sy: f32, now: u64) {
+        self.plan.clear();
+        let mut pts = vec![(sx, sy)];
+        pts.extend(self.path.iter().map(|&c| self.cell_center(c)));
+        let mut cur: Option<(f32, f32)> = None;   // 묶는 중인 칸 단위 이동량
+        let mut segs: Vec<(f32, f32)> = vec![];
+        for w in pts.windows(2) {
+            let d = ((w[1].0 - w[0].0) / self.cw, (w[1].1 - w[0].1) / self.ch);
+            if d.0.hypot(d.1) < 0.05 { continue; }
+            match cur {
+                Some(c) => {
+                    let a0 = c.1.atan2(c.0); let a1 = d.1.atan2(d.0);
+                    let mut da = (a1 - a0).abs(); if da > std::f32::consts::PI { da = 2.0 * std::f32::consts::PI - da; }
+                    if da < 0.21 { cur = Some((c.0 + d.0, c.1 + d.1)); } else { segs.push(c); cur = Some(d); }
+                }
+                None => cur = Some(d),
+            }
+        }
+        if let Some(c) = cur { segs.push(c); }
+        for (dx, dy) in segs {
+            let ms = (dx.hypot(dy) / self.speed * 1000.0) as u64;
+            if ms >= 30 { self.plan.push((dy.atan2(dx), ms)); }
+        }
+        // 처음 누를 때 게임이 반응하기까지 약간 걸림
+        if let Some(first) = self.plan.first_mut() { first.1 += 120; }
+        self.plan_t0 = now; self.plan_cam0 = self.cam; self.plan_dirty = false;
+    }
+
+    /// (지금 각도, 다시 짜야 함, (몇 번째 구간, 그 구간 남은 초))
+    fn follow_plan(&mut self, now: u64, sx: f32, sy: f32) -> (Option<f32>, bool, Option<(usize, f32)>) {
+        if self.plan_dirty { self.build_plan(sx, sy, now); }
+        if self.plan.is_empty() { return (None, false, None); }
+        let el = now - self.plan_t0;
+        // 예상 위치 (칸 단위)
+        let (mut ex, mut ey, mut t) = (0.0f32, 0.0f32, 0u64);
+        let mut cur = None;
+        for (i, &(a, ms)) in self.plan.iter().enumerate() {
+            let run = el.saturating_sub(t).min(ms) as f32 / 1000.0;
+            ex += a.cos() * self.speed * run; ey += a.sin() * self.speed * run;
+            if cur.is_none() && el < t + ms { cur = Some((i, a, (t + ms - el) as f32 / 1000.0)); }
+            t += ms;
+        }
+        // 실제 움직인 칸 수 (카메라 이동). 속도도 같이 보정
+        let (ax, ay) = ((self.cam.0 - self.plan_cam0.0) / self.cw, (self.cam.1 - self.plan_cam0.1) / self.ch);
+        if self.track_ok {
+            if self.speed_meas.0 == 0 { self.speed_meas = (now, self.cam); }
+            else if now - self.speed_meas.0 >= 1000 {
+                let d = ((self.cam.0 - self.speed_meas.1 .0) / self.cw).hypot((self.cam.1 - self.speed_meas.1 .1) / self.ch);
+                let v = d / ((now - self.speed_meas.0) as f32 / 1000.0);
+                if cur.is_some() && (1.2..4.5).contains(&v) { self.speed = self.speed * 0.8 + v * 0.2; }
+                self.speed_meas = (now, self.cam);
+            }
+        }
+        let off = (ax - ex).hypot(ay - ey);
+        let replan = self.track_ok && el > 700 && off > 1.3 && now - self.last_plan > 600;
+        match cur {
+            Some((i, a, left)) => (Some(a), replan, Some((i, left))),
+            None => { self.plan.clear(); (None, false, None) }
+        }
+    }
+
     /// 시험용 요약
     pub fn debug(&self) -> String { format!("cam=({:.0},{:.0}) goal={:?} walls={} rej={}", self.cam.0, self.cam.1, self.goal, self.cells.values().filter(|c| c.wall > 0.5).count(), self.reject.len()) }
 
@@ -323,7 +432,7 @@ impl Brain {
 
     fn rejected(&self, c: (i32, i32)) -> bool { self.reject.iter().any(|&(k, t)| k == c && self.now < t) }
 
-    fn clear_goal(&mut self) { self.goal = None; self.goal_kind = Goal::None; self.path.clear(); }
+    fn clear_goal(&mut self) { self.goal = None; self.goal_kind = Goal::None; self.path.clear(); self.plan.clear(); self.plan_dirty = false; }
 
     fn visible(&self, vl: usize, vr: usize, h: usize, bush: bool) -> Vec<[f32; 4]> {
         let mut out = vec![];
@@ -427,7 +536,7 @@ impl Brain {
         if kind == Goal::Explore { self.wiggle += 1; }
         self.last_plan = now;
         match res {
-            Some((g, p)) => { self.goal = Some(g); self.goal_kind = kind; self.path = p; }
+            Some((g, p)) => { self.goal = Some(g); self.goal_kind = kind; self.path = p; self.plan_dirty = true; }
             None => self.clear_goal(),
         }
     }
@@ -436,7 +545,7 @@ impl Brain {
         let allow = self.goal_kind == Goal::Safe;
         let res = self.search(me, foe, allow, |_, c, _| if c == g { Some((0.0, true)) } else { None });
         self.last_plan = now;
-        match res { Some((_, p)) => self.path = p, None => self.clear_goal() }
+        match res { Some((_, p)) => { self.path = p; self.plan_dirty = true; } None => self.clear_goal() }
     }
 
     // ───── 카메라 추적·지도 ─────

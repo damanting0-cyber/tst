@@ -27,7 +27,7 @@ object Core {
     enum class State { UNKNOWN, LOBBY, MATCHMAKING, BATTLE, RESULT, OVER }
 
     val MODE_TEXT = arrayOf(
-        "대기", "기다리는 중", "부쉬로 이동 중", "부쉬 안에서 대기", "부쉬 안에서 꼼지락 (잠수 방지)",
+        "대기", "기다리는 중", "부쉬로 이동 중", "부쉬 안에서 대기", "어서 움직이세요 → 부쉬 안에서 이동",
         "상대와 거리 벌리는 중", "상대와 거리 유지", "독구름 피하는 중", "부쉬 찾는 중"
     )
 
@@ -35,7 +35,9 @@ object Core {
         val state: State, val inBush: Boolean, val dir: Double?, val selfX: Float, val selfY: Float,
         val keep: Float, val mode: String, val play: Pair<Float, Float>?,
         val enemies: List<Pair<Float, Float>>, val path: List<Pair<Float, Float>>,
-        val bushCells: List<FloatArray>, val gasCells: List<FloatArray>, val bushEdges: List<FloatArray>
+        val bushCells: List<FloatArray>, val gasCells: List<FloatArray>, val bushEdges: List<FloatArray>,
+        /** 미리 짠 조이스틱 순서 (각도 라디안, 초), 지금 몇 번째 구간, 그 구간 남은 초 */
+        val plan: List<Pair<Float, Float>> = emptyList(), val planIdx: Int = 0, val planLeft: Float = 0f, val afk: Boolean = false
     )
 
     /** 화면 한 장 → 결과. scale: 넘긴 그림이 실제 화면보다 작으면 그 배율 (좌표를 실제 화면 기준으로 돌려줌) */
@@ -53,10 +55,16 @@ object Core {
         fun rects(): List<FloatArray> { val n = a[i++].toInt(); return List(n) { FloatArray(4) { a[i++] * scale } } }
         val enemies = pts(); val path = pts(); val bush = rects(); val gas = rects()
         val edges = if (i < a.size) rects() else emptyList()
+        var plan = emptyList<Pair<Float, Float>>(); var pIdx = 0; var pLeft = 0f; var afk = false
+        if (i < a.size) {
+            val n = a[i++].toInt(); plan = List(n) { a[i++] to a[i++] }
+            if (i + 2 < a.size) { pIdx = a[i++].toInt(); pLeft = a[i++]; afk = a[i++] > 0.5f }
+        }
         return Result(
             State.values()[a[0].toInt().coerceIn(0, 5)], a[1] > 0.5f, if (a[2] > 0.5f) a[3].toDouble() else null,
             a[4] * scale, a[5] * scale, a[6] * scale, MODE_TEXT[a[7].toInt().coerceIn(0, MODE_TEXT.size - 1)],
-            if (a[8] >= 0) (a[8] * scale) to (a[9] * scale) else null, enemies, path, bush, gas, edges
+            if (a[8] >= 0) (a[8] * scale) to (a[9] * scale) else null, enemies, path, bush, gas, edges,
+            plan, pIdx, pLeft, afk
         )
     }
 }

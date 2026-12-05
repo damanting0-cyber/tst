@@ -24,6 +24,9 @@ pub fn encode(o: &brain::Output) -> Vec<f32> {
     v.push(o.bush_cells.len() as f32); for c in &o.bush_cells { v.extend_from_slice(c); }
     v.push(o.gas_cells.len() as f32); for c in &o.gas_cells { v.extend_from_slice(c); }
     v.push(o.bush_edges.len() as f32); for c in &o.bush_edges { v.extend_from_slice(c); }
+    // 미리 짠 조이스틱 순서: 구간수, (각도, 초)…, 지금 구간, 남은 초, 잠수경고
+    v.push(o.plan.len() as f32); for &(a, t) in &o.plan { v.push(a); v.push(t); }
+    v.push(o.plan_idx as f32); v.push(o.plan_left); v.push(o.afk as i32 as f32);
     v
 }
 
