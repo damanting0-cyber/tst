@@ -164,6 +164,7 @@ class CaptureService : Service() {
             main.post { ReadyService.instance?.onRealtimeEnemies(foes, size) }
             if (ReadyService.instance?.anyOn() == true) {
                 // Rust 두뇌에 화면을 넘김 (절반 크기 그대로, 좌표는 실제 화면 기준으로 되돌려 받음)
+                Vision.submit(b, now)   // 모델은 따로 돌고 결과는 다음 화면부터 반영
                 val keep = ReadyService.instance?.keepPct() ?: 30
                 Core.update(b, now, keep, scale)?.let { r -> main.post { ReadyService.instance?.onCoreResult(r) } }
             }

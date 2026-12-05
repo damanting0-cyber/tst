@@ -97,3 +97,14 @@ pub extern "system" fn Java_com_daman_brawlready_Core_nativeMapName<'l>(env: JNI
     let name = if h == 0 { String::new() } else { unsafe { &*(h as *mut Brain) }.map_name().unwrap_or_default() };
     env.new_string(name).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
 }
+
+/// 인식 모델 결과: [종류, x0, y0, x1, y1, 확신도] 반복 (update 에 넘기는 프레임 좌표)
+#[no_mangle]
+pub extern "system" fn Java_com_daman_brawlready_Core_nativeDetections<'l>(env: JNIEnv<'l>, _c: JClass, h: jlong, arr: jni::objects::JFloatArray<'l>, now: jlong) {
+    if h == 0 { return; }
+    let n = env.get_array_length(&arr).unwrap_or(0) as usize;
+    let mut v = vec![0f32; n];
+    if env.get_float_array_region(&arr, 0, &mut v).is_err() { return; }
+    let dets = v.chunks_exact(6).map(|c| (c[0] as u8, [c[1], c[2], c[3], c[4]], c[5])).collect();
+    unsafe { &mut *(h as *mut Brain) }.set_detections(dets, now as u64);
+}

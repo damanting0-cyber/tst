@@ -10,6 +10,10 @@ use std::collections::{BinaryHeap, HashMap};
 #[derive(Default, Clone, Copy)]
 struct Cell { bush: f32, wall: f32, seen: i16, gas: bool }
 
+/// 인식 모델 종류 번호 (model/get_data.py 의 NAMES 순서)
+pub const DET_BUSH: u8 = 0; pub const DET_WALL: u8 = 1; pub const DET_WATER: u8 = 2; pub const DET_POISON: u8 = 3;
+pub const DET_ENEMY: u8 = 4; pub const DET_PLAYER: u8 = 5; pub const DET_TEAMMATE: u8 = 6; pub const DET_BOX: u8 = 7;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode { Idle = 0, Wait = 1, ToBush = 2, InBush = 3, Wiggle = 4, Flee = 5, Keep = 6, Gas = 7, Search = 8 }
 
@@ -85,6 +89,9 @@ pub struct Brain {
     cur_obs: Vec<((i32, i32), u8)>,
     last_ident: u64,
     map_bad: u32,
+    /// 인식 모델 결과 (종류, [x0,y0,x1,y1] 프레임 좌표, 확신도) + 받은 시각
+    dets: Vec<(u8, [f32; 4], f32)>,
+    dets_at: u64,
     prev_enemy: Option<(f32, f32, u64)>,
     enemy_v: (f32, f32),
 }
@@ -103,7 +110,7 @@ impl Brain {
             cam: (0.0, 0.0), cw: 0.0, ch: 0.0, cells: HashMap::new(), grid_off: None, prev_thumb: None, last_shift: (0, 0),
             goal: None, goal_kind: Goal::None, path: vec![], last_plan: 0, wait_since: 0, wiggle: 0, reject: vec![], arrived_at: 0, now: 0,
             move_check: (0, (0.0, 0.0)), blocked: vec![], track_ok: false, plan: vec![], plan_t0: 0, plan_cam0: (0.0, 0.0), plan_dirty: false, speed: 2.4, speed_meas: (0, (0.0, 0.0)), afk_until: 0,
-            maps: vec![], map: None, obs_acc: HashMap::new(), cur_obs: vec![], last_ident: 0, map_bad: 0, prev_enemy: None, enemy_v: (0.0, 0.0),
+            maps: vec![], map: None, obs_acc: HashMap::new(), cur_obs: vec![], last_ident: 0, map_bad: 0, dets: vec![], dets_at: 0, prev_enemy: None, enemy_v: (0.0, 0.0),
         }
     }
 
@@ -203,6 +210,20 @@ impl Brain {
             });
         }
         let mut ter = detect::terrain(f, vl, vr, &self.palette);
+        let model = now.saturating_sub(self.dets_at) < 400 && self.dets_at > 0;
+        if model {
+            // 모델이 찾은 독구름 상자 안의 점은 독 (부쉬·벽 점은 빼고). 색 판단과 합침
+            let st = ter.step.max(2);
+            for &(k, b, _) in &self.dets {
+                if k != DET_POISON { continue; }
+                let (x0, y0) = (b[0].max(vl as f32) as usize, b[1].max(0.0) as usize);
+                let (x1, y1) = (b[2].min(vr as f32) as usize, b[3].min(f.h as f32) as usize);
+                let mut y = y0; while y < y1 { let mut x = x0; while x < x1 {
+                    let (r, g, bb) = f.rgb(x, y);
+                    if !detect::is_bush(r, g, bb, &self.palette) && !detect::is_wall(r, g, bb, &self.palette) { ter.gas.push((x as u16, y as u16)); }
+                    x += st * 2; } y += st * 2; }
+            }
+        }
         // 독구름은 3장 연속 보여야 인정 (잠깐 터지는 효과 무시)
         self.gas_streak = if ter.gas.is_empty() { 0 } else { self.gas_streak + 1 };
         if self.gas_streak < 3 { ter.gas.clear(); }
@@ -219,7 +240,10 @@ impl Brain {
 
         let keep = h * keep_ratio * if in_bush { 0.6 } else { 1.0 };
         out.keep = keep;
-        let enemies = detect::enemies(f, vl, vr);
+        // 상대: 인식 모델이 있으면 모델 결과(상자 가운데 아래쪽 = 발밑), 없으면 빨간 체력바
+        let enemies: Vec<(f32, f32)> = if model {
+            self.dets.iter().filter(|d| d.0 == DET_ENEMY).map(|d| ((d.1[0] + d.1[2]) / 2.0, d.1[1] + (d.1[3] - d.1[1]) * 0.75)).collect()
+        } else { detect::enemies(f, vl, vr) };
         let foe = enemies.iter().cloned().min_by(|a, b| {
             ((a.0 - sx).hypot(a.1 - sy)).partial_cmp(&(b.0 - sx).hypot(b.1 - sy)).unwrap_or(Ordering::Equal)
         });
@@ -490,6 +514,9 @@ impl Brain {
     pub fn known_cells(&self) -> Vec<((i32, i32), bool, bool)> {
         self.cells.iter().filter(|(_, c)| c.seen >= 1).map(|(&k, c)| (k, c.bush >= 0.5, c.wall >= 0.5)).collect()
     }
+
+    /// 인식 모델 결과 넣기
+    pub fn set_detections(&mut self, dets: Vec<(u8, [f32; 4], f32)>, now: u64) { self.dets = dets; self.dets_at = now; }
 
     /// 시험용 요약
     pub fn debug(&self) -> String { format!("cam=({:.0},{:.0}) goal={:?} walls={} rej={}", self.cam.0, self.cam.1, self.goal, self.cells.values().filter(|c| c.wall > 0.5).count(), self.reject.len()) }

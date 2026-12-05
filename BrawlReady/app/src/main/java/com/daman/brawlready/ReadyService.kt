@@ -200,6 +200,7 @@ class ReadyService : AccessibilityService() {
         safe("터치관찰") { observeTouches = tryObserveTouches() }
         safe("색불러오기") { loadPalette() }
         loadMaps()
+        Vision.load(this)
         Log.i("BR", "observeTouches=$observeTouches")
     }
 
@@ -636,7 +637,7 @@ class ReadyService : AccessibilityService() {
             addView(grip); addView(icAuto); addView(icEnemy); addView(icRoute); addView(icSet); addView(close)
         }
 
-        autoStatus = label("", 11f, 0xFF9A9A9A.toInt()).apply { setPadding(dp(4), dp(6), dp(4), 0); isSingleLine = false; maxLines = 5 }
+        autoStatus = label("", 11f, 0xFF9A9A9A.toInt()).apply { setPadding(dp(4), dp(6), dp(4), 0); isSingleLine = false; maxLines = 6 }
 
         // 설정(슬라이더) — 슬라이더 아이콘을 누르면 펼쳐짐
         val r0 = prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT)
@@ -862,6 +863,8 @@ class ReadyService : AccessibilityService() {
                 (autoDir?.let { " · 방향 ${Math.toDegrees(it).toInt()}°" } ?: " · 멈춤") + " · 조작 ${gestOk}/${gestCut}"
         )
         if (autoOn && battle && corePlan.isNotEmpty()) parts.add(corePlan)
+        if (autoOn && battle) parts.add(if (!Vision.ready) "인식 모델: 없음 (색으로 판단)" else
+            "인식 모델: ${Vision.lastMs}ms · 상대 ${Vision.last.count { it.cls == 4 }} · 독 ${Vision.last.count { it.cls == 3 }} · 부쉬 ${Vision.last.count { it.cls == 0 }}")
         if (autoOn && battle) parts.add(if (coreMap.isNotEmpty()) "맵: $coreMap" else "맵 찾는 중 (${Core.mapCount}개 중)")
         if (enemyOn) {
             parts.add("상대 ${enemyCount}명" + if (CaptureService.running) " · 실시간" else " · 1초 3번")

@@ -13,6 +13,7 @@ object Core {
     @JvmStatic external fun nativeFree(h: Long)
     @JvmStatic external fun nativeReset(h: Long)
     @JvmStatic external fun nativePalette(h: Long, bush: IntArray, wall: IntArray)
+    @JvmStatic external fun nativeDetections(h: Long, dets: FloatArray, now: Long)
     @JvmStatic external fun nativeMaps(h: Long, text: String): Int
     @JvmStatic external fun nativeMapName(h: Long): String
     @JvmStatic external fun nativeUpdate(h: Long, px: IntArray, w: Int, hgt: Int, now: Long, keepPct: Int): FloatArray
@@ -29,6 +30,8 @@ object Core {
     /** 지금 게임의 맵 이름 (아직 모르면 "") */
     fun mapName(): String = synchronized(lock) { if (loaded && handle != 0L) nativeMapName(handle) else "" }
     var mapCount = 0
+    /** 인식 모델 결과 넘기기 ([종류,x0,y0,x1,y1,확신도] 반복, update 에 넘긴 프레임 좌표) */
+    fun detections(arr: FloatArray, now: Long) = synchronized(lock) { if (loaded) nativeDetections(h(), arr, now) }
 
     fun reset() = synchronized(lock) { if (loaded && handle != 0L) nativeReset(handle) }
 
