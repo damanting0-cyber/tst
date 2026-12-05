@@ -82,6 +82,10 @@ class ReadyService : AccessibilityService() {
     private var bubbleLp: WindowManager.LayoutParams? = null
     private var panel: View? = null
     private var panelLp: WindowManager.LayoutParams? = null
+    /** 펼친 패널은 창 배경 블러를 쓰려고 대화상자 창에 담음 */
+    private var panelDialog: android.app.Dialog? = null
+    private var panelShown = false
+    private var blurAnim: android.animation.ValueAnimator? = null
     private var expanded = false
     private var icAuto: RoundIcon? = null
     private var icSpin: RoundIcon? = null
@@ -235,7 +239,8 @@ class ReadyService : AccessibilityService() {
         running = false
         spinOn = false; spinActive = false; spinGen++
         main.removeCallbacksAndMessages(null)
-        listOf(panel, bubble, fx, watcher).forEach { v -> v?.let { runCatching { wm.removeView(it) } } }
+        runCatching { panelDialog?.dismiss() }; panelDialog = null
+        listOf(bubble, fx, watcher).forEach { v -> v?.let { runCatching { wm.removeView(it) } } }
         panel = null; bubble = null; fx = null; watcher = null
         worker.shutdownNow()
         instance = null
@@ -281,7 +286,7 @@ class ReadyService : AccessibilityService() {
                     if (!moved && hypot(dx, dy) > slop) moved = true
                     if (moved) {
                         lp.x = ox + dx.toInt(); lp.y = oy + dy.toInt()
-                        runCatching { wm.updateViewLayout(window, lp) }
+                        runCatching { if (window === panel) panelDialog?.window?.attributes = lp else wm.updateViewLayout(window, lp) }
                     }
                     true
                 }
@@ -320,7 +325,7 @@ class ReadyService : AccessibilityService() {
     private fun hideOverlay() {
         fx?.visibility = View.GONE
         bubble?.visibility = View.GONE
-        panel?.visibility = View.GONE
+        closePanel(animated = false)
     }
 
     private fun applyExpanded() {
@@ -328,10 +333,66 @@ class ReadyService : AccessibilityService() {
         val x = prefs.getInt("panel_x", dp(16)); val y = prefs.getInt("panel_y", dp(16))
         val b = bubble; val bl = bubbleLp
         if (b != null && bl != null) { bl.x = x; bl.y = y; runCatching { wm.updateViewLayout(b, bl) } }
-        val p = panel; val pl = panelLp
-        if (p != null && pl != null) { pl.x = x; pl.y = y; runCatching { wm.updateViewLayout(p, pl) } }
-        bubble?.visibility = if (expanded) View.GONE else View.VISIBLE
-        panel?.visibility = if (expanded) View.VISIBLE else View.GONE
+        val pl = panelLp
+        if (pl != null) { pl.x = x; pl.y = y; runCatching { panelDialog?.window?.attributes = pl } }
+        if (expanded) openPanel() else closePanel(animated = true)
+    }
+
+    // ───────── 패널 열기·닫기 애니메이션 + 블러 ─────────
+
+    private fun setBlur(px: Int) {
+        if (android.os.Build.VERSION.SDK_INT >= 31) runCatching { panelDialog?.window?.setBackgroundBlurRadius(px) }
+    }
+
+    private fun animateBlur(from: Int, to: Int, ms: Long) {
+        blurAnim?.cancel()
+        blurAnim = android.animation.ValueAnimator.ofInt(from, to).apply {
+            duration = ms
+            addUpdateListener { setBlur(it.animatedValue as Int) }
+            start()
+        }
+    }
+
+    /** 동그라미가 작아지며 사라지고, 패널이 그 자리에서 커지며 나타남 (뒤는 흐리게) */
+    private fun openPanel() {
+        val d = panelDialog ?: return
+        val root = panel ?: return
+        if (panelShown) return
+        panelShown = true
+        bubble?.animate()?.alpha(0f)?.scaleX(0.6f)?.scaleY(0.6f)?.setDuration(120)
+            ?.withEndAction { if (panelShown) bubble?.visibility = View.GONE }?.start()
+        runCatching { d.show() }
+        root.pivotX = 0f; root.pivotY = 0f
+        root.alpha = 0f; root.scaleX = 0.88f; root.scaleY = 0.88f
+        root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(230)
+            .setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
+        animateBlur(0, dp(22), 230)
+    }
+
+    /** 패널이 작아지며 사라지고 동그라미가 통통 튀며 돌아옴 */
+    private fun closePanel(animated: Boolean) {
+        val d = panelDialog
+        val root = panel
+        if (!panelShown) { if (!expanded && inGame) bubble?.visibility = View.VISIBLE; return }
+        panelShown = false
+        val showBubble = {
+            if (inGame) bubble?.let {
+                it.visibility = View.VISIBLE
+                if (animated) {
+                    it.alpha = 0f; it.scaleX = 0.6f; it.scaleY = 0.6f
+                    it.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220)
+                        .setInterpolator(android.view.animation.OvershootInterpolator(1.6f)).start()
+                } else { it.alpha = 1f; it.scaleX = 1f; it.scaleY = 1f }
+            }
+        }
+        if (!animated || root == null) {
+            blurAnim?.cancel(); setBlur(0); runCatching { d?.hide() }; showBubble(); return
+        }
+        root.animate().alpha(0f).scaleX(0.9f).scaleY(0.9f).setDuration(160)
+            .setInterpolator(android.view.animation.AccelerateInterpolator(1.5f))
+            .withEndAction { if (!panelShown) runCatching { d?.hide() } }.start()
+        animateBlur(dp(22), 0, 160)
+        showBubble()
     }
 
     /** 화면 전체 표시층 (터치는 그대로 통과). 패널보다 먼저 붙여서 아래에 깔림 */
@@ -603,14 +664,33 @@ class ReadyService : AccessibilityService() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(6), dp(6), dp(10), dp(8))
-            background = rounded(0xF0161616.toInt(), dp(26), 0xFF333333.toInt())
             addView(row, lpRow())
             addView(autoStatus, lpRow())
             addView(box, lpRow())
         }
-        val lp = overlayParams(dp(312), WindowManager.LayoutParams.WRAP_CONTENT)
+        // 대화상자 창: 창 배경(반투명 둥근 사각형) 뒤를 흐리게(블러) 할 수 있음 (안드로이드 12+)
+        val d = android.app.Dialog(android.view.ContextThemeWrapper(this, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar))
+        d.setContentView(root)
+        d.setCancelable(false)
+        val w = d.window!!
+        w.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+        w.setBackgroundDrawable(rounded(0xB8161616.toInt(), dp(26), 0x55FFFFFF))
+        w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        w.addFlags(
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_SPLIT_TOUCH
+        )
+        w.setLayout(dp(312), WindowManager.LayoutParams.WRAP_CONTENT)
+        w.setWindowAnimations(0)   // 기본 창 애니메이션 끄고 직접 만든 애니메이션 사용
+        val lp = w.attributes.apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = prefs.getInt("panel_x", dp(16)); y = prefs.getInt("panel_y", dp(16))
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
+        w.attributes = lp
         makeDraggable(grip, root, lp, onDrop = ::savePos)
-        wm.addView(root, lp)
+        panelDialog = d
         panel = root; panelLp = lp
     }
 

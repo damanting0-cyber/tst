@@ -20,7 +20,9 @@ fn near_any(r: i32, g: i32, b: i32, list: &[u32], tol: i32) -> bool {
 
 pub fn is_bush(r: i32, g: i32, b: i32, p: &Palette) -> bool {
     let teal = r < 45 && (110..=180).contains(&g) && (140..=205).contains(&b) && b > g;
-    let green = r < 70 && (115..=215).contains(&g) && b < 70 && g - r > 90 && g - b > 90;
+    // 일반 초록 부쉬 (0~10, 157~196, 0~13) + 내가 다가가 연해진 밝은 부쉬 (0~40, 220~240, 0~80)
+    // + 그늘진 어두운 부쉬 (0~20, 100~120, 0~60). 독구름(148, 229, 134)·내 초록 고리(91, 223, 85)는 빨강이 커서 제외
+    let green = r < 88 && (95..=255).contains(&g) && b < 100 && g - r > 75 && g - b > 65;
     teal || green || near_any(r, g, b, &p.bush, 60)
 }
 

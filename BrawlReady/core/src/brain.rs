@@ -289,7 +289,7 @@ impl Brain {
         for i in i0..=i1 { for j in j0..=j1 {
             if !self.is_bush(i, j) { continue; }
             let (l, t) = self.cell_tl((i, j)); let (r, b) = (l + self.cw, t + self.ch);
-            if r < vl as f32 || l > vr as f32 { continue; }
+            if l < vl as f32 || r > vr as f32 { continue; }   // 게임 영역 밖(검은 띠)은 그리지 않음
             if !self.is_bush(i, j - 1) { out.push([l, t, r, t]); }
             if !self.is_bush(i, j + 1) { out.push([l, b, r, b]); }
             if !self.is_bush(i - 1, j) { out.push([l, t, l, b]); }
