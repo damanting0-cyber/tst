@@ -113,7 +113,7 @@ impl Brain {
     fn is_wall(&self, i: i32, j: i32) -> bool { self.cell(i, j).map_or(false, |c| c.seen >= 1 && c.wall >= 0.5) }
     fn is_gas(&self, i: i32, j: i32) -> bool { self.cell(i, j).map_or(false, |c| c.gas) }
     fn danger(&self, i: i32, j: i32) -> bool {
-        for a in -2..=2 { for b in -2..=2 { if self.is_gas(i + a, j + b) { return true; } } }
+        for a in -1..=1 { for b in -1..=1 { if self.is_gas(i + a, j + b) { return true; } } }
         false
     }
     fn off(&self) -> (f32, f32) { self.grid_off.unwrap_or((0.0, 0.0)) }
@@ -179,6 +179,7 @@ impl Brain {
         // 내 자리(화면에서 캐릭터에 가려 직접 못 보는 칸): 부쉬 안이면 부쉬, 밖이면 부쉬 아님으로 바로 고침
         for a in -1..=1 { for bb in -1..=1 {
             let c = self.cells.entry((me.0 + a, me.1 + bb)).or_default();
+            c.gas = false;
             if in_bush { c.bush = 1.0; c.seen = c.seen.max(1); } else if a == 0 && bb == 0 { c.bush = 0.0; }
         } }
 
@@ -215,10 +216,12 @@ impl Brain {
             self.pick_goal(me, Goal::Safe, foe_cell, now); mode = Mode::Gas;
         } else if foe_dist < keep && self.goal_kind != Goal::Flee && !in_danger {
             self.pick_goal(me, Goal::Flee, foe_cell, now); mode = Mode::Flee;
-        } else if self.goal_kind == Goal::Flee && foe_dist > keep * 1.3 {
-            self.clear_goal(); mode = Mode::Search;
-        } else if self.goal_kind == Goal::Safe && !in_danger {
-            self.clear_goal(); mode = Mode::Search;
+        } else if (self.goal_kind == Goal::Flee && foe_dist > keep * 1.3) || (self.goal_kind == Goal::Safe && !in_danger) {
+            // 다 피했으면 바로 다음 목표(부쉬, 없으면 돌아다니기) — 한 장이라도 멈추면 조이스틱이 덜컥거림
+            self.clear_goal();
+            if !in_bush { self.pick_goal(me, Goal::Bush, foe_cell, now); }
+            mode = if self.goal.is_some() { Mode::ToBush } else { Mode::Search };
+            if self.goal.is_none() && !in_bush { self.pick_goal(me, Goal::Explore, foe_cell, now); }
         } else if goal_bad && !in_bush && !matches!(self.goal_kind, Goal::Wiggle | Goal::Explore) {
             self.pick_goal(me, Goal::Bush, foe_cell, now); mode = Mode::ToBush;
             // 아는 부쉬가 없으면 그냥 서 있지 않고 아직 못 본 쪽으로 돌아다니며 찾음
@@ -292,6 +295,16 @@ impl Brain {
             }
         } else { self.move_check.0 = 0; }
 
+        // 독구름을 피해야 하는데 갈 칸을 못 찾으면: 지금 보이는 독구름 덩어리 반대쪽으로 그냥 감
+        let dir = if dir.is_none() && mode == Mode::Gas && !ter.gas.is_empty() {
+            let n = ter.gas.len() as f32;
+            let gx = ter.gas.iter().map(|p| p.0 as f32).sum::<f32>() / n;
+            let gy = ter.gas.iter().map(|p| p.1 as f32).sum::<f32>() / n;
+            Some((sy - gy).atan2(sx - gx))
+        } else if dir.is_none() && matches!(mode, Mode::Flee | Mode::Keep) && foe_dist < keep * 1.25 {
+            // 피할 칸을 못 찾았으면 상대 반대쪽으로 바로
+            foe.map(|(fx, fy)| (sy - fy).atan2(sx - fx))
+        } else { dir };
         out.dir = dir;
         out.mode = mode;
         out.path = if self.path.is_empty() { vec![] } else {
@@ -523,7 +536,8 @@ impl Brain {
             let k = if first { 1.0 } else { 0.5 };
             c.bush += (if nb >= 0.45 { 1.0 } else { 0.0 } - c.bush) * k;
             c.wall += (if nw >= 0.35 { 1.0 } else { 0.0 } - c.wall) * k;
-            if *g.get(&(i, j)).unwrap_or(&0) as f32 >= expected * 0.25 { c.gas = true; }
+            // 독구름은 지금 보이는 대로만 (옛 기록이 남아 화면 전체가 '독'이 되는 일 방지)
+            c.gas = *g.get(&(i, j)).unwrap_or(&0) as f32 >= expected * 0.25;
         } }
         if self.cells.len() > 30000 { self.cells.retain(|_, c| c.bush > 0.1 || c.wall > 0.1 || c.gas); }
     }

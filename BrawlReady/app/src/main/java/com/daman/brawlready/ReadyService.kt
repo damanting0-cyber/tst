@@ -793,7 +793,8 @@ class ReadyService : AccessibilityService() {
         autoDir = r.dir
         coreMode = r.mode + if (r.inBush) " · 부쉬 안" else ""
         coreBushCells = r.bushCells.size
-        if (!spinActive && !userTouching) startSpin(quiet = true)
+        // 갈 방향이 있을 때만 누름 (멈춤이면 손 뗀 채로) + 끊긴 직후 0.3초는 다시 누르지 않음 (덜컥거림 방지)
+        if (!spinActive && !userTouching && r.dir != null && SystemClock.uptimeMillis() - lastCancel > 300) startSpin(quiet = true)
         if (SystemClock.uptimeMillis() - lastAutoLog > 1000) {
             lastAutoLog = SystemClock.uptimeMillis()
             Log.i("BR", "core state=${r.state} mode=${r.mode} inBush=${r.inBush} dir=${r.dir} path=${r.path.size} gas=${r.gasCells.size} press=$spinActive ok=$gestOk cut=$gestCut user=$userTouching")
@@ -1032,7 +1033,7 @@ class ReadyService : AccessibilityService() {
             joyMiss++
             // 한 번 게임 중으로 판단하면 게임 끝(플레이 버튼)이 보일 때까지 조이스틱 자리를 기억하고 계속 씀
             if (battle) {
-                if (!spinActive && joyMiss < 20) { joyStatus = "게임 중"; startSpin(quiet = true); return }
+                if (joyMiss < 20) { joyStatus = "게임 중"; return }   // 누르기는 두뇌 결과(방향 있을 때)에서만
                 if (joyMiss < 20) return
             }
             val limit = if (battle) 20 else 2
@@ -1332,10 +1333,12 @@ class ReadyService : AccessibilityService() {
             val sx = lastX; val sy = lastY
             val curR = hypot((sx - jx).toDouble(), (sy - jy).toDouble())
             if (d == null) {
-                // 멈춤: 조이스틱 가운데로
+                // 멈춤: 가운데로 돌아와서 손을 뗌 (가운데를 계속 누르고 있으면 끊김·덜컥거림이 생김)
                 val tx = jx + 0.5f; val ty = jy.toFloat()
-                for (i in 1..6) path.lineTo(sx + (tx - sx) * i / 6, sy + (ty - sy) * i / 6)
+                for (i in 1..4) path.lineTo(sx + (tx - sx) * i / 4, sy + (ty - sy) * i / 4)
                 lastX = tx; lastY = ty
+                sendSpin(gen, prev.continueStroke(path, 0, 60, false))
+                return
             } else if (curR < radiusPx() * 0.5) {
                 // 가운데 근처에서 출발: 곧장 바깥으로
                 val (tx, ty) = pointAt(d)
