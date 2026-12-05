@@ -91,7 +91,7 @@ class MainActivity : Activity() {
         col.addView(rooms)
 
         col.addView(section("고급 설정"))
-        version = field("앱 버전", InputType.TYPE_CLASS_TEXT).apply { setText(prefs.getString("version", "3.4.7")) }
+        version = field("앱 버전", InputType.TYPE_CLASS_TEXT).apply { setText(prefs.getString("version", "26.10.0")) }
         xvc1 = field("X-VC 시드 1", InputType.TYPE_CLASS_TEXT).apply { setText(prefs.getString("xvc1", "ARTHUR")) }
         xvc2 = field("X-VC 시드 2", InputType.TYPE_CLASS_TEXT).apply { setText(prefs.getString("xvc2", "RUZ")) }
         col.addView(label("앱 버전")); col.addView(version)

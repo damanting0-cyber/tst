@@ -34,7 +34,8 @@ jobs:
         working-directory: KakaoRust/core
         continue-on-error: true
         run: |
-          cargo run --release --example probe > ../../probe.md 2>&1 || true
+          cargo build --release --example probe -q 2>/dev/null || true
+          ./target/release/examples/probe > ../../probe.md 2>&1 || true
           cat ../../probe.md
 
       - name: Rust 코어 빌드 (arm64)
