@@ -629,7 +629,7 @@ class ReadyService : AccessibilityService() {
             }
             toast("자동 이동은 친선전 설명용이에요")
         } else {
-            wantRelease = true
+            if (battle || spinActive) forceRelease("자동 이동 끔") else wantRelease = true
             autoDir = null
             fx?.auto = null
         }
@@ -778,8 +778,7 @@ class ReadyService : AccessibilityService() {
                                 if (wantJoy) {
                                     joy = if (savedSnap) {
                                         // 기억한 자리만 확인 (돌고 있으면 손잡이가 움직이므로 주변까지)
-                                        val there = if (activeSnap) Detector.joyNear(bmp, jx, jy, (radiusPx() + jr * 2).toInt(), jr)
-                                                    else Detector.joyAt(bmp, jx, jy, jr)
+                                        val there = Detector.joyNear(bmp, jx, jy, (maxOf(radiusPx(), jr * 2f) + jr * 1.5f).toInt(), jr)
                                         if (there) Triple(jx, jy, jr) else null
                                     } else Detector.findJoystick(bmp)
                                 }
@@ -860,7 +859,7 @@ class ReadyService : AccessibilityService() {
         spinOn = !spinOn
         if (spinOn && autoOn) { autoOn = false; autoDir = null; fx?.auto = null }
         joyMiss = 0
-        if (!spinOn) wantRelease = true
+        if (!spinOn) { if (battle || spinActive) forceRelease("빙글 끔") else wantRelease = true }
         ensureLoop()
         updateUi()
     }
@@ -874,13 +873,14 @@ class ReadyService : AccessibilityService() {
      */
     private fun onJoy(j: Triple<Int, Int, Int>?, btn: Pair<Int, Int>?) {
         if (!driving) return
+        val wasBattle = battle
         if (btn != null) {
             // 노란 플레이·다시 플레이 버튼 = 대기 화면(로비·결과) → 손 떼고 대기
             if (battle) autopilot.reset()
             battle = false
             joySeen = 0; joyMiss = 0
             joyStatus = "대기 화면 · 다음 판 기다리는 중"
-            if (spinActive) wantRelease = true
+            if (spinActive || wasBattle) forceRelease("대기 화면")
             fx?.let { it.joyR = 0f; it.auto = null; it.invalidate() }
             return
         }
@@ -893,7 +893,7 @@ class ReadyService : AccessibilityService() {
                 if (battle) autopilot.reset()
                 battle = false
                 joyStatus = "조이스틱 못 찾음 · 대기"
-                if (spinActive) wantRelease = true
+                if (spinActive || wasBattle) forceRelease("조이스틱 못 찾음")
                 fx?.let { it.joyR = 0f; it.auto = null; it.invalidate() }
             }
             return
@@ -903,9 +903,8 @@ class ReadyService : AccessibilityService() {
         if (spinActive && SystemClock.uptimeMillis() - segT0 > segDur + 500) {
             Log.i("BR", "spin stalled -> restart")
             resumeAngle = currentAngle()
-            spinGen++
-            endSpin(quiet = true)
-            startSpin(quiet = true)
+            forceRelease("멈춘 터치 정리")
+            main.postDelayed({ safe("재시작") { if (driving && battle && !spinActive) startSpin(quiet = true) } }, 120)
             return
         }
         if (!spinActive) {
@@ -1042,6 +1041,26 @@ class ReadyService : AccessibilityService() {
             }, main
         )
         if (!ok) endSpin()
+    }
+
+    /**
+     * 확실히 손 떼기: 진행 중인 앱 터치를 버리고 조이스틱 가운데를 아주 짧게 눌렀다 뗌.
+     * 새 터치를 넣으면 안드로이드가 예전 터치를 끝내므로, 신호 없이 끊겨 게임에 '계속 누른 상태'로
+     * 남은 손가락까지 확실히 떨어짐 → 한쪽으로 무한 이동 방지.
+     */
+    private fun forceRelease(reason: String) {
+        if (jx < 0) return
+        Log.i("BR", "force release: $reason")
+        spinGen++
+        spinActive = false
+        spinStroke = null
+        wantRelease = false
+        val p = Path().apply { moveTo(jx.toFloat(), jy.toFloat()); lineTo(jx + 0.5f, jy.toFloat()) }
+        lastOwnDown = SystemClock.uptimeMillis()
+        runCatching {
+            dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, 40)).build(), null, null)
+        }
+        updateUi()
     }
 
     /** 지금 손가락이 가 있는 각도 */

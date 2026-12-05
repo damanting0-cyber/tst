@@ -246,7 +246,7 @@ class Autopilot {
         val expected = (cellW / step) * (cellH / step)
         val i0 = floor((viewL + camX) / cellW).toInt() + 1; val i1 = floor((viewR + camX) / cellW).toInt() - 1
         val j0 = floor((H * 0.08f + camY) / cellH).toInt() + 1; val j1 = floor((H + camY) / cellH).toInt() - 1
-        val ex = H * 0.10f + cellW
+        val ex = H * 0.045f + cellW
         for (i in i0..i1) for (j in j0..j1) {
             val cx = (i + 0.5f) * cellW - camX; val cy = (j + 0.5f) * cellH - camY
             if (hypot(cx - sx, cy - sy) < ex) continue          // 내 캐릭터에 가려진 칸은 판단 안 함

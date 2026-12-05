@@ -178,8 +178,17 @@ object Detector {
     }
 
     /** 돌고 있는 동안: 손잡이가 손가락을 따라 움직이므로 기억한 자리 주변(반경 R)에서만 찾음 */
+    /** 누른 뒤 가운데에 남는 어두운 남색 받침 (9, 47, 86) */
+    private fun isJoyBase(c: Int): Boolean {
+        val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
+        return r < 40 && g in 30..80 && b in 65..140 && b - r > 50 && b - g > 20
+    }
+
+    /**
+     * 기억한 자리 주변(반경 R)에 조이스틱이 있는지. 누르면 손잡이는 밀려나고 가운데엔 어두운 받침이 남으므로
+     * 모양은 보지 않고 '손잡이 파랑 + 받침 남색' 점 개수만 셈.
+     */
     fun joyNear(bmp: Bitmap, cx: Int, cy: Int, R: Int, jr: Int): Boolean {
-        // 누르면 손잡이가 진해지고 바깥 링까지 파래져서 모양 검사는 실패함 → 파란 점 개수만 셈
         val step = maxOf(3, bmp.width / 500)
         val x0 = (cx - R).coerceAtLeast(0); val y0 = (cy - R).coerceAtLeast(0)
         val x1 = (cx + R).coerceAtMost(bmp.width); val y1 = (cy + R).coerceAtMost(bmp.height)
@@ -187,7 +196,11 @@ object Detector {
         var y = y0
         while (y < y1) {
             var x = x0
-            while (x < x1) { if (isJoyBlue(bmp.getPixel(x, y))) hit++; x += step }
+            while (x < x1) {
+                val c = bmp.getPixel(x, y)
+                if (isJoyBlue(c) || isJoyBase(c)) hit++
+                x += step
+            }
             y += step
         }
         val knobCells = Math.PI * jr * jr / (step * step)
@@ -265,7 +278,9 @@ object Detector {
         val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
         val teal = r < 45 && g in 110..180 && b in 140..205 && b > g
         val green = r < 70 && g in 115..215 && b < 70 && g - r > 90 && g - b > 90   // 쇼다운 맵 부쉬 (0~10, 157~196, 0~13)
-        return teal || green
+        // 내가 들어가 있는 부쉬는 반투명해짐: 어두운 청록 (40~53, 80~113, 88~121)
+        val faded = r in 28..62 && g in 72..128 && b in 78..130 && kotlin.math.abs(g - b) < 38
+        return teal || green || faded
     }
 
     /** 화면 속 부쉬 덩어리들 (중심 x, y, 반지름, 화면 가장자리에 걸쳤는지) */
@@ -362,7 +377,7 @@ object Detector {
     fun bushPoints(bmp: Bitmap, vx0: Int, vx1: Int, selfX: Int, selfY: Int, step: Int): List<Long> {
         val H = bmp.height
         val out = ArrayList<Long>()
-        val ex = H * 0.10
+        val ex = H * 0.045      // 캐릭터 몸만 빼고 (주변 반투명 부쉬는 포함)
         val row = IntArray(bmp.width)
         var y = (H * 0.08).toInt()
         while (y < H) {
