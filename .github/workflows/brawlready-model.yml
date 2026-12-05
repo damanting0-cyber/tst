@@ -26,11 +26,11 @@ jobs:
         run: python3 BrawlReady/model/get_data.py
       - name: Train
         run: |
-          yolo detect train model=yolov8n.pt data=$(cat data_path.txt) imgsz=416 epochs=${{ github.event.inputs.epochs || 30 }} batch=16 device=cpu workers=4 project=runs name=br exist_ok=True plots=False
-          yolo export model=runs/br/weights/best.pt format=onnx imgsz=416 opset=12 simplify=True
-          mkdir -p out && cp runs/br/weights/best.onnx out/brawl_yolo.onnx
+          yolo detect train model=yolov8n.pt data=$(cat data_path.txt) imgsz=416 epochs=${{ github.event.inputs.epochs || 30 }} batch=16 device=cpu workers=4 project=$PWD/runs name=br exist_ok=True plots=False
+          B=$(find $PWD/runs / -path "*runs/br/weights/best.pt" 2>/dev/null | head -1); echo "best=$B"; yolo export model=$B format=onnx imgsz=416 opset=12 simplify=True
+          mkdir -p out && cp ${B%.pt}.onnx out/brawl_yolo.onnx
           python3 -c "import yaml;d=yaml.safe_load(open('$(cat data_path.txt)'));open('out/classes.txt','w').write('\n'.join(d['names'] if isinstance(d['names'],list) else [d['names'][k] for k in sorted(d['names'])]))"
-          tail -5 runs/br/results.csv > out/results.txt || true
+          tail -5 $(dirname $(dirname $B))/results.csv > out/results.txt || true
           cat out/classes.txt out/results.txt
       - name: Publish
         env:
