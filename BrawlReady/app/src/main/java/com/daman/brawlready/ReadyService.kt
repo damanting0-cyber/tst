@@ -157,6 +157,8 @@ class ReadyService : AccessibilityService() {
     private var coreEnemyAt = 0L
     private var lastCapAsk = 0L
     private var lastDirAt = 0L
+    private var dirStreak = 0
+    private var coreGas = -1f
     private var corePlan = ""
     @Volatile private var coreMap = ""
     private var lastMapName = 0L
@@ -813,6 +815,7 @@ class ReadyService : AccessibilityService() {
         if (!autoOn) { updateUi(); return@safe }
         lastAutoFrame = SystemClock.uptimeMillis()
         autoDir = r.dir
+        coreGas = r.gasDepth
         if (r.dir != null) lastDirAt = SystemClock.uptimeMillis()
         if (SystemClock.uptimeMillis() - lastMapName > 1000) { lastMapName = SystemClock.uptimeMillis(); Thread { coreMap = Core.mapName() }.start() }
         coreMode = r.mode + (if (r.inBush) " · 부쉬 안" else "") + (if (r.afk) " · 잠수 경고 감지" else "")
@@ -822,7 +825,9 @@ class ReadyService : AccessibilityService() {
         }
         coreBushCells = r.bushCells.size
         // 갈 방향이 있을 때만 누름 (멈춤이면 손 뗀 채로) + 끊긴 직후 0.3초는 다시 누르지 않음 (덜컥거림 방지)
-        if (!spinActive && !userTouching && r.dir != null && SystemClock.uptimeMillis() - lastCancel > 300) startSpin(quiet = true)
+        // 방향이 두 번 연달아 나와야 누름 (한 장만 튄 방향으로 눌렀다 떼는 반복 방지)
+        dirStreak = if (r.dir != null) dirStreak + 1 else 0
+        if (!spinActive && !userTouching && dirStreak >= 2 && SystemClock.uptimeMillis() - lastCancel > 300) startSpin(quiet = true)
         if (SystemClock.uptimeMillis() - lastAutoLog > 1000) {
             lastAutoLog = SystemClock.uptimeMillis()
             Log.i("BR", "core state=${r.state} mode=${r.mode} inBush=${r.inBush} dir=${r.dir} path=${r.path.size} gas=${r.gasCells.size} press=$spinActive ok=$gestOk cut=$gestCut user=$userTouching")
@@ -880,6 +885,7 @@ class ReadyService : AccessibilityService() {
                 parts.add("🧭 지금  $coreMode" + if (corePlan.isNotEmpty()) "\n      $corePlan" else "")
                 parts.add("🕹 조이스틱  " + (if (spinActive) (autoDir?.let { "${Math.toDegrees(it).toInt()}° 로 미는 중" } ?: "잡고 멈춤") else "손 뗌"))
                 parts.add("🗺 맵  " + (if (coreMap.isNotEmpty()) coreMap else "찾는 중 (${Core.mapCount}개 중)"))
+                if (coreGas >= 0f) parts.add("☁ 독구름  " + if (coreGas < 0.5f) "아직 없음 (시간으로 예상 중)" else "가장자리에서 %.0f칸 (예상)".format(coreGas))
             }
             parts.add("📷 화면  " + if (CaptureService.running) "실시간 ${CaptureService.fps}장/초" else "1초 3장 — 실시간을 켜야 정확해요")
         }
@@ -1396,7 +1402,7 @@ class ReadyService : AccessibilityService() {
             val d = if (SystemClock.uptimeMillis() - lastAutoFrame > 800) null else autoDir
             val sx = lastX; val sy = lastY
             val curR = hypot((sx - jx).toDouble(), (sy - jy).toDouble())
-            if (d == null && SystemClock.uptimeMillis() - lastDirAt < 700) {
+            if (d == null && SystemClock.uptimeMillis() - lastDirAt < 1500) {
                 // 잠깐 방향이 없을 때(목표 바꾸는 순간 등)는 손을 떼지 않고 지금 자리를 유지 → 다시 잡느라 덜컥거리지 않음
                 path.lineTo(sx + 0.5f, sy); path.lineTo(sx, sy)
                 setSeg(3, 0.0, 0.0, AUTO_SEG_MS)

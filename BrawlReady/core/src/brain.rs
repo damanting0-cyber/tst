@@ -41,6 +41,8 @@ pub struct Output {
     pub afk: bool,
     /// 지나온 길 (화면 좌표, 오래된 것부터)
     pub trail: Vec<(f32, f32)>,
+    /// 독구름 예상 깊이 (칸, 맵 모르면 -1)
+    pub gas_depth: f32,
 }
 
 pub struct Brain {
@@ -50,6 +52,11 @@ pub struct Brain {
     cand: State,
     cand_n: u32,
     bush_hist: Vec<bool>,
+    in_bush_state: bool,
+    /// 전투 시작 시각, 독구름 관측 (시각, 가장자리에서 들어온 칸 수), 독구름 속도(칸/초)
+    battle_t0: u64,
+    gas_obs: Option<(u64, f32)>,
+    gas_v: f32,
     gas_streak: u32,
     // 지도
     cam: (f32, f32),
@@ -122,7 +129,7 @@ impl Brain {
     pub fn new() -> Self {
         Brain {
             palette: Palette::new(),
-            state: State::Unknown, cand: State::Unknown, cand_n: 0, bush_hist: vec![], gas_streak: 0,
+            state: State::Unknown, cand: State::Unknown, cand_n: 0, bush_hist: vec![], in_bush_state: false, battle_t0: 0, gas_obs: None, gas_v: 0.0,  gas_streak: 0,
             cam: (0.0, 0.0), cw: 0.0, ch: 0.0, cells: HashMap::new(), grid_off: None, prev_thumb: None, last_shift: (0, 0),
             goal: None, goal_kind: Goal::None, path: vec![], last_plan: 0, wait_since: 0, wiggle: 0, reject: vec![], arrived_at: 0, now: 0,
             move_check: (0, (0.0, 0.0)), blocked: vec![], track_ok: false, plan: vec![], plan_t0: 0, plan_cam0: (0.0, 0.0), plan_dirty: false, speed: 2.4, speed_meas: (0, (0.0, 0.0)), afk_until: 0,
@@ -134,7 +141,7 @@ impl Brain {
         self.cam = (0.0, 0.0); self.cells.clear(); self.grid_off = None; self.prev_thumb = None; self.last_shift = (0, 0); self.blocked.clear(); self.move_check = (0, (0.0, 0.0)); self.map = None; self.obs_acc.clear(); self.cur_obs.clear(); self.map_bad = 0;
         self.goal = None; self.goal_kind = Goal::None; self.path.clear(); self.wait_since = 0;
         self.palette.bush_mask = 0b111; self.last_dir = None; self.kind_sum = (0, 0, 0); self.last_frame = 0; self.gas_depth = 0;
-        self.prev_enemy = None; self.enemy_v = (0.0, 0.0); self.bush_hist.clear(); self.self_pos = None; self.tracks.clear(); self.trail.clear();
+        self.prev_enemy = None; self.enemy_v = (0.0, 0.0); self.bush_hist.clear(); self.in_bush_state = false; self.battle_t0 = 0; self.gas_obs = None; self.gas_v = 0.0; self.self_pos = None; self.tracks.clear(); self.trail.clear();
     }
 
     pub fn state(&self) -> State { self.state }
@@ -171,7 +178,27 @@ impl Brain {
     fn is_gas(&self, i: i32, j: i32) -> bool { self.cell(i, j).map_or(false, |c| c.gas) }
     fn danger(&self, i: i32, j: i32) -> bool {
         for a in -1..=1 { for b in -1..=1 { if self.is_gas(i + a, j + b) { return true; } } }
+        // 맵을 알면 '예상 독구름'(가장자리에서 들어온 깊이) 안쪽 1칸까지도 위험
+        if let Some((_, ox, oy)) = self.map {
+            let d = self.gas_est();
+            if d > 0.0 {
+                let (mx, my) = (i + ox, j + oy);
+                if (mx.min(my).min(mapdb::N - 1 - mx).min(mapdb::N - 1 - my) as f32) < d + 1.0 { return true; }
+            }
+        }
         false
+    }
+
+    /// 지금 독구름이 맵 가장자리에서 몇 칸 들어왔는지 (예상).
+    ///  - 본 적 있으면: 마지막으로 본 깊이 + 속도×지난 시간 (속도는 두 번 이상 보면 실제로 잼, 처음엔 초당 0.2칸)
+    ///  - 못 봤으면: 전투 시작 30초 뒤부터 초당 0.15칸 (보수적으로 일찍 피함)
+    pub fn gas_est(&self) -> f32 {
+        let now = self.now;
+        match self.gas_obs {
+            Some((t, d)) => d + (if self.gas_v > 0.0 { self.gas_v } else { 0.2 }) * (now.saturating_sub(t) as f32 / 1000.0),
+            None if self.battle_t0 > 0 => ((now.saturating_sub(self.battle_t0) as f32 / 1000.0 - 30.0) * 0.15).max(0.0),
+            None => 0.0,
+        }.min(mapdb::N as f32 / 2.0)
     }
     fn off(&self) -> (f32, f32) { self.grid_off.unwrap_or((0.0, 0.0)) }
     fn to_cell(&self, x: f32, y: f32) -> (i32, i32) {
@@ -197,7 +224,7 @@ impl Brain {
         let mut out = Output {
             state: self.state, in_bush: false, dir: None, self_xy: (0.0, 0.0), keep: 0.0, mode: Mode::Idle,
             play, enemies: vec![], path: vec![], bush_cells: vec![], gas_cells: vec![], bush_edges: vec![],
-            plan: vec![], plan_idx: 0, plan_left: 0.0, afk: false, trail: vec![],
+            plan: vec![], plan_idx: 0, plan_left: 0.0, afk: false, trail: vec![], gas_depth: -1.0,
         };
         if self.state != State::Battle { return out; }
 
@@ -222,8 +249,11 @@ impl Brain {
 
         // 부쉬 안: 캐릭터 명암 (최근 5장 중 다수결)
         let inb = detect::self_contrast(f, sx as usize, sy as usize) < detect::IN_BUSH_CONTRAST;
-        self.bush_hist.push(inb); if self.bush_hist.len() > 5 { self.bush_hist.remove(0); }
-        let in_bush = self.bush_hist.iter().filter(|&&b| b).count() * 2 > self.bush_hist.len();
+        // 부쉬 안/밖이 경계에서 깜빡이지 않게: 최근 6장 중 4장 이상이면 '안', 1장 이하면 '밖', 그 사이면 그대로
+        self.bush_hist.push(inb); if self.bush_hist.len() > 6 { self.bush_hist.remove(0); }
+        let nin = self.bush_hist.iter().filter(|&&b| b).count();
+        if nin >= 4 { self.in_bush_state = true; } else if nin <= 1 { self.in_bush_state = false; }
+        let in_bush = self.in_bush_state;
         out.in_bush = in_bush;
 
         // 지도: 카메라 추적 → 지도와 맞춰 보정 → 칸 투표
@@ -267,15 +297,32 @@ impl Brain {
                     x += st * 2; } y += st * 2; }
             }
         }
-        // 독구름 깊이: 맵을 알면 보이는 독구름 칸이 맵 가장자리에서 얼마나 안쪽까지 왔는지
+        // 독구름 깊이 관측: 맵을 알면 보이는 독구름 칸들이 가장자리에서 몇 칸 들어왔는지 (가운데값 — 튀는 칸 무시)
+        if self.battle_t0 == 0 { self.battle_t0 = now; }
         if let Some((_, ox, oy)) = self.map {
-            for &(x, y) in &ter.gas {
-                let c = self.to_cell(x as f32, y as f32);
-                let (mx, my) = (c.0 + ox, c.1 + oy);
-                let d = mx.min(my).min(mapdb::N - 1 - mx).min(mapdb::N - 1 - my);
-                if d > self.gas_depth && d < mapdb::N / 2 { self.gas_depth = d; }
+            if ter.gas.len() > 20 {
+                let mut ds: Vec<i32> = ter.gas.iter().step_by(4).map(|&(x, y)| {
+                    let c = self.to_cell(x as f32, y as f32);
+                    let (mx, my) = (c.0 + ox, c.1 + oy);
+                    mx.min(my).min(mapdb::N - 1 - mx).min(mapdb::N - 1 - my)
+                }).filter(|&d| d >= 0 && d < mapdb::N / 2).collect();
+                if ds.len() > 5 {
+                    ds.sort();
+                    let d = ds[ds.len() * 7 / 10] as f32 + 1.0;
+                    match self.gas_obs {
+                        Some((t, d0)) if now - t > 3000 && d > d0 => {
+                            let v = ((d - d0) / ((now - t) as f32 / 1000.0)).clamp(0.05, 0.6);
+                            self.gas_v = if self.gas_v > 0.0 { self.gas_v * 0.6 + v * 0.4 } else { v };
+                            self.gas_obs = Some((now, d));
+                        }
+                        None => self.gas_obs = Some((now, d)),
+                        _ => {}
+                    }
+                    self.gas_depth = self.gas_est().round() as i32;
+                }
             }
         }
+        self.gas_depth = self.gas_depth.max(self.gas_est().round() as i32);
         // 이 판의 부쉬 색 정하기 (맵을 찾기 전까지): 청록 풀이 많이 보이면 초록은 바닥·파이프 → 청록만,
         // 청록이 거의 없으면 초록만 (녹화 영상: 초록 맵은 청록 1% 미만, 청록 맵은 청록이 초록의 2배 이상)
         if self.map.is_none() {
@@ -481,6 +528,7 @@ impl Brain {
             foe.map(|(fx, fy)| (sy - fy).atan2(sx - fx))
         } else { dir };
         self.last_dir = dir.map(|a| (a, now));
+        out.gas_depth = if self.map.is_some() { self.gas_est() } else { -1.0 };
         out.dir = dir;
         out.mode = mode;
         out.path = if self.path.is_empty() { vec![] } else {
@@ -668,13 +716,13 @@ impl Brain {
     pub fn set_detections(&mut self, dets: Vec<(u8, [f32; 4], f32)>, now: u64) { self.dets = dets; self.dets_at = now; }
 
     /// 시험용 요약
-    pub fn debug(&self) -> String { format!("cam=({:.0},{:.0}) goal={:?} walls={} rej={}", self.cam.0, self.cam.1, self.goal, self.cells.values().filter(|c| c.wall > 0.5).count(), self.reject.len()) }
+    pub fn debug(&self) -> String { format!("gd={} cam=({:.0},{:.0}) goal={:?} walls={} rej={}", self.gas_depth, self.cam.0, self.cam.1, self.goal, self.cells.values().filter(|c| c.wall > 0.5).count(), self.reject.len()) }
 
     /// 맵 가장자리에서 독구름 깊이+2칸 안쪽까지는 곧 독이 옴
     fn gas_soon(&self, c: (i32, i32)) -> bool {
-        match self.map { Some((_, ox, oy)) if self.gas_depth > 0 => {
+        match self.map { Some((_, ox, oy)) if self.gas_est() > 0.0 => {
             let (mx, my) = (c.0 + ox, c.1 + oy);
-            mx.min(my).min(mapdb::N - 1 - mx).min(mapdb::N - 1 - my) <= self.gas_depth + 2
+            (mx.min(my).min(mapdb::N - 1 - mx).min(mapdb::N - 1 - my) as f32) <= self.gas_est() + 3.0
         } _ => false }
     }
 

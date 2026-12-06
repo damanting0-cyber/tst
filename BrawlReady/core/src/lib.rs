@@ -30,6 +30,7 @@ pub fn encode(o: &brain::Output) -> Vec<f32> {
     v.push(o.plan_idx as f32); v.push(o.plan_left); v.push(o.afk as i32 as f32);
     // 지나온 길: 개수, (x, y)…
     v.push(o.trail.len() as f32); for &(x, y) in &o.trail { v.push(x); v.push(y); }
+    v.push(o.gas_depth);
     v
 }
 

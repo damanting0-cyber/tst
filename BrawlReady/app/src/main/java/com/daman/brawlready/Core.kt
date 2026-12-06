@@ -50,7 +50,9 @@ object Core {
         /** 미리 짠 조이스틱 순서 (각도 라디안, 초), 지금 몇 번째 구간, 그 구간 남은 초 */
         val plan: List<Pair<Float, Float>> = emptyList(), val planIdx: Int = 0, val planLeft: Float = 0f, val afk: Boolean = false,
         /** 지나온 길 (화면 좌표) */
-        val trail: List<Pair<Float, Float>> = emptyList()
+        val trail: List<Pair<Float, Float>> = emptyList(),
+        /** 독구름이 맵 가장자리에서 들어온 예상 칸 수 (맵 모르면 -1) */
+        val gasDepth: Float = -1f
     )
 
     /** 화면 한 장 → 결과. scale: 넘긴 그림이 실제 화면보다 작으면 그 배율 (좌표를 실제 화면 기준으로 돌려줌) */
@@ -75,11 +77,12 @@ object Core {
         }
         var trail = emptyList<Pair<Float, Float>>()
         if (i < a.size) { val n = a[i++].toInt(); trail = List(n) { (a[i++] * scale) to (a[i++] * scale) } }
+        val gasDepth = if (i < a.size) a[i++] else -1f
         return Result(
             State.values()[a[0].toInt().coerceIn(0, 5)], a[1] > 0.5f, if (a[2] > 0.5f) a[3].toDouble() else null,
             a[4] * scale, a[5] * scale, a[6] * scale, MODE_TEXT[a[7].toInt().coerceIn(0, MODE_TEXT.size - 1)],
             if (a[8] >= 0) (a[8] * scale) to (a[9] * scale) else null, enemies, path, bush, gas, edges,
-            plan, pIdx, pLeft, afk, trail
+            plan, pIdx, pLeft, afk, trail, gasDepth
         )
     }
 }
