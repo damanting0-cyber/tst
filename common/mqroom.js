@@ -12,6 +12,7 @@
   ];
   const PREFIX = 'dtg9k2/';
   const MAX_AGE = 6 * 3600e3;
+  const LOBBY_TTL = 180e3, BEAT = 30e3; // 방 목록: 마지막 신호 후 3분까지 유지, 30초마다 신호
 
   function loadLib() {
     if (window.mqtt) return Promise.resolve();
@@ -44,7 +45,7 @@
     })), Promise.reject()).then((u) => (chosen = u));
   }
 
-  function makeRoom(game, name, url, myId) {
+  function makeRoom(game, name, url, myId, persist) {
     const topicP = PREFIX + game + '/' + name + '/p/';
     const mine = topicP + myId;
     let me = {}, peers = new Map(), listeners = [], connL = [], conn = false, closed = false, pubT = 0, fireT = 0;
@@ -52,7 +53,18 @@
     const c = window.mqtt.connect(url, {
       clientId: 'dt_' + myId + '_' + rid().slice(0, 4), clean: true, keepalive: 20,
       reconnectPeriod: 2000, connectTimeout: 8000,
-      will: { topic: mine, payload: '', qos: 1, retain: true },
+      // 방 목록(persist)은 앱 전환으로 잠깐 끊겨도 지우지 않음 — 대신 신호가 3분 끊기면 만료
+      will: persist ? undefined : { topic: mine, payload: '', qos: 1, retain: true },
+    });
+    const alive = (ts) => Date.now() - ts < (persist ? LOBBY_TTL : MAX_AGE);
+    if (persist) {
+      setInterval(() => { if (!closed && Object.keys(me).length) pub(); }, BEAT);
+      setInterval(() => { let ch = false; for (const [id, v] of peers) if (!alive(v.ts)) { peers.delete(id); ch = true; } if (ch) fire(); }, 15e3);
+      addEventListener('pagehide', () => { if (conn && Object.keys(me).length) try { c.publish(mine, '', { qos: 0, retain: true }); } catch (e) {} });
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && !conn && !closed) { try { c.reconnect(); } catch (e) {} }
+      if (document.visibilityState === 'visible' && conn && persist && Object.keys(me).length) pub();
     });
     function list() {
       if (snap) return snap;
@@ -91,8 +103,8 @@
       if (!s) { peers.delete(id); fire(); return; }
       try {
         const o = JSON.parse(s);
-        if (o && typeof o === 'object' && o.p && typeof o.p === 'object' && typeof o.ts === 'number' && Date.now() - o.ts < MAX_AGE) {
-          peers.set(id, { p: Object.freeze(o.p), at: Date.now() });
+        if (o && typeof o === 'object' && o.p && typeof o.p === 'object' && typeof o.ts === 'number' && alive(o.ts)) {
+          peers.set(id, { p: Object.freeze(o.p), at: Date.now(), ts: o.ts });
         } else peers.delete(id);
       } catch (e) { peers.delete(id); }
       fire();
@@ -128,7 +140,7 @@
   window.mqRoom = function (game) {
     return loadLib().then(pickBroker).then((url) => {
       const myId = rid();
-      const lobby = makeRoom(game, 'lobby', url, myId);
+      const lobby = makeRoom(game, 'lobby', url, myId, true);
       lobby.join = (name) => Promise.resolve(makeRoom(game, name, url, rid()));
       lobby.broker = url;
       return lobby;
