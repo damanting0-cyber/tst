@@ -39,7 +39,7 @@ h1{font-size:22px;font-weight:800;margin:0;letter-spacing:-.03em}h1::before{cont
 .mash{width:60%;aspect-ratio:1;border-radius:50%;border:0;background:var(--lime);color:var(--ink);font-size:clamp(44px,15vw,80px);font-weight:800;box-shadow:0 10px 0 var(--lime2),0 22px 36px #7dbb0e55;transition:transform .05s}
 .mash:active{transform:translateY(7px);box-shadow:0 3px 0 var(--lime2),0 10px 20px #7dbb0e55}
 .bar{position:absolute;left:0;top:0;height:6px;background:var(--ink);border-radius:0 3px 3px 0}
-.grid{display:grid;gap:7px;width:90%;aspect-ratio:1}
+.grid{display:grid;gap:7px;height:88%;width:auto;max-width:92%;aspect-ratio:1}
 .grid button{border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);font-size:clamp(22px,7vw,36px);font-weight:800;padding:0;box-shadow:0 2px 0 var(--line)}
 .grid button.done{background:var(--lime);border-color:var(--lime);color:#111a}
 .grid button.bad{animation:shake .3s;background:#ffe3e3;border-color:#ffc9c9}
@@ -79,11 +79,51 @@ h1{font-size:22px;font-weight:800;margin:0;letter-spacing:-.03em}h1::before{cont
 .hrow .r{width:30px;height:30px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800}.hrow .r.w{background:var(--lime)}.hrow .r.l{background:var(--soft);color:var(--mut)}
 .hrow .who{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}.hrow small{color:var(--mut);font-size:12px;white-space:nowrap}
 #other{color:var(--mut)!important;font-weight:600;text-decoration:none}
+/* ---- 움직임: ease-out + 블러 ---- */
+:root{--ease:cubic-bezier(.16,1,.3,1)}
+.hd{position:sticky;top:0;z-index:4;margin:-14px -16px 12px;padding:12px 16px;background:rgba(255,255,255,.72);-webkit-backdrop-filter:blur(18px) saturate(180%);backdrop-filter:blur(18px) saturate(180%);border-bottom:1px solid #0000000a}
+.btn{transition:transform .35s var(--ease),background-color .25s var(--ease),opacity .25s var(--ease)}
+.stage{transition:background-color .3s var(--ease),color .3s var(--ease)}
+.stage>*{animation:enter .55s var(--ease) both}
+.stage>.cd{animation:cdIn .9s var(--ease) both}
+@keyframes enter{from{opacity:0;filter:blur(14px);transform:translateY(10px) scale(.96)}}
+@keyframes cdIn{0%{opacity:0;filter:blur(18px);transform:scale(1.6)}35%{opacity:1;filter:blur(0)}100%{opacity:.35;transform:scale(.88)}}
+.rv div{animation:enter .6s var(--ease) both}.rv div:nth-child(2){animation-delay:.08s}
+.res .big{animation:enter .6s var(--ease) both .04s}
+.sc.bump{animation:bump .7s var(--ease)}
+@keyframes bump{0%{transform:scale(1.35);filter:blur(4px);color:var(--lime2)}100%{transform:none;filter:none}}
+.log .m{animation:enter .4s var(--ease) both}
+.rrow{animation:enter .45s var(--ease) both}
+.grid button{transition:transform .25s var(--ease),background-color .2s var(--ease)}.grid button:active{transform:scale(.92)}
+.lobby{transition:opacity .45s var(--ease),filter .45s var(--ease),transform .45s var(--ease),visibility 0s}
+.lobby.hide{display:flex!important;opacity:0;filter:blur(16px);transform:scale(1.04);visibility:hidden;pointer-events:none;transition:opacity .45s var(--ease),filter .45s var(--ease),transform .45s var(--ease),visibility 0s .45s}
+.lb>div>*{animation:enter .6s var(--ease) both}.lb>div>*:nth-child(2){animation-delay:.04s}.lb>div>*:nth-child(3){animation-delay:.08s}.lb>div>*:nth-child(n+4){animation-delay:.12s}
+#toast{background:rgba(17,17,17,.78)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);transition:opacity .35s var(--ease),transform .35s var(--ease),filter .35s var(--ease)!important}
+.card{background:var(--soft);border-radius:20px;padding:14px}
+.rooms2{margin-top:12px}.rooms2 .rrow{background:#fff;padding:8px 8px 8px 12px}.rooms2 .rrow .btn{min-height:36px;padding:0 12px;font-size:14px}.rooms2 #rlist2{max-height:190px;overflow-y:auto}
+.lb{display:flex;flex-direction:column;gap:12px}.lcol,.rcol{display:flex;flex-direction:column;gap:12px}
+/* ---- 반응형 ---- */
+@media (max-width:360px){.wrap{padding:12px 12px 24px}.hd{margin:-12px -12px 10px;padding:10px 12px}.sc{font-size:34px}.games{grid-template-columns:1fr}}
+@media (min-width:600px){.wrap{max-width:600px}.stage{max-height:64vh}}
+@media (min-width:860px){
+ .wrap{max-width:1120px;padding:18px 28px 36px}.hd{margin:-18px -28px 18px;padding:14px 28px}
+ .game{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(320px,1fr);column-gap:24px;align-items:start}
+ .stage{grid-column:1;grid-row:1/span 5;max-height:none;aspect-ratio:1/.92}
+ .game>.row{grid-column:1;grid-row:6}
+ .score,.recl,.rooms2,.chat,.net{grid-column:2}
+ .score{background:var(--soft);border-radius:20px;padding:16px 18px}.recl{margin-top:10px}.chat{margin-top:12px}.log{height:200px}
+ .rooms2{margin-top:12px}
+ .lobby{padding:40px}.lb{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:40px;max-width:980px;align-items:start}
+ .lb h2{font-size:56px}.rcol{padding-top:8px}
+}
+@media (min-width:860px) and (hover:hover){.btn:hover{transform:translateY(-1px)}.btn.pri:hover{background:#c4f75a}.grid button:hover{background:#fafff0}.rrow .btn:hover{background:var(--lime)}}
+
 </style>
 </head>
 <body>
 <div class="wrap">
 <div class="hd"><h1>순발력 대결</h1><small id="code"></small></div>
+<div class="game">
 <div class="score"><div class="sp a"><b id="na">나</b><div class="pips" id="pa"></div></div><div class="sc" id="sc">0:0</div><div class="sp r bb"><b id="nb">상대</b><div class="pips" id="pb"></div></div></div>
 
 <div class="stage" id="stage"><div class="msg"><div class="big">준비</div><div class="mid">방에 들어가면 시작해요</div></div></div>
@@ -92,10 +132,12 @@ h1{font-size:22px;font-weight:800;margin:0;letter-spacing:-.03em}h1::before{cont
 <div class="recl" id="recl"></div>
 <div class="chat" id="chat"><div class="quick" id="reacts"></div><div class="log" id="log"><div class="empty">아직 대화가 없어요</div></div>
 <form class="cin" id="cform"><input id="ctext" maxlength="80" placeholder="메시지 보내기" autocomplete="off" enterkeyhint="send"><button class="btn pri">전송</button></form></div>
+<div class="card rooms2"><div class="rh">다른 열린 방 <small id="rcount2"></small></div><div id="rlist2"><div class="empty2">찾는 중…</div></div></div>
 <div class="net" id="net"></div>
 </div>
+</div>
 
-<div class="lobby" id="lobby"><div class="lb">
+<div class="lobby" id="lobby"><div class="lb"><div class="lcol">
 <h2><em>순발력</em> 대결</h2>
 <p>둘이 붙는 반응속도 배틀. 라운드마다 미니게임이 바뀌고, 먼저 3점을 따면 승리!</p>
 <div class="games"><div><b>신호 반응</b>초록이 되면 탭</div><div><b>5초 연타</b>많이 누르기</div><div><b>다른 하나 찾기</b>틀린 글자 찾기</div><div><b>1→9 순서</b>순서대로 탭</div></div>
@@ -103,11 +145,12 @@ h1{font-size:22px;font-weight:800;margin:0;letter-spacing:-.03em}h1::before{cont
 <button class="btn pri" id="mk">방 만들기</button>
 <div class="or">또는 친구 방 코드로 입장</div>
 <div class="join"><input id="cin" maxlength="4" placeholder="코드" autocomplete="off"><button class="btn" id="jn">입장</button></div>
-<div class="lmsg" id="lmsg">온라인 연결 확인 중…</div>
+<div class="lmsg" id="lmsg">서버에 연결하는 중…</div>
+</div><div class="rcol">
 <div class="sec" id="hist" hidden><div class="rh">최근 대결 <small id="hsum"></small></div><div id="hlist"></div></div>
 <div class="sec"><div class="rh">열린 방 <small id="rcount"></small></div><div id="rlist"><div class="empty2">방 목록을 찾는 중…</div></div></div>
 <a class="other" id="other" href="../omok/" style="display:block;text-align:center;color:var(--mut);font-size:14px;padding:10px 0">다른 게임: 둘이서 오목 →</a>
-</div></div>
+</div></div></div>
 
 <script>
 {
@@ -137,7 +180,7 @@ const gi=Number.isInteger(m.gi)&&m.gi>=0&&m.gi<GAMES.length?m.gi:0;let last=null
 if(m.last&&typeof m.last==='object'&&[-1,0,1].includes(m.last.w)&&Array.isArray(m.last.v)&&m.last.v.length===2&&m.last.v.every(v=>typeof v==='number'))last={w:m.last.w,v:m.last.v,gi:Number.isInteger(m.last.gi)?m.last.gi%GAMES.length:gi};
 return{g:m.g,r:m.r,step:m.step,seed:m.seed,gi,pl:m.pl,score:m.score,last,over:[-1,0,1].includes(m.over)?m.over:-1}}
 const people=()=>net?net.people():[];
-const isHost=()=>{if(!net)return false;if(!ART)return iCreated;const p=people();return!!(p[0]&&p[0].me)};
+const isHost=()=>{if(!net)return false;const p=people();return!!(p[0]&&p[0].me)};
 const nameOf=id=>{const p=people().find(x=>x.pid===id);return p?p.nm:'(나감)'};
 function publish(m){M=m;if(net)net.pubM(m);onM()}
 function gotM(m){m=cleanM(m);if(m&&better(m,M)){M=m;onM()}}
@@ -167,7 +210,7 @@ if(tag)s.querySelector('.tag').textContent=tag;s.querySelector('.big').textConte
 function myIdx(){return M?M.pl.indexOf(pid):-1}
 function drawScore(){const a=M?M.pl[0]:null,b=M?M.pl[1]:null,mi=myIdx();
 $('na').textContent=a?nameOf(a)+(mi===0?' (나)':''):'대기 중';$('nb').textContent=b?nameOf(b)+(mi===1?' (나)':''):'대기 중';
-const sc=M?M.score:[0,0];$('sc').textContent=sc[0]+':'+sc[1];
+const sc=M?M.score:[0,0],st2=sc[0]+':'+sc[1],se=$('sc');if(se.textContent!==st2){se.textContent=st2;se.classList.remove('bump');void se.offsetWidth;se.classList.add('bump')}
 for(const[i,el]of[[0,'pa'],[1,'pb']]){$(el).innerHTML=Array.from({length:WIN},(_,k)=>'<i class="'+(k<sc[i]?'on':'')+'"></i>').join('')}}
 function onM(){drawScore();drawAgain();hostTick();if(!M){return}const k=M.g+':'+M.r+':'+M.step;if(k===cur)return;cur=k;clearT();const mi=myIdx();
 if(M.step===1){if(mi<0){stageMsg('관전 중',GAMES[M.gi].name+' 진행 중','', '라운드 '+M.r);return}startRound()}
@@ -211,7 +254,7 @@ later(()=>done(15000+pen),15000)}};
 
 /* ---------- 채팅 ---------- */
 function bubble(t){stageToast(t)}
-let toastT=0;function stageToast(t){let el=$('toast');if(!el){el=document.createElement('div');el.id='toast';el.style.cssText='position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--ink);color:var(--lime);font-weight:600;padding:8px 16px;border-radius:20px;font-size:14px;z-index:9;max-width:90vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:opacity .25s';document.body.append(el)}el.textContent=t;el.style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>el.style.opacity=0,2400)}
+let toastT=0;function stageToast(t){let el=$('toast');if(!el){el=document.createElement('div');el.id='toast';el.style.cssText='position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--ink);color:var(--lime);font-weight:600;padding:8px 16px;border-radius:20px;font-size:14px;z-index:9;max-width:90vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:opacity .25s';document.body.append(el)}el.textContent=t;el.style.opacity=1;el.style.filter='none';el.style.transform='translateX(-50%)';clearTimeout(toastT);toastT=setTimeout(()=>{el.style.opacity=0;el.style.filter='blur(8px)';el.style.transform='translateX(-50%) translateY(-6px)'},2400)}
 function gotChat(m){if(!m||chats.has(m.id))return;chats.set(m.id,m);drawChat();if(!m.me&&seen&&Date.now()-m.t<15000)bubble(m.nm+': '+m.tx)}
 function sendChat(tx){tx=tx.trim().slice(0,80);if(!tx)return;const m={id:pid+Date.now().toString(36),pid,nm:myName(),tx,t:Date.now()};gotChat({...m,me:true});if(net)net.chat(m)}
 function drawChat(){const log=$('log'),list=[...chats.values()].sort((a,b)=>a.t-b.t).slice(-60);if(!list.length){log.innerHTML='<div class="empty">아직 대화가 없어요</div>';return}
@@ -239,67 +282,31 @@ const d=new Date(x.t),sm=document.createElement('small');sm.textContent=(d.getMo
 
 /* ---------- 방 목록 ---------- */
 function roomInfo(h){if(!h||typeof h!=='object')return null;const c=str(h.code,4);if(!c||!/^[a-z0-9]{4}$/.test(c))return null;return{code:c,nm:(str(h.nm,10)||'').trim()||'친구',n:Number.isInteger(h.n)?Math.max(1,Math.min(h.n,99)):1,playing:!!h.playing}}
-function drawRooms(list){if(list)lastRooms=list;if(!lastRooms)return;const el=$('rlist'),l=lastRooms.slice().sort((a,b)=>a.playing-b.playing);$('rcount').textContent=l.length?l.length+'개':'';
-if(!l.length){el.innerHTML='<div class="empty2">지금 열린 방이 없어요. 방을 만들어 보세요!</div>';return}el.textContent='';
+function drawRooms(list){if(list)lastRooms=list;if(!lastRooms)return;fillRooms($('rlist'),$('rcount'),lastRooms,'지금 열린 방이 없어요. 방을 만들어 보세요!');fillRooms($('rlist2'),$('rcount2'),lastRooms.filter(r=>!(mode&&r.code===code)),'다른 방이 없어요')}
+function fillRooms(el,cnt,l0,emptyTx){const l=l0.slice().sort((a,b)=>a.playing-b.playing);cnt.textContent=l.length?l.length+'개':'';
+if(!l.length){el.innerHTML='<div class="empty2">'+emptyTx+'</div>';return}el.textContent='';
 for(const r of l){const row=document.createElement('div');row.className='rrow';const who=document.createElement('div');who.className='who';const b=document.createElement('b');b.textContent=r.nm+'의 방';
 const sm=document.createElement('small');sm.textContent='코드 '+r.code.toUpperCase()+' · '+(r.playing?'게임 중':'대기 중');who.append(b,sm);
-const bt=document.createElement('button');bt.className='btn'+(r.playing?'':' pri');bt.textContent=r.playing?(ART?'관전':'꽉 참'):'입장';bt.disabled=r.playing&&!ART;bt.onclick=()=>enter(r.code,false);row.append(who,bt);el.append(row)}}
+const bt=document.createElement('button');bt.className='btn'+(r.playing?'':' pri');bt.textContent=r.playing?'관전':'입장';bt.onclick=()=>{if(mode)leave();enter(r.code,false)};row.append(who,bt);el.append(row)}}
 let lastMine='';function updateMine(){if(!lobby)return;const info=mode==='online'&&iCreated?{code,nm:myName(),n:Math.max(1,people().length),playing:people().length>=2}:null;const j=JSON.stringify(info);if(j===lastMine)return;lastMine=j;lobby.setMine(info)}
 function artLobby(){const list=()=>{const out=[],s=new Set();for(const p of room.peers()){const r=roomInfo(p.presence&&p.presence.host);if(r&&!s.has(r.code)){s.add(r.code);out.push(r)}}return out};room.onPeers(()=>drawRooms(list()));return{setMine:i=>room.presence({host:i}).catch(()=>{})}}
-function peerLobby(){const LID='dtreflex-lobby-v1';let peer=null,up=null,holder=false,members=new Map(),mine=null,gen=0;
-const all=()=>{const out=[],s=new Set();for(const r of[mine,...members.values()])if(r&&!s.has(r.code)){s.add(r.code);out.push(r)}return out};
-function publishL(){const l=all();drawRooms(l);for(const c of members.keys())if(c.open)c.send({k:'list',list:l})}
-function retry(g){if(g!==gen)return;gen++;holder=false;members=new Map();up=null;try{peer&&peer.destroy()}catch(e){}const ng=gen;setTimeout(()=>start(ng),400+Math.random()*1600)}
-function start(g){if(g!==gen)return;peer=new Peer(LID);peer.on('open',()=>{if(g===gen){holder=true;publishL()}});
-peer.on('connection',c=>{members.set(c,null);c.on('open',()=>c.send({k:'list',list:all()}));c.on('data',d=>{if(d&&d.k==='room'){members.set(c,roomInfo(d.r));publishL()}});c.on('close',()=>{members.delete(c);publishL()});c.on('error',()=>{})});
-peer.on('error',e=>{if(g!==gen)return;if(e.type==='unavailable-id'){try{peer.destroy()}catch(x){}gen++;member(gen)}else if(!peer.open)retry(g)});peer.on('disconnected',()=>{if(g===gen)try{peer.reconnect()}catch(x){retry(g)}})}
-function member(g){peer=new Peer();peer.on('open',()=>{if(g!==gen)return;const c=peer.connect(LID,{reliable:true});up=c;c.on('open',()=>c.send({k:'room',r:mine}));
-c.on('data',d=>{if(d&&d.k==='list'&&Array.isArray(d.list))drawRooms(d.list.slice(0,50).map(roomInfo).filter(Boolean))});c.on('close',()=>retry(g));c.on('error',()=>{})});
-peer.on('error',e=>{if(g!==gen)return;if(e.type==='peer-unavailable'||!peer.open)retry(g)});peer.on('disconnected',()=>{if(g===gen)try{peer.reconnect()}catch(x){retry(g)}})}
-start(gen);return{setMine:i=>{mine=i;if(holder)publishL();else if(up&&up.open)up.send({k:'room',r:mine})}}}
-
 /* ---------- 연결: Claude 페이지(room) ---------- */
 function roomNet(nr){let ch=[],ppl=[];
-nr.onPeers(()=>{ppl=[];const s=new Set();for(const p of nr.peers()){const pr=p.presence||{},id=str(pr.pid,20);if(p.kind!=='viewer'||!id||typeof pr.t!=='number'||s.has(id))continue;s.add(id);
-const nm=(str(pr.nm,10)||'').trim()||'친구';ppl.push({pid:id,nm,t:pr.t,me:p.sameTab});if(!p.sameTab){gotM(pr.M);if(pr.sub)gotSub(id,pr.sub);if(wants[id]!==(Number.isInteger(pr.want)?pr.want:null))gotWant(id,pr.want)}
-if(Array.isArray(pr.ch))for(const m of pr.ch.slice(-8))if(okChat(m))gotChat({id:m.id,nm,tx:m.tx,t:m.t,me:p.sameTab})}
-ppl.sort((a,b)=>a.t-b.t||(a.pid<b.pid?-1:1));seen=true;$('net').textContent=nr.connected()?'연결됨 · 방에 '+ppl.length+'명':'연결 중…';drawScore();drawRec();updateMine();hostTick();if(ppl.length<2&&!M)stageMsg('친구 기다리는 중','코드 '+code.toUpperCase()+' 를 알려주세요')});
+nr.onPeers(()=>{const list=[],s=new Set();for(const p of nr.peers()){const pr=p.presence||{},id=str(pr.pid,20);if(p.kind!=='viewer'||!id||typeof pr.t!=='number'||s.has(id))continue;s.add(id);
+list.push({pid:id,nm:(str(pr.nm,10)||'').trim()||'친구',t:pr.t,me:p.sameTab,pr})}
+list.sort((a,b)=>a.t-b.t||(a.pid<b.pid?-1:1));ppl=list.map(({pr,...x})=>x);
+for(const{pid:id,nm,me,pr}of list){if(!me){gotM(pr.M);if(pr.sub)gotSub(id,pr.sub);if(wants[id]!==(Number.isInteger(pr.want)?pr.want:null))gotWant(id,pr.want)}
+if(Array.isArray(pr.ch))for(const m of pr.ch.slice(-8))if(okChat(m))gotChat({id:m.id,nm,tx:m.tx,t:m.t,me})}seen=true;$('net').textContent=nr.connected()?'연결됨 · 방에 '+ppl.length+'명':'연결 중…';drawScore();drawRec();updateMine();hostTick();if(ppl.length<2&&!M)stageMsg('친구 기다리는 중','코드 '+code.toUpperCase()+' 를 알려주세요')});
 return{people:()=>ppl,pubM:m=>nr.presence({M:m}).catch(()=>{}),sub:s=>nr.presence({sub:s}).catch(()=>{}),want:g=>nr.presence({want:g}).catch(()=>{}),
 chat:m=>{ch=[...ch,{id:m.id,tx:m.tx,t:m.t}].slice(-8);nr.presence({ch}).catch(()=>{})},leave:()=>nr.leave().catch(()=>{})}}
 
-/* ---------- 연결: GitHub Pages(PeerJS) ---------- */
-function peerNet(c,host,onOpen,onFail,onFull){let peer,conn=null,friend=null,closed=false,mine=[];const id='dtreflex-'+c;const status=t=>{$('net').textContent=t};
-const me=()=>({pid,nm:myName(),t:joinT,me:true});
-const sendAll=k=>{if(M)k.send({k:'M',m:M});if(mySub)k.send({k:'sub',s:mySub});k.send({k:'want',g:myWant});k.send({k:'chats',list:mine.slice(-30)})};
-function wire(k,isUp){if(isUp)conn=k;k.on('open',()=>{if(!host)k.send({k:'hello',pid,nm:myName(),t:joinT})});
-k.on('data',d=>{if(!d||typeof d!=='object')return;
-if(d.k==='hello'){const fid=str(d.pid,20);if(!fid)return;if(host&&k!==conn){if(conn&&conn.open&&friend&&friend.pid!==fid){try{k.send({k:'full'})}catch(e){}setTimeout(()=>{try{k.close()}catch(e){}},400);return}const old=conn;conn=k;if(old)try{old.close()}catch(e){}}
-if(k!==conn)return;friend={pid:fid,nm:(str(d.nm,10)||'').trim()||'친구',t:host?joinT+1:0,me:false};seen=true;if(host)k.send({k:'hello',pid,nm:myName(),t:joinT});sendAll(k);status('친구와 연결됨');drawScore();drawRec();updateMine();hostTick();return}
-if(k!==conn)return;if(d.k==='full'){closed=true;onFull();return}
-if(d.k==='M')gotM(d.m);else if(d.k==='sub'){if(friend)gotSub(friend.pid,d.s)}else if(d.k==='want'){if(friend)gotWant(friend.pid,d.g)}
-else if(d.k==='chat'||d.k==='chats'){for(const m of(d.k==='chat'?[d.m]:Array.isArray(d.list)?d.list.slice(-30):[]))if(okChat(m))gotChat({id:m.id,nm:str(m.nm,10)||'친구',tx:m.tx,t:m.t,me:m.pid===pid})}});
-k.on('close',()=>{if(conn!==k)return;conn=null;friend=null;status(host?'친구 연결 끊김 · 기다리는 중':'연결 끊김 · 다시 연결 중…');drawScore();updateMine();if(!host&&!closed)setTimeout(dial,2000)});k.on('error',()=>{})}
-function dial(){if(closed||conn)return;status('방에 연결 중…');wire(peer.connect(id,{reliable:true}),true)}
-peer=host?new Peer(id):new Peer();
-peer.on('open',()=>{onOpen();if(host){status('친구를 기다리는 중');stageMsg('친구 기다리는 중','코드 '+c.toUpperCase()+' 또는 링크를 보내 주세요')}else dial()});
-peer.on('connection',k=>{if(!host){k.close();return}wire(k,false)});
-peer.on('error',e=>{if(closed)return;if(e.type==='unavailable-id'){peer.destroy();onFail('taken')}else if(e.type==='peer-unavailable'){conn=null;status('방을 찾는 중… (코드를 확인하세요)');setTimeout(dial,3000)}
-else if(['network','server-error','socket-error'].includes(e.type))status('서버 연결 문제 · 재시도 중');else{status('연결 오류: '+e.type);if(!peer.open)onFail(e.type)}});
-peer.on('disconnected',()=>{if(!closed)setTimeout(()=>{try{if(!closed&&peer.disconnected)peer.reconnect()}catch(e){}},1500)});
-const hostFirst=a=>a.sort((x,y)=>(y.host?1:0)-(x.host?1:0));
-return{people:()=>{const a=[{...me(),host}];if(friend)a.push({...friend,host:!host});return hostFirst(a)},
-pubM:m=>{if(conn&&conn.open&&friend)conn.send({k:'M',m})},sub:s=>{if(conn&&conn.open&&friend)conn.send({k:'sub',s})},want:g=>{if(conn&&conn.open&&friend)conn.send({k:'want',g})},
-chat:m=>{mine=[...mine,m].slice(-30);if(conn&&conn.open&&friend)conn.send({k:'chat',m})},leave:()=>{closed=true;try{peer.destroy()}catch(e){}}}}
-
 /* ---------- 로비 ---------- */
 function startGame(c,host){code=c;iCreated=host;mode='online';M=null;subs={};wants={};mySub=null;myWant=null;cur='';chats=new Map();seen=false;clearT();drawChat();drawScore();drawAgain();
-$('code').textContent='코드 '+c.toUpperCase();$('lobby').classList.add('hide');$('share').hidden=ART;stageMsg('연결 중…','');try{if(!ART)history.replaceState(null,'','#'+c.toUpperCase())}catch(e){}}
+$('code').textContent='코드 '+c.toUpperCase();$('lobby').classList.add('hide');drawRooms();$('share').hidden=ART;stageMsg('연결 중…','');try{if(!ART)history.replaceState(null,'','#'+c.toUpperCase())}catch(e){}}
 const rnd=()=>{const a='abcdefghjkmnpqrstuvwxyz23456789';let c='';for(let i=0;i<4;i++)c+=a[Math.random()*a.length|0];return c};
 async function enter(c,host){if(mode)return;try{localStorage.setItem('omok-nick',myName())}catch(e){}$('lmsg').textContent='입장 중…';joinT=Date.now();
-if(ART){if(!room)return;let nr;try{nr=await room.join('reflex-'+c)}catch(e){$('lmsg').textContent='방에 들어가지 못했어요.';return}
-await nr.presence({pid,nm:myName(),t:joinT}).catch(()=>{});startGame(c,host);net=roomNet(nr);return}
-if(!window.Peer){$('lmsg').textContent='연결 도구를 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요.';return}
-const n=peerNet(c,host,()=>{net=n;startGame(c,host)},why=>{if(why==='taken'&&host)enter(rnd(),true);else $('lmsg').textContent='연결하지 못했어요 ('+why+').'},()=>{leave();$('lmsg').textContent='이미 두 명이 게임 중인 방이에요.'})}
+if(!room){$('lmsg').textContent='아직 서버에 연결 중이에요. 잠시 뒤 다시 눌러 주세요.';return}let nr;try{nr=await room.join('reflex-'+c)}catch(e){$('lmsg').textContent='방에 들어가지 못했어요.';return}
+await nr.presence({pid,nm:myName(),t:joinT}).catch(()=>{});startGame(c,host);net=roomNet(nr)}
 $('mk').onclick=()=>enter(rnd(),true);
 $('jn').onclick=()=>{const c=$('cin').value.trim().toLowerCase();if(!/^[a-z0-9]{4}$/.test(c)){$('lmsg').textContent='코드 4자리를 입력해 주세요';return}enter(c,false)};
 $('cin').addEventListener('keydown',e=>{if(e.key==='Enter')$('jn').click()});
@@ -312,7 +319,7 @@ const offline=()=>{$('lmsg').textContent='온라인 연결이 안 돼요. 잠시
 drawHist();drawScore();if(ART)$('other').hidden=true;
 if(ART){claude.use('room').then(r=>{room=r;if(!r)return offline();$('lmsg').textContent='';lobby=artLobby()}).catch(offline)}
 else{const h=location.hash.slice(1);if(/^[A-Za-z0-9]{4}$/.test(h)){$('cin').value=h.toUpperCase();$('lmsg').textContent='친구 방 코드가 들어가 있어요. 이름 쓰고 입장을 누르세요.'}else $('lmsg').textContent='';
-const sc=document.createElement('script');sc.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';sc.onerror=offline;sc.onload=()=>{lobby=peerLobby()};document.head.append(sc)}
+const sc=document.createElement('script');sc.src='../common/mqroom.js';sc.onerror=offline;sc.onload=()=>{window.mqRoom('reflex').then(r=>{room=r;lobby=artLobby();$('lmsg').textContent=$('lmsg').textContent.startsWith('친구')?$('lmsg').textContent:''},offline)};document.head.append(sc)}
 }
 </script>
 </body>

@@ -363,78 +363,25 @@ if(!list.length){el.innerHTML='<div class="empty">'+emptyTx+'</div>';return}el.t
 for(const r of list){const row=document.createElement('div');row.className='rrow';const who=document.createElement('div');who.className='who';
 const b=document.createElement('b');b.textContent=r.nm+'의 방';const sm=document.createElement('small');sm.textContent='코드 '+r.code.toUpperCase()+' · '+r.n+'명';who.append(b,sm);
 const tag=document.createElement('span');tag.className='tag '+(r.playing?'p':'w');tag.textContent=r.playing?'게임 중':'대기 중';
-const bt=document.createElement('button');bt.className='btn'+(r.playing?'':' pri');bt.textContent=r.playing?(ART?'관전':'꽉 참'):'입장';bt.disabled=r.playing&&!ART;bt.onclick=()=>{if(mode)leave();enter(r.code,false)};
+const bt=document.createElement('button');bt.className='btn'+(r.playing?'':' pri');bt.textContent=r.playing?'관전':'입장';bt.onclick=()=>{if(mode)leave();enter(r.code,false)};
 row.append(who,tag,bt);el.append(row)}}
 let lastMine='';
 function updateMine(){if(!lobby)return;const info=mode==='online'&&isHost?{code,nm:myName(),n:Math.max(1,people().length),playing:!!st.bk}:null;const j=JSON.stringify(info);if(j===lastMine)return;lastMine=j;lobby.setMine(info)}
 function artLobby(){let fn=drawRooms;const list=()=>{const out=[],seen=new Set();for(const p of room.peers()){const r=roomInfo(p.presence&&p.presence.host);if(r&&!seen.has(r.code)){seen.add(r.code);out.push(r)}}return out};
 room.onPeers(()=>fn(list()));return{setMine:i=>room.presence({host:i}).catch(()=>{})}}
-function peerLobby(){const LID='dtomok-lobby-v1';let peer=null,up=null,holder=false,members=new Map(),mine=null,gen=0;
-const all=()=>{const out=[],seen=new Set();for(const r of[mine,...members.values()]){if(r&&!seen.has(r.code)){seen.add(r.code);out.push(r)}}return out};
-function publish(){const l=all();drawRooms(l);for(const c of members.keys())if(c.open)c.send({k:'list',list:l})}
-function retry(g){if(g!==gen)return;gen++;holder=false;members=new Map();up=null;try{peer&&peer.destroy()}catch(e){}const ng=gen;setTimeout(()=>start(ng),400+Math.random()*1600)}
-function start(g){if(g!==gen)return;peer=new Peer(LID);
-peer.on('open',()=>{if(g!==gen)return;holder=true;publish()});
-peer.on('connection',c=>{members.set(c,null);c.on('open',()=>c.send({k:'list',list:all()}));c.on('data',d=>{if(d&&d.k==='room'){members.set(c,roomInfo(d.r));publish()}});c.on('close',()=>{members.delete(c);publish()});c.on('error',()=>{})});
-peer.on('error',e=>{if(g!==gen)return;if(e.type==='unavailable-id'){try{peer.destroy()}catch(x){}gen++;member(gen)}else if(!peer.open)retry(g)});
-peer.on('disconnected',()=>{if(g===gen)try{peer.reconnect()}catch(x){retry(g)}})}
-function member(g){peer=new Peer();
-peer.on('open',()=>{if(g!==gen)return;const c=peer.connect(LID,{reliable:true});up=c;
-c.on('open',()=>c.send({k:'room',r:mine}));c.on('data',d=>{if(d&&d.k==='list'&&Array.isArray(d.list))drawRooms(d.list.slice(0,50).map(roomInfo).filter(Boolean))});
-c.on('close',()=>retry(g));c.on('error',()=>{})});
-peer.on('error',e=>{if(g!==gen)return;if(e.type==='peer-unavailable'||!peer.open)retry(g)});
-peer.on('disconnected',()=>{if(g===gen)try{peer.reconnect()}catch(x){retry(g)}})}
-start(gen);
-return{setMine:i=>{mine=i;if(holder)publish();else if(up&&up.open)up.send({k:'room',r:mine})}}}
-
 /* ---------- Claude 페이지: room 연결 ---------- */
 function roomNet(nr){let ch=[],ppl=[];
-nr.onPeers(()=>{ppl=[];const seen=new Set();
+nr.onPeers(()=>{const list=[],seen=new Set();
 for(const p of nr.peers()){const pr=p.presence||{},id=str(pr.pid,20);if(p.kind!=='viewer'||!id||typeof pr.t!=='number'||seen.has(id))continue;seen.add(id);
-const nm=(str(pr.nm,10)||'').trim()||'친구';ppl.push({pid:id,nm,t:pr.t,me:p.sameTab});
-if(!p.sameTab){gotState(clean(pr));if(wants.get(id)!==(Number.isInteger(pr.want)?pr.want:null))gotWant(id,pr.want)}
-if(Array.isArray(pr.ch))for(const m of pr.ch.slice(-8)){if(m&&str(m.id,40)&&str(m.tx,80)&&typeof m.t==='number')gotChat({id:m.id,pid:id,nm,tx:m.tx,t:m.t,me:p.sameTab})}}
-ppl.sort((a,b)=>a.t-b.t||(a.pid<b.pid?-1:1));seenOnce=true;
+list.push({pid:id,nm:(str(pr.nm,10)||'').trim()||'친구',t:pr.t,me:p.sameTab,pr})}
+list.sort((a,b)=>a.t-b.t||(a.pid<b.pid?-1:1));ppl=list.map(({pr,...x})=>x);
+for(const{pid:id,nm,me,pr}of list){if(!me){gotState(clean(pr));if(wants.get(id)!==(Number.isInteger(pr.want)?pr.want:null))gotWant(id,pr.want)}
+if(Array.isArray(pr.ch))for(const m of pr.ch.slice(-8)){if(m&&str(m.id,40)&&str(m.tx,80)&&typeof m.t==='number')gotChat({id:m.id,pid:id,nm,tx:m.tx,t:m.t,me})}}
+seenOnce=true;
 $('net').textContent=nr.connected()?'연결됨 · 방에 '+ppl.length+'명':'연결 중…';tick()});
 nr.onConnection(c=>{$('net').textContent=c?'연결됨 · 방에 '+ppl.length+'명':'연결 중…'});
 return{people:()=>ppl,send:s=>nr.presence({g:s.g,mv:s.mv,bk:s.bk,wt:s.wt,ta:s.ta,to:s.to,v:s.v}).catch(()=>{}),
 chat:m=>{ch=[...ch,{id:m.id,tx:m.tx,t:m.t}].slice(-8);nr.presence({ch}).catch(()=>{})},want:g=>nr.presence({want:g}).catch(()=>{}),leave:()=>nr.leave().catch(()=>{})}}
-
-/* ---------- GitHub Pages: PeerJS(WebRTC) 연결 ---------- */
-function peerNet(c,host,onOpen,onFail,onFull){let peer,conn=null,friend=null,closed=false,mine=[];const id='dtomok-'+c;
-const status=t=>{$('net').textContent=t};
-const me=()=>({pid,nm:myName(),t:joinT,me:true});
-const sendAll=k=>{k.send({k:'state',st});k.send({k:'chats',list:mine.slice(-30)});k.send({k:'want',g:myWant})};
-function wire(k,isUp){if(isUp)conn=k;
-k.on('open',()=>{if(!host)k.send({k:'hello',pid,nm:myName(),t:joinT})});
-k.on('data',d=>{if(!d||typeof d!=='object')return;
-if(d.k==='hello'){const fid=str(d.pid,20);if(!fid)return;
-if(host&&k!==conn){if(conn&&conn.open&&friend&&friend.pid!==fid){try{k.send({k:'full'})}catch(e){}setTimeout(()=>{try{k.close()}catch(e){}},400);return}
-const old=conn;conn=k;if(old)try{old.close()}catch(e){}}
-if(k!==conn)return;
-friend={pid:fid,nm:(str(d.nm,10)||'').trim()||'친구',t:typeof d.t==='number'?d.t:Date.now(),me:false};seenOnce=true;
-if(host)k.send({k:'hello',pid,nm:myName(),t:joinT});sendAll(k);status('친구와 연결됨');tick();return}
-if(k!==conn)return;
-if(d.k==='full'){closed=true;onFull();return}
-if(d.k==='state')gotState(clean(d.st));
-else if(d.k==='want'){if(friend)gotWant(friend.pid,d.g)}
-else if(d.k==='chat'||d.k==='chats'){for(const m of(d.k==='chat'?[d.m]:Array.isArray(d.list)?d.list.slice(-30):[])){if(m&&str(m.id,40)&&str(m.tx,80)&&typeof m.t==='number')gotChat({id:m.id,pid:str(m.pid,20),nm:(str(m.nm,10)||'친구'),tx:m.tx,t:m.t,me:m.pid===pid})}}});
-k.on('close',()=>{if(conn!==k)return;conn=null;friend=null;status(host?'친구 연결 끊김 · 다시 들어오길 기다리는 중':'연결 끊김 · 다시 연결 중…');render();if(!host&&!closed)setTimeout(dial,2000)});
-k.on('error',()=>{})}
-function dial(){if(closed||conn)return;status('방에 연결 중…');wire(peer.connect(id,{reliable:true}),true)}
-peer=host?new Peer(id):new Peer();
-peer.on('open',()=>{onOpen();if(host)status('친구를 기다리는 중');else dial()});
-peer.on('connection',k=>{if(!host){k.close();return}wire(k,false)});
-peer.on('error',e=>{if(closed)return;if(e.type==='unavailable-id'){peer.destroy();onFail('taken')}
-else if(e.type==='peer-unavailable'){conn=null;status('방을 찾는 중… (코드를 확인하세요)');setTimeout(dial,3000)}
-else if(e.type==='network'||e.type==='server-error'||e.type==='socket-error')status('서버 연결 문제 · 재시도 중');
-else{status('연결 오류: '+e.type);if(!peer.open)onFail(e.type)}});
-peer.on('disconnected',()=>{if(!closed)setTimeout(()=>{try{if(!closed&&peer.disconnected)peer.reconnect()}catch(e){}},1500)});
-return{people:()=>{const a=[me()];if(friend)a.push(friend);return a.sort((x,y)=>x.t-y.t||(x.pid<y.pid?-1:1))},
-send:s=>{if(conn&&conn.open&&friend)conn.send({k:'state',st:s})},
-chat:m=>{mine=[...mine,m].slice(-30);if(conn&&conn.open&&friend)conn.send({k:'chat',m})},
-want:g=>{if(conn&&conn.open&&friend)conn.send({k:'want',g})},
-leave:()=>{closed=true;try{peer.destroy()}catch(e){}}}}
 
 /* ---------- 화면 ---------- */
 function draw(){const R=replay(st.mv),svg=$('svg');let h='';
@@ -491,12 +438,9 @@ $('code').textContent='코드 '+c.toUpperCase();$('lobby').classList.add('hide')
 try{if(!ART)history.replaceState(null,'','#'+c.toUpperCase())}catch(e){}render()}
 const rnd=()=>{const a='abcdefghjkmnpqrstuvwxyz23456789';let c='';for(let i=0;i<4;i++)c+=a[Math.random()*a.length|0];return c};
 async function enter(c,host){if(mode)return;try{localStorage.setItem('omok-nick',myName())}catch(e){}
-$('lmsg').textContent='입장 중…';joinT=Date.now();
-if(ART){if(!room)return;let nr;try{nr=await room.join('omok-'+c)}catch(e){$('lmsg').textContent='방에 들어가지 못했어요. 다시 시도해 주세요.';return}
-await nr.presence({pid,nm:myName(),t:joinT,...fresh(0,null,null)}).catch(()=>{});startGame(c,host);net=roomNet(nr);return}
-if(!window.Peer){$('lmsg').textContent='연결 도구를 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요.';return}
-const n=peerNet(c,host,()=>{net=n;startGame(c,host)},why=>{if(why==='taken'&&host)enter(rnd(),true);else $('lmsg').textContent='연결하지 못했어요 ('+why+'). 다시 시도해 주세요.'},
-()=>{leave();$('lmsg').textContent='이미 두 명이 게임 중인 방이에요.'})}
+if(!room){$('lmsg').textContent='아직 서버에 연결 중이에요. 잠시 뒤 다시 눌러 주세요.';return}$('lmsg').textContent='입장 중…';joinT=Date.now();
+let nr;try{nr=await room.join('omok-'+c)}catch(e){$('lmsg').textContent='방에 들어가지 못했어요. 다시 시도해 주세요.';return}
+await nr.presence({pid,nm:myName(),t:joinT,...fresh(0,null,null)}).catch(()=>{});startGame(c,host);net=roomNet(nr)}
 $('mk').onclick=()=>enter(rnd(),true);
 $('jn').onclick=()=>{const c=$('cin').value.trim().toLowerCase();if(!/^[a-z0-9]{4}$/.test(c)){$('lmsg').textContent='코드 4자리를 입력해 주세요';return}enter(c,false)};
 $('cin').addEventListener('keydown',e=>{if(e.key==='Enter')$('jn').click()});
@@ -512,7 +456,7 @@ const offline=()=>{$('lmsg').textContent='온라인 연결이 안 돼서 한 폰
 render();
 if(ART){claude.use('room').then(r=>{room=r;if(!r)return offline();$('lmsg').textContent='';lobby=artLobby()}).catch(offline)}
 else{const h=location.hash.slice(1);if(/^[A-Za-z0-9]{4}$/.test(h)){$('cin').value=h.toUpperCase();$('lmsg').textContent='친구 방 코드가 들어가 있어요. 이름 쓰고 입장을 누르세요.'}else $('lmsg').textContent='';
-const sc=document.createElement('script');sc.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';sc.onerror=offline;sc.onload=()=>{lobby=peerLobby()};document.head.append(sc)}
+const sc=document.createElement('script');sc.src='../common/mqroom.js';sc.onerror=offline;sc.onload=()=>{window.mqRoom('omok').then(r=>{room=r;lobby=artLobby();if(!$('lmsg').textContent.startsWith('친구'))$('lmsg').textContent=''},offline)};document.head.append(sc)}
 }
 </script>
 </body>
