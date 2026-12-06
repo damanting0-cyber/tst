@@ -4,6 +4,7 @@ pub mod brain;
 pub mod detect;
 pub mod frame;
 pub mod mapdb;
+pub mod nav;
 
 use brain::Brain;
 use frame::Frame;
@@ -110,4 +111,11 @@ pub extern "system" fn Java_com_daman_brawlready_Core_nativeDetections<'l>(env: 
     if env.get_float_array_region(&arr, 0, &mut v).is_err() { return; }
     let dets = v.chunks_exact(6).map(|c| (c[0] as u8, [c[1], c[2], c[3], c[4]], c[5])).collect();
     unsafe { &mut *(h as *mut Brain) }.set_detections(dets, now as u64);
+}
+
+/// 앱 패널이 떠 있는 곳 (update 에 넘기는 프레임 좌표). x1 <= x0 이면 없음
+#[no_mangle]
+pub extern "system" fn Java_com_daman_brawlready_Core_nativeSkip(_e: JNIEnv, _c: JClass, h: jlong, x0: f32, y0: f32, x1: f32, y1: f32) {
+    if h == 0 { return; }
+    unsafe { &mut *(h as *mut Brain) }.skip = if x1 > x0 && y1 > y0 { Some([x0, y0, x1, y1]) } else { None };
 }

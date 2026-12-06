@@ -745,6 +745,15 @@ class ReadyService : AccessibilityService() {
     fun onCaptureStarted() { updateUi() }
 
     fun keepPct() = prefs.getInt(KEY_KEEP, KEEP_DEFAULT)
+
+    /** 지금 게임 위에 떠 있는 패널·알약의 화면 영역 [x0, y0, x1, y1] (없으면 null) — 두뇌가 그 아래는 안 보게 */
+    @Volatile var overlayRect: FloatArray? = null
+    fun refreshOverlayRect() {
+        val v = (if (panelShown) panel else bubble) ?: run { overlayRect = null; return }
+        val loc = IntArray(2)
+        runCatching { v.getLocationOnScreen(loc) }
+        overlayRect = if (v.width > 0) floatArrayOf(loc[0].toFloat() - dp(6), loc[1].toFloat() - dp(6), (loc[0] + v.width + dp(6)).toFloat(), (loc[1] + v.height + dp(6)).toFloat()) else null
+    }
     fun anyOn() = autoOn || spinOn || enemyOn
 
     /** 자동 이동 켜기/끄기 (빙글과 동시에는 안 됨). 실시간 화면 분석이 필요해서 화면 공유도 요청 */
@@ -814,6 +823,7 @@ class ReadyService : AccessibilityService() {
         if (!battle) return@safe
         if (!autoOn) { updateUi(); return@safe }
         lastAutoFrame = SystemClock.uptimeMillis()
+        refreshOverlayRect()
         autoDir = r.dir
         coreGas = r.gasDepth
         if (r.dir != null) lastDirAt = SystemClock.uptimeMillis()
@@ -1149,21 +1159,29 @@ class ReadyService : AccessibilityService() {
      */
     private fun loadMaps() {
         Thread {
+            // 1) 앱에 든 지도(압축) 또는 전에 받아 둔 새 지도
+            val cache = java.io.File(filesDir, "grids_v2.txt")
+            var text = ""
             try {
-                val cache = java.io.File(filesDir, "grids.txt")
-                val text = if (cache.exists() && cache.length() > 1000) cache.readText() else java.util.zip.GZIPInputStream(assets.open("grids.txt.gz")).bufferedReader().readText()
+                text = if (cache.exists() && cache.length() > 1000) cache.readText()
+                       else java.util.zip.GZIPInputStream(assets.open("grids_v2.dat")).bufferedReader().readText()
                 Core.mapCount = Core.maps(text)
                 Log.i("BR", "maps loaded ${Core.mapCount}")
+            } catch (e: Throwable) { Log.i("BR", "maps asset: ${e.message}") }
+            // 2) GitHub에 새 지도가 있으면 교체 (실패해도 1은 그대로)
+            try {
                 val conn = java.net.URL(MAPS_URL).openConnection() as java.net.HttpURLConnection
                 conn.connectTimeout = 8000; conn.readTimeout = 20000; conn.instanceFollowRedirects = true
                 if (conn.responseCode == 200) {
                     val fresh = conn.inputStream.bufferedReader().readText()
-                    if (fresh != text && fresh.length > 100_000) {
+                    if (fresh != text && fresh.length > 50_000) {
                         val n = Core.maps(fresh)
                         if (n > 0) { cache.writeText(fresh); Core.mapCount = n; Log.i("BR", "maps updated $n") }
+                        else if (text.isNotEmpty()) Core.mapCount = Core.maps(text)
                     }
                 }
-            } catch (e: Throwable) { Log.i("BR", "maps: ${e.message}") }
+            } catch (e: Throwable) { Log.i("BR", "maps download: ${e.message}") }
+            main.post { updateUi() }
         }.start()
     }
 

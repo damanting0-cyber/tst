@@ -46,7 +46,8 @@ pub fn is_wall(r: i32, g: i32, b: i32, p: &Palette) -> bool {
 
 /// 독구름: 연한 초록 구름 (148, 229, 134), 해골 (174, 218, 165)
 pub fn is_gas(r: i32, g: i32, b: i32) -> bool {
-    g > 195 && (110..=200).contains(&r) && (95..=185).contains(&b) && g - r > 40 && g - b > 35
+    // 독구름 (150, 240, 130) 근처. 연두 바닥의 밝은 테두리 (115, 240, 100)는 빨강·파랑이 작아서 제외
+    g > 195 && (135..=200).contains(&r) && (112..=185).contains(&b) && g - r > 40 && g - b > 35
 }
 
 /// 물웅덩이 (하늘색). 조이스틱 파랑(30,110,230)은 초록이 작아서, 청록 부쉬는 파랑이 작아서 제외
@@ -69,12 +70,14 @@ pub enum State { Unknown = 0, Lobby = 1, Matchmaking = 2, Battle = 3, Result = 4
 /// 상태 단서. 영상에서 잰 값:
 ///  - 게임 중: 양옆 검은 띠 100% / 로비 55% / 매칭 69% / 결과 3%(대신 파란 배경 80%)
 #[derive(Debug)]
-pub struct Cues { pub side: f32, pub blue: f32, pub yellow: f32, pub attack: f32 }
+pub struct Cues { pub side: f32, pub blue: f32, pub yellow: f32, pub attack: f32, pub side_max: f32 }
 
 pub fn cues(f: &Frame) -> Cues {
     Cues {
         // 패널·프레임 표시가 있는 위쪽과 조이스틱이 있는 아래쪽은 빼고 가운데 높이만 봄
         side: f.frac(0.0, 0.12, 0.42, 0.62, 6, is_dark).min(f.frac(0.88, 1.0, 0.42, 0.62, 6, is_dark)),
+        // 한쪽 띠가 앱 패널에 가려질 수 있어서 더 어두운 쪽도 따로
+        side_max: f.frac(0.0, 0.12, 0.42, 0.62, 6, is_dark).max(f.frac(0.88, 1.0, 0.42, 0.62, 6, is_dark)),
         blue: f.frac(0.0, 1.0, 0.0, 1.0, 12, is_blue_bg),
         yellow: f.frac(0.55, 1.0, 0.75, 1.0, 6, is_yellow),
         // 오른쪽 아래 공격 버튼(어두운 빨강): 살아서 싸우는 중 0.22, 시작 전·카운트다운·패배·결과 0.00
@@ -84,6 +87,8 @@ pub fn cues(f: &Frame) -> Cues {
 
 pub fn raw_state(c: &Cues) -> State {
     if c.side >= 0.9 { return if c.attack >= 0.1 { State::Battle } else { State::Over }; }
+    // 한쪽 띠가 앱 패널에 가려져도, 다른 쪽 띠가 검고 공격 버튼이 보이면 전투
+    if c.side_max >= 0.95 && c.attack >= 0.15 { return State::Battle; }
     if c.blue >= 0.5 && c.yellow >= 0.03 { return State::Result; }
     if c.yellow >= 0.08 && (0.3..0.8).contains(&c.side) { return State::Lobby; }
     if (0.6..0.85).contains(&c.side) && c.yellow < 0.05 { return State::Matchmaking; }
@@ -103,6 +108,9 @@ pub fn viewport(f: &Frame) -> (usize, usize) {
     };
     let mut l = 0; while l < f.w / 3 && !lit(l) { l += 2; }
     let mut r = f.w - 1; while r > f.w * 2 / 3 && !lit(r) { r -= 2; }
+    // 양옆 띠는 폭이 같음. 왼쪽이 앱 패널에 가려 밝게 보이면(띠가 좁게 잡힘) 오른쪽 기준으로 맞춤
+    let lr = f.w - 1 - r;
+    if lr > l + f.w / 100 { l = lr; }
     (l, r)
 }
 
@@ -230,6 +238,10 @@ pub struct Terrain {
     /// 부쉬 색 점 전부 (종류 포함)
     pub bush_kinds: Vec<(u16, u16, u8)>,
     pub step: usize,
+    /// 게임 화면 오른쪽 끝
+    pub vr: usize,
+    /// 나머지 점 (땅·벽·기타) 색: 맵 격자 맞추기에서 '땅 색'을 정해 벽과 가름
+    pub rest: Vec<(u16, u16, u32)>,
 }
 
 /// 게임 영역을 훑어 부쉬·벽·독구름 점을 모음.
@@ -237,21 +249,25 @@ pub struct Terrain {
 pub fn terrain(f: &Frame, vl: usize, vr: usize, pal: &Palette) -> Terrain { terrain_at(f, vl, vr, pal, (vl + vr) / 2, f.h / 2) }
 
 /// (sx, sy): 내 캐릭터 화면 위치 (그 주변은 캐릭터라서 뺌)
-pub fn terrain_at(f: &Frame, vl: usize, vr: usize, pal: &Palette, sx: usize, sy: usize) -> Terrain {
+pub fn terrain_at(f: &Frame, vl: usize, vr: usize, pal: &Palette, sx: usize, sy: usize) -> Terrain { terrain_skip(f, vl, vr, pal, sx, sy, None) }
+
+/// skip: 앱 패널처럼 게임 위에 떠 있어서 보지 말아야 할 곳 [x0, y0, x1, y1]
+pub fn terrain_skip(f: &Frame, vl: usize, vr: usize, pal: &Palette, sx: usize, sy: usize, skip: Option<[f32; 4]>) -> Terrain {
     let h = f.h;
     let step = ((h as f32 * 0.0665 / 8.0) as usize).max(2);
     let ex = h as f32 * 0.06;
     let y0 = (h as f32 * 0.08) as usize;
     let gw = (vr - vl) / step + 1; let gh = (h - y0) / step + 1;
     let mut gas_mask = vec![false; gw * gh];
-    let mut t = Terrain { bush: vec![], wall: vec![], gas: vec![], water: vec![], bush_kinds: vec![], step };
+    let mut t = Terrain { bush: vec![], wall: vec![], gas: vec![], water: vec![], bush_kinds: vec![], step, vr, rest: vec![] };
     for j in 0..gh { for i in 0..gw {
         let (x, y) = (vl + i * step, y0 + j * step);
         if x >= vr || y >= h { continue; }
         let (r, g, b) = f.rgb(x, y);
         let near_self = ((x as f32 - sx as f32).powi(2) + (y as f32 - sy as f32).powi(2)).sqrt() < ex;
         let panel = (y as f32) < h as f32 * 0.22 && x < vl + (vr - vl) * 35 / 100;
-        if near_self || panel { continue; }
+        let covered = skip.map_or(false, |k| (x as f32) >= k[0] && (x as f32) <= k[2] && (y as f32) >= k[1] && (y as f32) <= k[3]);
+        if near_self || panel || covered { continue; }
         if is_gas(r, g, b) { gas_mask[j * gw + i] = true; }
         else if let k @ 1.. = bush_kind(r, g, b, pal) {
             // 종류는 다 모아 두고(맵 맞추기용), 이번 판에 부쉬로 치는 종류만 부쉬로
@@ -260,6 +276,7 @@ pub fn terrain_at(f: &Frame, vl: usize, vr: usize, pal: &Palette, sx: usize, sy:
         }
         else if is_wall(r, g, b, pal) { t.wall.push((x as u16, y as u16)); }
         else if is_water(r, g, b) { t.water.push((x as u16, y as u16)); }
+        else { t.rest.push((x as u16, y as u16, ((r as u32) << 16) | ((g as u32) << 8) | b as u32)); }
     } }
     // 독구름: 2칸 넓혀 구름 사이 틈을 메운 뒤, 가장자리에서 이어진 것만
     let r = 2usize;

@@ -4,7 +4,8 @@
 //! 화면에서 본 칸(부쉬·벽·물·땅)을 모든 맵과 겹쳐 보고 가장 잘 맞는 맵·자리를 찾음.
 //! 찾은 뒤에는 매 화면 주변(±2칸)만 다시 맞춰서 위치가 밀리지 않게 함.
 
-pub const N: i32 = 60;
+/// 가장 큰 맵 칸 수 (보통 62: 60칸 + 가장자리 테두리, 일부 맵은 60)
+pub const N: i32 = 62;
 
 pub const GROUND: u8 = 0;
 pub const BUSH: u8 = 1;
@@ -15,22 +16,28 @@ pub struct MapInfo {
     pub id: u32,
     pub name: String,
     pub active: bool,
+    /// 한 변의 칸 수
+    pub n: i32,
     pub g: Vec<u8>,
 }
 
 impl MapInfo {
     /// 맵 밖은 벽
     pub fn at(&self, x: i32, y: i32) -> u8 {
-        if x < 0 || y < 0 || x >= N || y >= N { WALL } else { self.g[(y * N + x) as usize] }
+        if x < 0 || y < 0 || x >= self.n || y >= self.n { WALL } else { self.g[(y * self.n + x) as usize] }
     }
+    /// 맵 가장자리까지 칸 수
+    pub fn edge(&self, x: i32, y: i32) -> i32 { x.min(y).min(self.n - 1 - x).min(self.n - 1 - y) }
 }
 
 pub fn parse(text: &str) -> Vec<MapInfo> {
     text.lines().filter_map(|l| {
-        let p: Vec<&str> = l.trim_end().splitn(4, '|').collect();
-        if p.len() < 4 || p[3].len() != (N * N) as usize { return None; }
-        let g = p[3].bytes().map(|c| match c { b'B' => BUSH, b'W' => WALL, b'~' => WATER, _ => GROUND }).collect();
-        Some(MapInfo { id: p[0].parse().ok()?, name: p[1].to_string(), active: p[2] == "1", g })
+        // 새 형식: id|이름|도는맵|칸수|칸들 , 예전 형식: id|이름|도는맵|칸들(60x60)
+        let p: Vec<&str> = l.trim_end().split('|').collect();
+        let (n, cells) = match p.len() { 5 => (p[3].parse::<i32>().ok()?, p[4]), 4 => (60, p[3]), _ => return None };
+        if cells.len() != (n * n) as usize { return None; }
+        let g = cells.bytes().map(|c| match c { b'B' => BUSH, b'W' => WALL, b'~' => WATER, _ => GROUND }).collect();
+        Some(MapInfo { id: p[0].parse().ok()?, name: p[1].to_string(), active: p[2] == "1", n, g })
     }).collect()
 }
 
@@ -38,7 +45,7 @@ pub fn parse(text: &str) -> Vec<MapInfo> {
 fn score(obs: u8, m: u8) -> f32 {
     match (obs, m) {
         (BUSH, BUSH) => 2.0, (WATER, WATER) => 2.0, (WALL, WALL) => 1.0, (GROUND, GROUND) => 0.2,
-        (WALL, WATER) | (WATER, WALL) => 0.0,
+        (WALL, WATER) | (WATER, WALL) => 0.7,   // 둘 다 못 지나감 (테마에 따라 물이 연두 바닥처럼 보임)
         (BUSH, GROUND) | (BUSH, WALL) | (BUSH, WATER) | (WATER, GROUND) | (GROUND, WATER) | (WATER, BUSH) | (WALL, BUSH) => -1.0,
         (GROUND, BUSH) => -0.5, (WALL, GROUND) => -0.6, (GROUND, WALL) => -0.4,
         _ => 0.0,
@@ -61,7 +68,7 @@ pub fn identify(maps: &[MapInfo], obs: &[((i32, i32), u8)], only_active: bool) -
     for (k, m) in maps.iter().enumerate() {
         if only_active && !m.active { continue; }
         let mut best = (f32::MIN, 0, 0);
-        for ox in -i0 - 2..=N - 1 - i1 + 2 { for oy in -j0 - 2..=N - 1 - j1 + 2 {
+        for ox in -i0 - 2..=m.n - 1 - i1 + 2 { for oy in -j0 - 2..=m.n - 1 - j1 + 2 {
             let s = score_at(m, &rare, ox, oy);
             if s > best.0 { best = (s, ox, oy); }
         } }
@@ -79,7 +86,7 @@ pub fn identify(maps: &[MapInfo], obs: &[((i32, i32), u8)], only_active: bool) -
     // 2등: 모양이 다른 맵 (솔로·듀오처럼 거의 같은 맵은 빼고)
     let second = full.iter().skip(1).find(|c| {
         let (a, b) = (&maps[best.1], &maps[c.1]);
-        a.name != b.name && a.g.iter().zip(&b.g).filter(|(x, y)| x != y).count() > 200
+        a.name != b.name && (a.n != b.n || a.g.iter().zip(&b.g).filter(|(x, y)| x != y).count() > 200)
     }).map_or(0.0, |c| c.0);
     Some((best.1, best.2, best.3, best.0, second))
 }

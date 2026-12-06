@@ -166,6 +166,9 @@ class CaptureService : Service() {
                 // Rust 두뇌에 화면을 넘김 (절반 크기 그대로, 좌표는 실제 화면 기준으로 되돌려 받음)
                 Vision.submit(b, now)   // 모델은 따로 돌고 결과는 다음 화면부터 반영
                 val keep = ReadyService.instance?.keepPct() ?: 30
+                // 앱 패널 아래는 게임 화면이 가려져 있으니 두뇌가 안 보게 (실제 화면 좌표 → 넘긴 그림 좌표)
+                val ov = ReadyService.instance?.overlayRect
+                if (ov != null) Core.skip(ov[0] / scale, ov[1] / scale, ov[2] / scale, ov[3] / scale) else Core.skip(0f, 0f, 0f, 0f)
                 Core.update(b, now, keep, scale)?.let { r -> main.post { ReadyService.instance?.onCoreResult(r) } }
             }
         } catch (e: Throwable) {

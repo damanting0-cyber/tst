@@ -4,6 +4,7 @@
 use crate::detect::{self, Palette, State, Terrain, TH, TW};
 use crate::frame::Frame;
 use crate::mapdb;
+use crate::nav::Nav;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
@@ -98,6 +99,10 @@ pub struct Brain {
     cur_obs: Vec<((i32, i32), u8)>,
     last_ident: u64,
     map_bad: u32,
+    /// 맵 격자 기반 내비게이션 (맵을 확정하면 이걸로 움직임)
+    pub nav: Nav,
+    /// 앱 패널이 떠 있는 곳 (프레임 좌표) — 그 아래는 안 봄
+    pub skip: Option<[f32; 4]>,
     /// 인식 모델 결과 (종류, [x0,y0,x1,y1] 프레임 좌표, 확신도) + 받은 시각
     dets: Vec<(u8, [f32; 4], f32)>,
     dets_at: u64,
@@ -133,12 +138,12 @@ impl Brain {
             cam: (0.0, 0.0), cw: 0.0, ch: 0.0, cells: HashMap::new(), grid_off: None, prev_thumb: None, last_shift: (0, 0),
             goal: None, goal_kind: Goal::None, path: vec![], last_plan: 0, wait_since: 0, wiggle: 0, reject: vec![], arrived_at: 0, now: 0,
             move_check: (0, (0.0, 0.0)), blocked: vec![], track_ok: false, plan: vec![], plan_t0: 0, plan_cam0: (0.0, 0.0), plan_dirty: false, speed: 2.4, speed_meas: (0, (0.0, 0.0)), afk_until: 0,
-            maps: vec![], map: None, obs_acc: HashMap::new(), cur_obs: vec![], last_ident: 0, map_bad: 0, dets: vec![], dets_at: 0, self_pos: None, tracks: vec![], trail: vec![], trail_at: 0, last_dir: None, last_frame: 0, kind_sum: (0, 0, 0), gas_depth: 0, prev_enemy: None, enemy_v: (0.0, 0.0),
+            maps: vec![], map: None, obs_acc: HashMap::new(), cur_obs: vec![], last_ident: 0, map_bad: 0, nav: Nav::new(), skip: None, dets: vec![], dets_at: 0, self_pos: None, tracks: vec![], trail: vec![], trail_at: 0, last_dir: None, last_frame: 0, kind_sum: (0, 0, 0), gas_depth: 0, prev_enemy: None, enemy_v: (0.0, 0.0),
         }
     }
 
     pub fn reset_map(&mut self) {
-        self.cam = (0.0, 0.0); self.cells.clear(); self.grid_off = None; self.prev_thumb = None; self.last_shift = (0, 0); self.blocked.clear(); self.move_check = (0, (0.0, 0.0)); self.map = None; self.obs_acc.clear(); self.cur_obs.clear(); self.map_bad = 0;
+        self.cam = (0.0, 0.0); self.cells.clear(); self.grid_off = None; self.prev_thumb = None; self.last_shift = (0, 0); self.blocked.clear(); self.move_check = (0, (0.0, 0.0)); self.map = None; self.obs_acc.clear(); self.cur_obs.clear(); self.map_bad = 0; self.nav.reset();
         self.goal = None; self.goal_kind = Goal::None; self.path.clear(); self.wait_since = 0;
         self.palette.bush_mask = 0b111; self.last_dir = None; self.kind_sum = (0, 0, 0); self.last_frame = 0; self.gas_depth = 0;
         self.prev_enemy = None; self.enemy_v = (0.0, 0.0); self.bush_hist.clear(); self.in_bush_state = false; self.battle_t0 = 0; self.gas_obs = None; self.gas_v = 0.0; self.self_pos = None; self.tracks.clear(); self.trail.clear();
@@ -174,7 +179,7 @@ impl Brain {
         if let Some(m) = self.map_at(i, j) { return m == mapdb::WALL || m == mapdb::WATER; }
         self.cell(i, j).map_or(false, |c| c.seen >= 1 && c.wall >= 0.5)
     }
-    pub fn map_name(&self) -> Option<String> { self.map.map(|(k, _, _)| self.maps[k].name.clone()) }
+    pub fn map_name(&self) -> Option<String> { self.nav.map.or(self.map.map(|m| m.0)).map(|k| self.maps[k].name.clone()) }
     fn is_gas(&self, i: i32, j: i32) -> bool { self.cell(i, j).map_or(false, |c| c.gas) }
     fn danger(&self, i: i32, j: i32) -> bool {
         for a in -1..=1 { for b in -1..=1 { if self.is_gas(i + a, j + b) { return true; } } }
@@ -183,7 +188,7 @@ impl Brain {
             let d = self.gas_est();
             if d > 0.0 {
                 let (mx, my) = (i + ox, j + oy);
-                if (mx.min(my).min(mapdb::N - 1 - mx).min(mapdb::N - 1 - my) as f32) < d + 1.0 { return true; }
+                if (self.maps[self.map.unwrap().0].edge(mx, my) as f32) < d + 1.0 { return true; }
             }
         }
         false
@@ -242,7 +247,8 @@ impl Brain {
                 let q = match self.self_pos { Some((x, y, _)) if (x - p.0).hypot(y - p.1) < h * 0.15 => (x * 0.4 + p.0 * 0.6, y * 0.4 + p.1 * 0.6), _ => p };
                 self.self_pos = Some((q.0, q.1, now));
             }
-            None => if self.self_pos.map_or(false, |s| now - s.2 > 1500) { self.self_pos = None; },
+            // 체력바가 잠깐 가려져도(패널 등) 캐릭터 화면 위치는 거의 안 바뀜 → 6초 동안 마지막 위치 유지
+            None => if self.self_pos.map_or(false, |s| now - s.2 > 6000) { self.self_pos = None; },
         }
         let (sx, sy) = self.self_pos.map_or(center, |s| (s.0, s.1));
         out.self_xy = (sx, sy);
@@ -282,7 +288,7 @@ impl Brain {
                 }
             });
         }
-        let mut ter = detect::terrain_at(f, vl, vr, &self.palette, sx as usize, sy as usize);
+        let mut ter = detect::terrain_skip(f, vl, vr, &self.palette, sx as usize, sy as usize, self.skip);
         let model = now.saturating_sub(self.dets_at) < 400 && self.dets_at > 0;
         if model {
             // 모델이 찾은 독구름 상자 안의 점은 독 (부쉬·벽 점은 빼고). 색 판단과 합침
@@ -304,7 +310,7 @@ impl Brain {
                 let mut ds: Vec<i32> = ter.gas.iter().step_by(4).map(|&(x, y)| {
                     let c = self.to_cell(x as f32, y as f32);
                     let (mx, my) = (c.0 + ox, c.1 + oy);
-                    mx.min(my).min(mapdb::N - 1 - mx).min(mapdb::N - 1 - my)
+                    self.maps[self.map.unwrap().0].edge(mx, my)
                 }).filter(|&d| d >= 0 && d < mapdb::N / 2).collect();
                 if ds.len() > 5 {
                     ds.sort();
@@ -343,6 +349,14 @@ impl Brain {
         // 독구름은 3장 연속 보여야 인정 (잠깐 터지는 효과 무시)
         self.gas_streak = if ter.gas.is_empty() { 0 } else { self.gas_streak + 1 };
         if self.gas_streak < 3 { ter.gas.clear(); }
+        // ── 새 방식: 맵을 확정했으면 맵 격자 위에서 위치·경로·조이스틱을 전부 계산
+        if !self.maps.is_empty() {
+            let (cw, ch) = (self.cw, self.ch);
+            self.nav.identify(&self.maps, &ter, vl, f.h, cw, ch, now);
+            if let Some(k) = self.nav.map {
+                return self.update_on_map(f, k, &ter, vl, vr, sx, sy, in_bush, keep_ratio, now, out);
+            }
+        }
         self.correct_with_map(vl, vr, f.h, &ter);
         self.remember(vl, vr, f.h, sx, sy, &ter);
         let me = self.to_cell(sx, sy);
@@ -712,17 +726,98 @@ impl Brain {
         }).collect()
     }
 
+    /// 맵 격자 기반 한 화면 (nav.rs)
+    #[allow(clippy::too_many_arguments)]
+    fn update_on_map(&mut self, f: &Frame, k: usize, ter: &detect::Terrain, vl: usize, vr: usize, sx: f32, sy: f32, in_bush: bool, keep_ratio: f32, now: u64, mut out: Output) -> Output {
+        let (cw, ch, h) = (self.cw, self.ch, f.h as f32);
+        let m = &self.maps[k];
+        self.nav.localize(m, ter, vl, f.h, cw, ch, sx, sy, now);
+        // 상대: 화면(체력바 + 인식 모델) → 맵 좌표
+        let mut raw: Vec<(f32, f32)> = detect::enemies(f, vl, vr);
+        if now.saturating_sub(self.dets_at) < 400 {
+            for d in self.dets.iter().filter(|d| d.0 == DET_ENEMY) {
+                let bh = d.1[3] - d.1[1];
+                let p = ((d.1[0] + d.1[2]) / 2.0, if bh < h * 0.05 { d.1[3] + h * 0.06 } else { d.1[1] + bh * 0.75 });
+                if !raw.iter().any(|q| (q.0 - p.0).hypot(q.1 - p.1) < h * 0.07) { raw.push(p); }
+            }
+        }
+        raw.retain(|p| (p.0 - sx).hypot(p.1 - sy) > h * 0.05);
+        let foes_screen = self.track_enemies(&raw, now, h);
+        let foes: Vec<(f32, f32)> = foes_screen.iter().filter_map(|&(x, y)| self.nav.to_map(x, y, cw, ch)).collect();
+        // 독구름: 보이는 독구름 칸이 맵 가장자리에서 몇 칸 들어왔는지 (가운데값) → 시간에 따라 예상
+        if self.battle_t0 == 0 { self.battle_t0 = now; }
+        if ter.gas.len() > 20 {
+            let mut ds: Vec<i32> = ter.gas.iter().step_by(4).filter_map(|&(x, y)| self.nav.to_map(x as f32, y as f32, cw, ch)).map(|(mx, my)| {
+                let (mx, my) = (mx.floor() as i32, my.floor() as i32);
+                self.maps[k].edge(mx, my)
+            }).filter(|&d| d >= 0 && d < mapdb::N / 2).collect();
+            if ds.len() > 5 {
+                ds.sort();
+                let d = ds[ds.len() * 7 / 10] as f32 + 1.0;
+                match self.gas_obs {
+                    Some((t, d0)) if now - t > 3000 && d > d0 => {
+                        let v = ((d - d0) / ((now - t) as f32 / 1000.0)).clamp(0.05, 0.6);
+                        self.gas_v = if self.gas_v > 0.0 { self.gas_v * 0.6 + v * 0.4 } else { v };
+                        self.gas_obs = Some((now, d));
+                    }
+                    None => self.gas_obs = Some((now, d)),
+                    _ => {}
+                }
+            }
+        }
+        let gas_depth = self.gas_est();
+        let afk = detect::afk_warning(f, vl, vr) >= detect::AFK_WARNING;
+        let keep_tiles = keep_ratio * h / cw;
+        let m = &self.maps[k];
+        let (dir, mode) = self.nav.decide(m, now, in_bush, afk, &foes, keep_tiles, gas_depth);
+        self.last_dir = dir.map(|a| (a, now));
+
+        // ── 화면에 그릴 것 (맵 좌표 → 화면)
+        out.in_bush = in_bush; out.dir = dir; out.afk = afk; out.self_xy = (sx, sy);
+        out.keep = keep_tiles * if in_bush { 0.6 } else { 1.0 } * cw;
+        out.mode = match mode { 2 => Mode::ToBush, 3 => Mode::InBush, 4 => Mode::Wiggle, 5 => Mode::Flee, 7 => Mode::Gas, _ => Mode::Search };
+        out.enemies = foes_screen;
+        out.gas_depth = gas_depth;
+        let nav = &self.nav;
+        if let Some(p) = nav.pos { out.self_xy = nav.to_screen(p.0, p.1, cw, ch).unwrap_or((sx, sy)); }
+        out.path = nav.path.iter().filter_map(|&c| nav.to_screen(c.0 as f32 + 0.5, c.1 as f32 + 0.5, cw, ch)).collect();
+        out.trail = nav.trail.iter().filter_map(|&(x, y)| nav.to_screen(x, y, cw, ch)).collect();
+        if let (Some((x0, y0, ox, oy)), Some(_)) = (nav.frame_tf, nav.pos) {
+            let i0 = ox + ((vl as f32 - x0) / cw).floor() as i32 - 1; let i1 = ox + ((vr as f32 - x0) / cw).ceil() as i32 + 1;
+            let j0 = oy + ((h * 0.09 - y0) / ch).floor() as i32 - 1; let j1 = oy + ((h - y0) / ch).ceil() as i32 + 1;
+            let clip = |r: [f32; 4]| -> Option<[f32; 4]> {
+                let r = [r[0].max(vl as f32), r[1].max(h * 0.09), r[2].min(vr as f32), r[3].min(h)];
+                if r[2] > r[0] && r[3] > r[1] { Some(r) } else { None }
+            };
+            let edge = |i: i32, j: i32| m.edge(i, j) as f32;
+            for j in j0..=j1 { for i in i0..=i1 {
+                let (l, t) = (x0 + (i - ox) as f32 * cw, y0 + (j - oy) as f32 * ch);
+                if m.at(i, j) == mapdb::BUSH {
+                    if let Some(r) = clip([l, t, l + cw, t + ch]) { out.bush_cells.push(r); }
+                    // 바깥 테두리만 (이웃이 부쉬가 아닌 쪽)
+                    for (a, b, e) in [(0, -1, [l, t, l + cw, t]), (0, 1, [l, t + ch, l + cw, t + ch]), (-1, 0, [l, t, l, t + ch]), (1, 0, [l + cw, t, l + cw, t + ch])] {
+                        if m.at(i + a, j + b) != mapdb::BUSH && e[0] >= vl as f32 && e[2] <= vr as f32 && e[1] >= h * 0.09 && e[3] <= h { out.bush_edges.push(e); }
+                    }
+                }
+                if gas_depth > 0.0 && i >= 0 && j >= 0 && i < m.n && j < m.n && edge(i, j) < gas_depth {
+                    if let Some(r) = clip([l, t, l + cw, t + ch]) { out.gas_cells.push(r); }
+                }
+            } }
+        }
+        out
+    }
+
     /// 인식 모델 결과 넣기
     pub fn set_detections(&mut self, dets: Vec<(u8, [f32; 4], f32)>, now: u64) { self.dets = dets; self.dets_at = now; }
 
     /// 시험용 요약
-    pub fn debug(&self) -> String { format!("gd={} cam=({:.0},{:.0}) goal={:?} walls={} rej={}", self.gas_depth, self.cam.0, self.cam.1, self.goal, self.cells.values().filter(|c| c.wall > 0.5).count(), self.reject.len()) }
+    pub fn debug(&self) -> String { format!("tf={:?} nav={:?} pos={:?} path={} gd={} cam=({:.0},{:.0}) goal={:?} walls={} rej={}", self.nav.frame_tf, self.nav.map.map(|k| self.maps[k].name.clone()), self.nav.pos.map(|p| ((p.0 * 10.0).round() / 10.0, (p.1 * 10.0).round() / 10.0)), self.nav.path.len(), self.gas_depth, self.cam.0, self.cam.1, self.goal, self.cells.values().filter(|c| c.wall > 0.5).count(), self.reject.len()) }
 
     /// 맵 가장자리에서 독구름 깊이+2칸 안쪽까지는 곧 독이 옴
     fn gas_soon(&self, c: (i32, i32)) -> bool {
         match self.map { Some((_, ox, oy)) if self.gas_est() > 0.0 => {
             let (mx, my) = (c.0 + ox, c.1 + oy);
-            (mx.min(my).min(mapdb::N - 1 - mx).min(mapdb::N - 1 - my) as f32) <= self.gas_est() + 3.0
+            (self.maps[self.map.unwrap().0].edge(mx, my) as f32) <= self.gas_est() + 3.0
         } _ => false }
     }
 
