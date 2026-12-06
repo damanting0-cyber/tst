@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>루미 페이스 트래킹</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+:root{--bg1:#fde7f3;--bg2:#e6e4ff;--ink:#3b2a52;--acc:#ff5fa2;--card:#ffffffcc}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;color:var(--ink);font:16px/1.5 "Gowun Dodum",system-ui,sans-serif;
+background:radial-gradient(circle at 20% 10%,#fff6 0 20%,transparent 40%),linear-gradient(160deg,var(--bg1),var(--bg2));overflow-x:clip}
+h1{font-family:Jua,sans-serif;font-size:clamp(26px,5vw,40px);margin:0;line-height:1.1}
+.wrap{max-width:980px;margin:0 auto;padding:16px max(4vw,14px) 40px}
+.top{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.sub{margin:2px 0 0;opacity:.75;font-size:14px}
+.grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}
+@media(max-width:720px){.grid{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative;border-radius:28px;overflow:hidden;aspect-ratio:5/6;
+background:radial-gradient(circle at 50% 35%,#fff 0 18%,#ffd9ee 45%,#c9c4ff 100%);box-shadow:0 20px 50px #7a5ccf33}
+.stage svg{position:absolute;inset:0;width:100%;height:100%}
+.spark{position:absolute;color:#fff;font-size:18px;animation:tw 2.4s infinite ease-in-out;opacity:.8}
+@keyframes tw{50%{transform:scale(.5);opacity:.2}}
+#cam{position:absolute;right:12px;bottom:12px;width:28%;border-radius:14px;transform:scaleX(-1);border:3px solid #fff;box-shadow:0 6px 18px #0003;background:#000}
+#cam.hide{display:none}
+.badge{position:absolute;left:12px;top:12px;background:#fff;border-radius:99px;padding:6px 12px;font-size:13px;box-shadow:0 4px 12px #0001}
+.badge i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#bbb;margin-right:6px;vertical-align:1px}
+.badge.on i{background:#2ecc71}
+.panel{background:var(--card);border-radius:24px;padding:16px;backdrop-filter:blur(8px);box-shadow:0 10px 30px #7a5ccf1f}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+button{font:inherit;font-size:15px;min-height:44px;border:0;border-radius:14px;padding:8px 10px;background:#fff;color:var(--ink);cursor:pointer;box-shadow:0 2px 0 #d9cff5}
+button.main{grid-column:1/-1;background:var(--acc);color:#fff;font-family:Jua,sans-serif;font-size:18px;box-shadow:0 3px 0 #d33c80}
+button.on{background:#efe8ff;outline:2px solid #b9a6ff}
+button:focus-visible{outline:3px solid #7b5cff}
+.row{display:grid;grid-template-columns:5.2em minmax(0,1fr) 2.6em;align-items:center;gap:8px;font-size:14px;margin:7px 0}
+.bar{height:10px;border-radius:9px;background:#eee6fb;overflow:hidden}
+.bar b{display:block;height:100%;width:0;background:linear-gradient(90deg,#b9a6ff,var(--acc));border-radius:9px}
+.row span:last-child{text-align:right;font-variant-numeric:tabular-nums;opacity:.7}
+.msg{font-size:13px;opacity:.75;margin:10px 0 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="top">
+ <div><h1>루미 ✦ 페이스 트래킹</h1><p class="sub">카메라로 내 표정을 읽어서 버츄얼 캐릭터 '루미'가 따라 해요</p></div>
+</div>
+<div class="grid">
+<div class="stage" id="stage">
+ <span class="spark" style="left:8%;top:18%">✦</span><span class="spark" style="left:86%;top:12%;animation-delay:.8s">✦</span>
+ <span class="spark" style="left:80%;top:52%;animation-delay:1.4s">✧</span><span class="spark" style="left:12%;top:60%;animation-delay:.4s">✧</span>
+ <svg viewBox="0 0 400 480" aria-label="버츄얼 캐릭터 루미">
+ <defs>
+  <linearGradient id="hair" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c7b3ff"/><stop offset=".5" stop-color="#e9b2e6"/><stop offset="1" stop-color="#ffd1ea"/></linearGradient>
+  <linearGradient id="hairD" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9f86ea"/><stop offset="1" stop-color="#e59bcf"/></linearGradient>
+  <radialGradient id="skin" cx=".5" cy=".55" r=".65"><stop offset="0" stop-color="#fff6f1"/><stop offset="1" stop-color="#ffe3d9"/></radialGradient>
+  <linearGradient id="iris" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#24165a"/><stop offset=".45" stop-color="#6a4cf0"/><stop offset=".8" stop-color="#a98bff"/><stop offset="1" stop-color="#ffb3e0"/></linearGradient>
+  <clipPath id="ce"><ellipse cx="160" cy="241" rx="22" ry="22"/></clipPath>
+  <clipPath id="cf"><path d="M118,200 C118,140 282,140 282,200 C282,250 270,285 240,312 C222,328 210,334 200,334 C190,334 178,328 160,312 C130,285 118,250 118,200Z"/></clipPath>
+  <g id="eyeTpl">
+   <ellipse cx="160" cy="241" rx="22" ry="22" fill="#fff"/>
+   <path d="M139,236 Q160,226 181,236 L181,228 L139,228Z" fill="#e6dcff" clip-path="url(#ce)"/>
+  </g>
+ </defs>
+ <g id="body">
+  <g id="back">
+   <g id="tailL"><path d="M112,150 C58,190 50,300 68,410 C74,442 94,462 108,472 C100,420 104,330 128,240Z" fill="url(#hairD)" stroke="#8a63b8" stroke-width="1.5"/>
+    <path d="M96,200 C78,260 78,340 90,420" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/></g>
+   <g id="tailR"><path d="M288,150 C342,190 350,300 332,410 C326,442 306,462 292,472 C300,420 296,330 272,240Z" fill="url(#hairD)" stroke="#8a63b8" stroke-width="1.5"/>
+    <path d="M304,200 C322,260 322,340 310,420" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/></g>
+   <path d="M100,210 C86,110 150,62 200,62 C250,62 314,110 300,210 C306,290 310,350 314,404 C292,414 272,400 262,384 L138,384 C128,400 108,414 86,404 C90,350 94,290 100,210Z" fill="url(#hairD)" stroke="#8a63b8" stroke-width="1.5"/>
+  </g>
+  <rect x="187" y="296" width="26" height="70" rx="8" fill="#ffe1d6"/>
+  <path d="M187,318 Q200,342 213,318 L213,336 Q200,350 187,336Z" fill="#f2c3b6"/>
+  <path d="M96,480 C102,404 146,372 200,368 C254,372 298,404 304,480Z" fill="#fff" stroke="#cfc6e8" stroke-width="1.5"/>
+  <path d="M144,376 L200,430 L256,376 L276,396 L200,462 L124,396Z" fill="#3b3d8c" stroke="#2b2c6b" stroke-width="1.5"/>
+  <path d="M150,388 L200,436 L250,388" fill="none" stroke="#fff" stroke-width="3"/>
+  <path d="M200,440 L172,424 L174,458Z M200,440 L228,424 L226,458Z" fill="#ff5fa2" stroke="#d33c80" stroke-width="1.5" stroke-linejoin="round"/><circle cx="200" cy="441" r="7" fill="#ff7cb5" stroke="#d33c80" stroke-width="1.5"/>
+  <g id="head">
+   <g id="faceShape">
+    <path d="M118,200 C118,140 282,140 282,200 C282,250 270,285 240,312 C222,328 210,334 200,334 C190,334 178,328 160,312 C130,285 118,250 118,200Z" fill="url(#skin)" stroke="#d79e90" stroke-width="1.5"/>
+    <g clip-path="url(#cf)"><path d="M110,150 L290,150 L290,206 C276,214 266,210 256,218 C246,222 238,214 226,220 C214,226 206,214 196,220 C184,228 176,216 166,222 C152,230 144,218 132,224 C122,228 116,222 110,226Z" fill="#f4c5bb" opacity=".85"/></g>
+   </g>
+   <g id="feat">
+    <g><ellipse id="blL" cx="148" cy="276" rx="17" ry="8" fill="#ff93b8" opacity=".35"/>
+     <path d="M140,273 l-4,6 M148,273 l-4,6 M156,273 l-4,6" stroke="#f0789e" stroke-width="1.3" stroke-linecap="round" opacity=".7"/></g>
+    <g><ellipse id="blR" cx="252" cy="276" rx="17" ry="8" fill="#ff93b8" opacity=".35"/>
+     <path d="M248,273 l-4,6 M256,273 l-4,6 M264,273 l-4,6" stroke="#f0789e" stroke-width="1.3" stroke-linecap="round" opacity=".7"/></g>
+    <g id="eyeL"></g>
+    <g id="eyeR" transform="matrix(-1 0 0 1 400 0)"></g>
+    <path d="M200,266 l-2.5,5" stroke="#d48f80" stroke-width="2" stroke-linecap="round"/>
+    <path id="mouth" d="" fill="#9e2f4c" stroke="#6e1f35" stroke-width="2" stroke-linejoin="round"/>
+    <path id="tongue" d="" fill="#ff8fa8"/>
+   </g>
+   <g id="front">
+    <path d="M124,178 C110,240 110,300 102,372 C114,364 122,350 126,338 C126,300 130,250 142,206Z" fill="url(#hair)" stroke="#8a63b8" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M276,178 C290,240 290,300 298,372 C286,364 278,350 274,338 C274,300 270,250 258,206Z" fill="url(#hair)" stroke="#8a63b8" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M116,216 C104,128 158,82 204,84 C252,86 298,126 284,216 C278,198 270,186 260,178 C264,194 264,206 260,216 C252,196 242,182 230,172 C234,192 232,204 226,214 C218,192 210,178 200,168 C198,188 190,202 180,214 C180,194 176,180 168,172 C162,190 152,202 140,212 C142,198 142,186 146,176 C134,188 124,202 116,216Z" fill="url(#hair)" stroke="#8a63b8" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M180,140 C176,160 174,176 168,172 M214,130 C216,150 214,170 200,168 M246,148 C250,160 254,170 260,178" fill="none" stroke="#a585d6" stroke-width="1.3" stroke-linecap="round" opacity=".8"/>
+    <path d="M138,128 Q200,100 264,128" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="7" stroke-linecap="round" stroke-dasharray="20 9"/>
+    <path d="M200,85 C186,58 214,44 226,32 C218,56 212,72 206,86Z" fill="url(#hairD)" stroke="#8a63b8" stroke-width="1.5"/>
+    <g transform="translate(258 136) rotate(14)"><path d="M0,-14 L4,-4 L14,-4 L6,2 L9,12 L0,6 L-9,12 L-6,2 L-14,-4 L-4,-4Z" fill="#ffe15c" stroke="#e8a12f" stroke-width="2" stroke-linejoin="round"/></g>
+    <g transform="translate(112 152)"><path d="M0,0 L-16,-12 L-14,10Z M0,0 L14,-12 L14,10Z" fill="#ff6fae" stroke="#d33c80" stroke-width="1.5" stroke-linejoin="round"/><circle r="5" fill="#ff8fc0" stroke="#d33c80" stroke-width="1.5"/></g>
+    <g transform="translate(288 152)"><path d="M0,0 L-14,-12 L-14,10Z M0,0 L16,-12 L14,10Z" fill="#ff6fae" stroke="#d33c80" stroke-width="1.5" stroke-linejoin="round"/><circle r="5" fill="#ff8fc0" stroke="#d33c80" stroke-width="1.5"/></g>
+   </g>
+   <g id="brows">
+    <path id="brL" d="M142,202 Q160,194 180,200" fill="none" stroke="#7d5aa8" stroke-width="3" stroke-linecap="round" opacity=".85"/>
+    <path id="brR" d="M220,200 Q240,194 258,202" fill="none" stroke="#7d5aa8" stroke-width="3" stroke-linecap="round" opacity=".85"/>
+   </g>
+  </g>
+ </g>
+ </svg>
+ <div class="badge" id="badge"><i></i><span id="st">데모 모드</span></div>
+ <video id="cam" class="hide" playsinline muted></video>
+</div>
+
+<div class="panel">
+ <div class="btns">
+  <button class="main" id="go">📷 카메라 켜기</button>
+  <button id="cal">정면 맞추기</button>
+  <button id="mir" class="on">거울 모드</button>
+  <button id="prev">내 얼굴 보기</button>
+  <button id="demo">데모 표정</button>
+ </div>
+ <div id="meters"></div>
+ <p class="msg" id="msg">카메라를 켜고 화면을 정면으로 바라본 뒤 '정면 맞추기'를 누르면 고개 움직임이 더 정확해져요. 영상은 기기 안에서만 처리되고 어디에도 전송되지 않아요.</p>
+ <p class="msg">루미는 이 페이지용으로 새로 만든 오리지널 캐릭터예요.</p>
+</div>
+</div>
+</div>
+
+<script type="module">
+{
+const $=id=>document.getElementById(id);
+const EYE=s=>`<g id="eye${s}o"><use href="#eyeTpl"/>
+ <g clip-path="url(#ce)"><g id="ir${s}"><ellipse cx="160" cy="243" rx="16" ry="20" fill="url(#iris)" stroke="#1d1240" stroke-width="1.5"/>
+ <ellipse cx="160" cy="233" rx="15" ry="9" fill="#140a33" opacity=".4"/><ellipse cx="160" cy="245" rx="6" ry="9" fill="#150b38"/>
+ <ellipse cx="160" cy="255" rx="10" ry="4" fill="#ffd0ee" opacity=".55"/>
+ <circle cx="${s==='L'?167:153}" cy="233" r="6" fill="#fff"/><circle cx="${s==='L'?152:168}" cy="252" r="3" fill="#fff" opacity=".9"/><circle cx="${s==='L'?166:154}" cy="251" r="1.6" fill="#fff"/></g></g>
+ <path d="M134,240 C134,220 150,208 166,209 C178,210 187,218 190,230 C183,222 173,217 162,217 C150,217 141,225 138,238 Z" fill="#231531"/>
+ <path d="M140,226 L124,218 L136,238Z" fill="#231531"/>
+ <path d="M146,260 Q160,266 175,259" fill="none" stroke="#5b3d6e" stroke-width="1.6" stroke-linecap="round" opacity=".7"/></g>
+ <path d="M141,203 Q162,194 184,206" fill="none" stroke="#d79e90" stroke-width="1.2" stroke-linecap="round" id="lid${s}"/>
+ <g id="eye${s}c" opacity="0"><path d="M136,250 Q160,264 186,250" fill="none" stroke="#231531" stroke-width="4" stroke-linecap="round"/><path d="M140,253 l-10,-2" stroke="#231531" stroke-width="3" stroke-linecap="round"/></g>`;
+$('eyeL').innerHTML=EYE('L');$('eyeR').innerHTML=EYE('R');
+const K=['blinkL','blinkR','jaw','smile','pucker','brow','lookX','lookY','yaw','pitch','roll'];
+const NAMES={blinkL:'왼눈 감기',blinkR:'오른눈 감기',jaw:'입 벌림',smile:'미소',pucker:'입 오므림',brow:'눈썹',yaw:'고개 좌우',pitch:'고개 상하'};
+const cur={},tgt={};K.forEach(k=>cur[k]=tgt[k]=0);
+$('meters').innerHTML=Object.entries(NAMES).map(([k,n])=>`<div class="row"><span>${n}</span><div class="bar"><b id="m_${k}"></b></div><span id="v_${k}">0</span></div>`).join('');
+
+let mode='demo',mirror=true,landmarker=null,video=$('cam'),lastT=-1,cal={yaw:0,pitch:0,roll:0},raw={yaw:0,pitch:0,roll:0},needCal=true;
+const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+const setMsg=t=>$('msg').textContent=t;
+
+async function start(){
+ if(mode==='cam')return;
+ $('go').textContent='불러오는 중…';
+ try{
+  if(!navigator.mediaDevices?.getUserMedia)throw new Error('이 브라우저(또는 미리보기 창)에서는 카메라를 쓸 수 없어요. https 주소의 크롬/사파리에서 열어주세요.');
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
+  video.srcObject=stream;await video.play();
+  if(!landmarker){
+   setMsg('얼굴 인식 모델을 내려받는 중이에요 (처음 한 번, 약 4MB)…');
+   const v=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14');
+   const fs=await v.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+   const opts=d=>({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',delegate:d},runningMode:'VIDEO',numFaces:1,outputFaceBlendshapes:true});
+   try{landmarker=await v.FaceLandmarker.createFromOptions(fs,opts('GPU'))}catch(e){landmarker=await v.FaceLandmarker.createFromOptions(fs,opts('CPU'))}
+  }
+  mode='cam';needCal=true;$('go').textContent='⏹ 카메라 끄기';$('badge').classList.add('on');$('st').textContent='트래킹 중';
+  setMsg('정면을 보고 있으면 자동으로 기준을 잡아요. 어긋나면 \'정면 맞추기\'를 눌러주세요.');
+ }catch(e){
+  $('go').textContent='📷 카메라 켜기';
+  setMsg('카메라를 시작하지 못했어요: '+(e.message||e)+' — 지금은 데모 표정으로 움직여요.');
+  mode='demo';
+ }
+}
+function stop(){
+ video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;
+ mode='demo';$('go').textContent='📷 카메라 켜기';$('badge').classList.remove('on');$('st').textContent='데모 모드';
+}
+$('go').onclick=()=>mode==='cam'?stop():start();
+$('cal').onclick=()=>{cal={...raw};setMsg('지금 자세를 정면으로 맞췄어요.')};
+$('mir').onclick=e=>{mirror=!mirror;e.currentTarget.classList.toggle('on',mirror)};
+$('prev').onclick=e=>{const h=video.classList.toggle('hide');e.currentTarget.classList.toggle('on',!h)};
+$('demo').onclick=()=>{if(mode==='cam')stop();mode='demo'};
+
+function track(){
+ if(!landmarker||video.readyState<2||video.currentTime===lastT)return;
+ lastT=video.currentTime;
+ const r=landmarker.detectForVideo(video,performance.now());
+ if(!r.faceLandmarks?.length){$('st').textContent='얼굴을 찾는 중…';return}
+ $('st').textContent='트래킹 중';
+ const bs={};(r.faceBlendshapes[0]?.categories||[]).forEach(c=>bs[c.categoryName]=c.score);
+ const lm=r.faceLandmarks[0],L=lm[33],R=lm[263],n=lm[1],cl=lm[234],cr=lm[454],ch=lm[152];
+ const eyeY=(L.y+R.y)/2,w=Math.hypot(cr.x-cl.x,cr.y-cl.y);
+ raw.roll=Math.atan2(R.y-L.y,R.x-L.x)*180/Math.PI;
+ raw.yaw=((n.x-(cl.x+cr.x)/2)/w)*2.4;
+ raw.pitch=((n.y-eyeY)/(ch.y-eyeY))*4;
+ if(needCal){cal={...raw};needCal=false}
+ const s=mirror?-1:1;
+ tgt.yaw=clamp((raw.yaw-cal.yaw)*s,-1,1);
+ tgt.roll=clamp(-(raw.roll-cal.roll)*(mirror?1:-1),-30,30);
+ tgt.pitch=clamp((raw.pitch-cal.pitch),-1,1);
+ const bL=bs.eyeBlinkLeft||0,bR=bs.eyeBlinkRight||0;
+ // 거울 모드: 내 오른눈 → 화면 오른쪽 눈
+ tgt.blinkL=mirror?bL:bR; tgt.blinkR=mirror?bR:bL;
+ tgt.jaw=clamp((bs.jawOpen||0)*1.6);
+ tgt.smile=clamp(((bs.mouthSmileLeft||0)+(bs.mouthSmileRight||0))*0.8);
+ tgt.pucker=clamp((bs.mouthPucker||0)*1.3);
+ tgt.brow=clamp((bs.browInnerUp||0)*1.4+((bs.browOuterUpLeft||0)+(bs.browOuterUpRight||0))*0.4-((bs.browDownLeft||0)+(bs.browDownRight||0))*0.8,-1,1);
+ const lx=((bs.eyeLookOutLeft||0)-(bs.eyeLookInLeft||0)+(bs.eyeLookInRight||0)-(bs.eyeLookOutRight||0))/2;
+ tgt.lookX=clamp(lx*(mirror?-1:1)*1.6,-1,1);
+ tgt.lookY=clamp((((bs.eyeLookDownLeft||0)+(bs.eyeLookDownRight||0))-((bs.eyeLookUpLeft||0)+(bs.eyeLookUpRight||0)))*0.8,-1,1);
+}
+
+function demo(t){
+ const s=t/1000,bl=(s%3.6)<.16?1:0,ph=Math.floor(s/4)%4;
+ tgt.blinkL=tgt.blinkR=bl;
+ if(ph===3&&(s%4)>1.5&&(s%4)<2.6)tgt.blinkL=1; // 윙크
+ tgt.yaw=Math.sin(s*.7)*.55;tgt.pitch=Math.sin(s*.5)*.3;tgt.roll=Math.sin(s*.6)*10;
+ tgt.jaw=ph===1?clamp(Math.abs(Math.sin(s*6))*.8):0;
+ tgt.smile=ph===0||ph===3?.9:ph===2?.1:.3;
+ tgt.pucker=ph===2?.8:0;tgt.brow=ph===2?.7:0;
+ tgt.lookX=Math.sin(s*1.1)*.6;tgt.lookY=Math.sin(s*.9)*.3;
+}
+
+const A=(id,v)=>$(id).setAttribute('transform',v);
+function render(t){
+ for(const k of K){const f=k.startsWith('blink')?.6:.35;cur[k]+=(tgt[k]-cur[k])*f}
+ const {yaw,pitch,roll,jaw,smile,pucker,brow,lookX,lookY}=cur;
+ const breath=Math.sin(t/700)*1.5;
+ A('body',`translate(0 ${breath})`);
+ A('head',`translate(${yaw*6} ${pitch*4}) rotate(${roll} 200 320)`);
+ A('faceShape',`translate(${yaw*3} 0)`);
+ A('feat',`translate(${yaw*14} ${pitch*10})`);
+ A('front',`translate(${yaw*18} ${pitch*6})`);
+ A('back',`translate(${-yaw*8} ${-pitch*4}) rotate(${roll*.6} 200 320)`);
+ A('tailL',`rotate(${-roll*.5+Math.sin(t/900)*2} 120 175)`);A('tailR',`rotate(${-roll*.5-Math.sin(t/900)*2} 280 175)`);
+ // eyes
+ const sq=smile*.3;
+ [['L',cur.blinkL,1],['R',cur.blinkR,-1]].forEach(([s,b,dir])=>{
+  const o=clamp(1-b*1.05-sq,0.05,1),hide=o<.22;
+  A('eye'+s+'o',`translate(0 258) scale(1 ${o}) translate(0 -258)`);
+  $('eye'+s+'o').style.opacity=hide?0:1;
+  $('eye'+s+'c').setAttribute('opacity',hide?1:0);
+  A('ir'+s,`translate(${lookX*6*dir} ${lookY*4})`);
+ });
+ // brows
+ const by=-brow*7;A('brL',`translate(0 ${by}) rotate(${-brow*6} 160 200)`);A('brR',`translate(0 ${by}) rotate(${brow*6} 240 200)`);
+ A('brows',`translate(${yaw*15} ${pitch*8})`);
+ // mouth
+ const cx=200,cy=292-smile*3,w=10+smile*8-pucker*5,o=jaw*22,top=cy-1-smile*2,bot=cy+2+o+smile*6;
+ $('mouth').setAttribute('d',`M${cx-w},${cy} Q${cx},${top-smile*3} ${cx+w},${cy} Q${cx},${bot+o*.3} ${cx-w},${cy}Z`);
+ $('tongue').setAttribute('d',o>6?`M${cx-w*.55},${cy+o*.75} Q${cx},${cy+o*.3} ${cx+w*.55},${cy+o*.75} Q${cx},${bot+o*.15} ${cx-w*.55},${cy+o*.75}Z`:'');
+ $('blL').setAttribute('opacity',.28+smile*.45);$('blR').setAttribute('opacity',.28+smile*.45);
+ // meters
+ for(const k in NAMES){const v=cur[k],p=k==='yaw'||k==='pitch'||k==='brow'?(v+1)/2:v;
+  $('m_'+k).style.width=clamp(p)*100+'%';$('v_'+k).textContent=v.toFixed(2)}
+}
+function loop(t){
+ try{mode==='cam'?track():demo(t)}catch(e){console.warn(e)}
+ render(t);requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

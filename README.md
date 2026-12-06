@@ -61,3 +61,13 @@ https://damanting0-cyber.github.io/tst/asset/
 YouTube 영상을 음악 플레이어처럼 재생하는 웹앱입니다. → [`tunebox/`](tunebox/)
 
 https://damanting0-cyber.github.io/tst/tunebox/
+
+## 루미 페이스 트래킹 (웹앱)
+
+카메라로 내 표정과 고개 움직임을 읽어서 버츄얼 캐릭터 '루미'가 따라 하는 페이지입니다.
+
+https://damanting0-cyber.github.io/tst/vtuber/
+
+- 눈 깜빡임·윙크, 눈동자, 입 벌림·미소·오므림, 눈썹, 고개 좌우·상하·기울기를 따라 해요.
+- 얼굴 인식은 MediaPipe Face Landmarker로 기기 안에서만 처리하고, 영상은 어디에도 전송되지 않아요.
+- 카메라를 켜고 정면을 본 상태에서 '정면 맞추기'를 누르면 고개 움직임이 더 정확해져요.
