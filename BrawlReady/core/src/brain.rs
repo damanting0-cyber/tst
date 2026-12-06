@@ -548,11 +548,21 @@ impl Brain {
         if self.maps.is_empty() { return; }
         match self.map {
             None => {
-                if now - self.last_ident < 1500 || self.obs_acc.len() < 120 { return; }
+                if now - self.last_ident < 1500 || (self.obs_acc.len() < 120 && self.cur_obs.len() < 80) { return; }
                 self.last_ident = now;
                 // 어느 색이 이 판의 부쉬인지 모르니 세 가지로 다 맞춰 보고 가장 확실한 쪽을 고름
                 //  (테마에 따라 초록이 바닥·파이프이고 청록이 부쉬일 때가 있음)
                 let mut best_pick: Option<(f32, u8, usize, i32, i32)> = None;
+                // 지금 화면 한 장만으로도 맞춰 봄 (추적이 밀려 쌓인 기록이 흐려져도 한 장은 정확함)
+                let cur = self.cur_obs.clone();
+                let rare_cur = cur.iter().filter(|o| o.1 != mapdb::GROUND).count();
+                if rare_cur >= 18 {
+                    if let Some((k, ox, oy, best, second)) = mapdb::identify(&self.maps, &cur, false) {
+                        if best >= rare_cur as f32 * 0.6 && best >= second * 1.25 + 5.0 {
+                            best_pick = Some((best / rare_cur as f32 + (best - second) / best.max(1.0), self.palette.bush_mask, k, ox, oy));
+                        }
+                    }
+                }
                 for mask in [0b111u8, 0b101, 0b110] {
                     let obs: Vec<((i32, i32), u8)> = self.obs_acc.iter().filter_map(|(&k, v)| {
                         let mut c = [0u16; 4];
@@ -562,12 +572,12 @@ impl Brain {
                         }
                         let (bi, bv) = c.iter().enumerate().max_by_key(|x| *x.1)?;
                         let tot: u16 = c.iter().sum();
-                        if *bv as f32 >= tot as f32 * 0.7 { Some((k, bi as u8)) } else { None }
+                        if *bv as f32 >= tot as f32 * 0.6 { Some((k, bi as u8)) } else { None }
                     }).collect();
                     let rare = obs.iter().filter(|o| o.1 != mapdb::GROUND).count();
                     if rare < 25 { continue; }
-                    let mut r = mapdb::identify(&self.maps, &obs, true);
-                    if r.map_or(true, |x| x.3 < rare as f32 * 0.5) { r = mapdb::identify(&self.maps, &obs, false); }
+                    // '지금 안 도는 맵'으로 표시된 맵도 실제로 나오므로 전부에서 찾음
+                    let r = mapdb::identify(&self.maps, &obs, false);
                     if let Some((k, ox, oy, best, second)) = r {
                         if best >= rare as f32 * 0.6 && best >= second * 1.25 + 5.0 {
                             let q = best / rare as f32 + (best - second) / best.max(1.0);

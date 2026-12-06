@@ -95,8 +95,9 @@ pub fn raw_state(c: &Cues) -> State {
 pub fn viewport(f: &Frame) -> (usize, usize) {
     let lit = |x: usize| {
         let (mut s, mut n) = (0i32, 0i32);
-        let mut y = (f.h as f32 * 0.12) as usize;
-        while (y as f32) < f.h as f32 * 0.6 { let (r, g, b) = f.rgb(x, y); s += r + g + b; n += 1; y += (f.h / 25).max(1); }
+        // 위쪽은 앱의 알약·패널이 검은 띠 위에 떠 있을 수 있어서 화면 중간 아래만 봄 (조이스틱보다는 위)
+        let mut y = (f.h as f32 * 0.40) as usize;
+        while (y as f32) < f.h as f32 * 0.66 { let (r, g, b) = f.rgb(x, y); s += r + g + b; n += 1; y += (f.h / 25).max(1); }
         s / n.max(1) > 60
     };
     let mut l = 0; while l < f.w / 3 && !lit(l) { l += 2; }
@@ -381,13 +382,15 @@ pub fn self_bar(f: &Frame, vl: usize, vr: usize) -> Option<(f32, f32)> {
     let orange = |x: usize, y: usize| { let (r, g, b) = f.rgb(x, y); r > 190 && g > 95 && g < 175 && b < 130 && r - b > 90 };
     let minw = (h * 0.05) as usize; let maxw = (h * 0.16) as usize;
     let (k0, k1) = ((h * 0.006) as usize, (h * 0.025) as usize);
+    let maxgap = ((h * 0.013) as usize).max(3);
     let mut best: Option<(f32, f32, f32)> = None;
     let mut y = (h * 0.08) as usize;
     while y < (h * 0.85) as usize {
         let mut x = vl; let mut run = 0usize; let mut gap = 0usize;
         while x <= vr {
             let g = x < vr && green(x, y);
-            if g { run += 1 + gap; gap = 0; } else if run > 0 && gap < 3 { gap += 1; } else {
+            // 앱이 그린 선(방향 화살표 등)이 체력바를 가로질러도 이어지도록 틈을 조금 허용
+            if g { run += 1 + gap; gap = 0; } else if run > 0 && gap < maxgap { gap += 1; } else {
                 if run >= minw && run <= maxw {
                     let (s, e) = (x - gap - run, x - gap);
                     // 바로 아래에 주황 탄약 칸
