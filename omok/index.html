@@ -172,6 +172,7 @@ const N=13,$=s=>document.getElementById(s),SZ=N*N;
 const REACTS=['좋은 수!','어…?','ㅋㅋㅋ','빨리 둬~','한 판 더?','잘 뒀다'];
 const ART=!!(window.claude&&window.claude.use)&&!/github\.io$/.test(location.hostname);
 const TURN=20000,GIFT=10000;const fresh=(g,bk,wt)=>({g,mv:[],bk,wt,ta:TURN,to:0,v:0});
+const RAPFI_NNUE_NODES=40000,RAPFI_CL_NODES=400000;
 let net=null,lobby=null,mode='',code='',isHost=false,st=fresh(0,null,null),ghost=-1,joinT=0,bubbleT=0,room=null,chats=new Map(),seenOnce=false,wants=new Map(),myWant=null,lastRooms=null;
 let pid='';try{pid=localStorage.getItem('omok-pid')||''}catch(e){}
 if(!pid){pid=Math.random().toString(36).slice(2,10);try{localStorage.setItem('omok-pid',pid)}catch(e){}}
@@ -233,59 +234,67 @@ const tac=lvl(p,s)>=2||lvl(p,3-s)>=2;
 if(winNow&&!winNow.has(p)){pct=Math.min(pct,30)}
 const kind=loss>=20||(winNow&&!winNow.has(p))?'bad':loss<=2&&(tac||wB-w2>=12)?'good':null;
 return{pct,kind,best:bestM,bw:(s===1?wP:100-wP)/100,depth,nodes,loss:Math.round(loss),wB:Math.round(wB),wP:Math.round(wP)}}
-if(typeof self!=='undefined'&&typeof window==='undefined')self.onmessage=e=>{const{key,mv,p}=e.data;let r;try{r=analyze(mv,p,45000)}catch(x){r={pct:null,kind:null,best:-1}}self.postMessage({key,...r})};
+function evalPos(mv,budget){reset();for(let i=0;i<mv.length;i++)place(mv[i],i%2?2:1);const s=mv.length%2?2:1,si=s-1,oi=1-si;
+if(f5[0]||f5[1])return{wr:0,best:-1};let roots;if(f4[si])return{wr:1,best:[...winPts(si)][0]};if(f4[oi])roots=[...winPts(oi)];else roots=gen(s,12);if(!roots.length)return{wr:.5,best:-1};
+nodes=0;limit=budget;aborted=false;let bestM=roots[0],bestV=0;
+for(let d=1;d<=14;d++){let a=-Infinity,bm=roots[0];for(const m of roots){place(m,s);const v=-search(d-1,-Infinity,-a,3-s,1);unplace(m,s);if(aborted)break;if(v>a){a=v;bm=m}}
+if(aborted)break;bestV=a;bestM=bm;roots=[bm,...roots.filter(x=>x!==bm)];if(Math.abs(a)>WIN-1000)break}
+return{wr:wp(bestV)/100,best:bestM}}
+if(typeof self!=='undefined'&&typeof window==='undefined')self.onmessage=e=>{const{key,mv,nodes:nb}=e.data;let r;try{r=evalPos(mv,nb||60000)}catch(x){r={wr:.5,best:-1}}self.postMessage({key,...r})};
 return analyze}
 
 function rapfiWorker(){
 const N=13;let E=null,out=[];
 const send=c=>{out=[];E.sendCommand(c);return out};
-function lvl(b,p,col){const r=p/N|0,c=p%N;let best=0;for(const[dr,dc]of[[0,1],[1,0],[1,1],[1,-1]]){let n=1,open=0;for(const s of[1,-1]){let rr=r+dr*s,cc=c+dc*s;while(rr>=0&&rr<N&&cc>=0&&cc<N&&b[rr*N+cc]===col){n++;rr+=dr*s;cc+=dc*s}if(rr>=0&&rr<N&&cc>=0&&cc<N&&!b[rr*N+cc])open++}const v=n>=5?4:n===4&&open?3:n===3&&open===2?2:0;if(v>best)best=v}return best}
 function think(mv){const stm=mv.length%2?2:1;let cmd='BOARD';mv.forEach((p,i)=>{const col=i%2?2:1;cmd+=' '+(p%N)+','+(p/N|0)+','+(col===stm?1:2)});cmd+=' DONE';
 send('YXHASHCLEAR');const L=send(cmd);let wr=null,ev=null,best=-1;
 for(const l of L){let m;if(m=/^INFO WINRATE ([\d.eE+-]+)/.exec(l))wr=parseFloat(m[1]);else if(m=/^INFO EVAL (\S+)/.exec(l))ev=m[1];else if(m=/^(\d+),(\d+)$/.exec(l))best=+m[2]*N+ +m[1]}
-if(wr==null&&ev!=null){if(ev[0]==='+'&&ev[1]==='M')wr=1;else if(ev[0]==='-'&&ev[1]==='M')wr=0;else{const v=+ev;wr=isNaN(v)?.5:1/(1+Math.exp(-v/200))}}
-if(ev&&/^\+M/.test(ev))wr=1;if(ev&&/^-M/.test(ev))wr=0;return{wr:wr==null?.5:wr,best}}
+if(ev&&/^\+M/.test(ev))wr=1;else if(ev&&/^-M/.test(ev))wr=0;else if(wr==null&&ev!=null){const v=+ev;wr=isNaN(v)?.5:1/(1+Math.exp(-v/200))}
+return{wr:wr==null?.5:wr,best}}
 self.onmessage=async e=>{const d=e.data;
 if(d.init){try{let simd=false;try{simd=WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11]))}catch(x){}
 if(!simd)throw new Error('no simd');importScripts(d.dir+'rapfi-single-simd128.js');
 E=await self.Rapfi({locateFile:u=>d.dir+(/\.data$/.test(u)?'rapfi.data':u),onReceiveStdout:o=>out.push(o),onReceiveStderr:()=>{},onExit:()=>{},
 wasmMemory:new WebAssembly.Memory({initial:1024,maximum:16384})});
-for(const c of['START 13','INFO RULE 0','INFO THREAD_NUM 1','INFO HASH_SIZE 16384','INFO SHOW_DETAIL 2','INFO TIMEOUT_MATCH 100000000','INFO TIME_LEFT 100000000','INFO TIMEOUT_TURN 2500','INFO MAX_NODE 120000'])send(c);
-self.postMessage({ready:true,simd})}catch(x){self.postMessage({fail:String(x)})}return}
-const{key,mv,p}=d;try{
-const b=new Int8Array(N*N);mv.forEach((q,i)=>b[q]=i%2?2:1);const me=mv.length%2?2:1;
-if(lvl(b,p,me)===4){self.postMessage({key,pct:100,kind:'good',best:p,bw:me===1?1:0});return}
-let winNow=false;for(let q=0;q<N*N;q++)if(!b[q]&&lvl(b,q,me)===4){winNow=true;break}
-const A=think(mv);let wP;
-if(A.best===p)wP=A.wr;else{const B=think([...mv,p]);wP=1-B.wr}
-const loss=Math.max(0,(A.wr-wP)*100);let pct=loss<.05?100:Math.round(Math.max(0,Math.min(100,103.1668*Math.exp(-0.04354*loss)-3.1669)));
-const tac=lvl(b,p,me)>=2||lvl(b,p,3-me)>=2;if(winNow)pct=Math.min(pct,30);
-const kind=loss>=20||winNow?'bad':loss<=2&&(tac||A.best===p&&Math.abs(A.wr-.5)>.25)?'good':null;
-self.postMessage({key,pct,kind,best:A.best,bw:me===1?wP:1-wP,src:'rapfi'})}catch(x){self.postMessage({key,fail:String(x)})}}}
-const RES=new Map();let Q=[],busy=null,W=null,fxPending=null,engineName='';
-function onRes(e){const d=e.data;if(d.ready)return;if(d.fail&&!d.key){useJS();return}
-if(d.fail){useJS();return}busy=null;RES.set(d.key,d);if(d.key===fxPending){fxPending=null;const R=replay(st.mv);if(R.mv.length)fx(R.mv[R.mv.length-1],d)}showAvg();pump()}
-function useJS(){try{if(W)W.terminate()}catch(e){}if(busy){const k=busy;busy=null;Q=Q.filter(j=>j.key!==k);const parts=k.split('|')[1].split(',').map(Number);Q.unshift({key:k,mv:parts.slice(0,-1),p:parts[parts.length-1],i:parts.length-1})}
-try{W=new Worker(URL.createObjectURL(new Blob(['('+omokEngine.toString()+')()'],{type:'text/javascript'})));W.onmessage=onRes;W.onerror=()=>{W=null;busy=null};engineName='기본 엔진'}catch(e){W=null}setEngineTag();pump()}
+for(const c of['START 13','INFO RULE 0','INFO THREAD_NUM 1','INFO HASH_SIZE 32768','INFO SHOW_DETAIL 2','INFO TIMEOUT_MATCH 100000000','INFO TIME_LEFT 100000000','INFO TIMEOUT_TURN '+(d.cap||6000)])send(c);
+const t0=Date.now();send('INFO MAX_NODE 1000');const r=think([84]);self.postMessage({ready:true,ms:Date.now()-t0,wr:r.wr})}catch(x){self.postMessage({fail:String(x)})}return}
+const{key,mv,nodes}=d;try{send('INFO MAX_NODE '+nodes);const r=think(mv);self.postMessage({key,...r})}catch(x){self.postMessage({key,fail:String(x)})}}}
+const POS=new Map(),MR=new Map();let Q=[],busy=null,W=null,fxPending=null,engineName='',NODES=60000;
+const pk=(mv,n)=>st.g+'|'+mv.slice(0,n).join(',');
+function lvlM(b,p,col){const r=p/N|0,c=p%N;let best=0;for(const[dr,dc]of DIRS){let n=1,open=0;for(const s of[1,-1]){let rr=r+dr*s,cc=c+dc*s;while(rr>=0&&rr<N&&cc>=0&&cc<N&&b[rr*N+cc]===col){n++;rr+=dr*s;cc+=dc*s}if(rr>=0&&rr<N&&cc>=0&&cc<N&&!b[rr*N+cc])open++}const v=n>=5?4:n===4&&open?3:n===3&&open===2?2:0;if(v>best)best=v}return best}
+function posKnown(mv,n){const k=pk(mv,n);if(POS.has(k))return POS.get(k);let r=null;if(n===0)r={wr:.5,best:84};else if(replay(mv.slice(0,n)).win)r={wr:0,best:-1};if(r)POS.set(k,r);return r}
+function moveRes(mv,i){const k=pk(mv,i+1);if(MR.has(k))return MR.get(k);const A=posKnown(mv,i),B=posKnown(mv,i+1);if(!A||!B)return null;
+const p=mv[i],me=i%2?2:1,b=new Int8Array(SZ);for(let j=0;j<i;j++)b[mv[j]]=j%2?2:1;
+let winNow=false;for(let q=0;q<SZ;q++)if(!b[q]&&lvlM(b,q,me)===4){winNow=true;break}
+const five=lvlM(b,p,me)===4,wB=A.wr,wP=1-B.wr;let loss=A.best===p||five?0:Math.max(0,(wB-wP)*100);
+let pct=loss<.05?100:Math.round(Math.max(0,Math.min(100,103.1668*Math.exp(-0.04354*loss)-3.1669)));if(winNow&&!five)pct=Math.min(pct,30);
+const tac=lvlM(b,p,me)>=2||lvlM(b,p,3-me)>=2,crit=A.best===p&&Math.abs(wB-.5)>.2;
+const kind=five?'good':(loss>=20||(winNow&&!five))?'bad':loss<=2&&(tac||crit)?'good':null;
+const r={pct,kind,best:A.best};MR.set(k,r);return r}
+function onRes(e){const d=e.data;if(d.ready)return;if(d.fail){useJS();return}busy=null;POS.set(d.key,{wr:d.wr,best:d.best});afterRes();pump()}
+function afterRes(){if(fxPending){const R=replay(st.mv);if(fxPending===pk(R.mv,R.mv.length)){const r=moveRes(R.mv,R.mv.length-1);if(r){fxPending=null;fx(R.mv[R.mv.length-1],r)}}else fxPending=null}showAvg()}
+function requeue(){if(busy){const k=busy;busy=null;const mv=k.split('|')[1];Q.unshift({key:k,mv:mv?mv.split(',').map(Number):[],n:0})}}
+function useJS(){try{if(W)W.terminate()}catch(e){}requeue();W=null;
+try{W=new Worker(URL.createObjectURL(new Blob(['('+omokEngine.toString()+')()'],{type:'text/javascript'})));W.onmessage=onRes;W.onerror=()=>{W=null;busy=null};engineName='기본 엔진';NODES=60000}catch(e){W=null}setEngineTag();pump()}
 function setEngineTag(){const el=$('eng');if(el)el.textContent=engineName?'분석: '+engineName:''}
-function useRapfi(){let to;try{const w=new Worker(URL.createObjectURL(new Blob(['('+rapfiWorker.toString()+')()'],{type:'text/javascript'})));
-w.onmessage=e=>{if(e.data.ready){clearTimeout(to);W=w;W.onmessage=onRes;W.onerror=()=>useJS();engineName='Rapfi'+(e.data.simd?' (SIMD)':'');setEngineTag();pump();return}if(e.data.fail){clearTimeout(to);try{w.terminate()}catch(x){}useJS()}};
-w.onerror=()=>{clearTimeout(to);try{w.terminate()}catch(x){}useJS()};
-to=setTimeout(()=>{try{w.terminate()}catch(x){}useJS()},25000);
-w.postMessage({init:true,dir:new URL('rapfi/',location.href).href});engineName='Rapfi 불러오는 중…';setEngineTag()}catch(e){useJS()}}
-if(ART)useJS();else useRapfi();
-const keyOf=(mv,i)=>st.g+'|'+mv.slice(0,i+1).join(',');
-function want(mv){Q=Q.filter(j=>j.key.startsWith(st.g+'|'));for(let i=0;i<mv.length;i++){const k=keyOf(mv,i);if(!RES.has(k)&&busy!==k&&!Q.some(j=>j.key===k))Q.push({key:k,mv:mv.slice(0,i),p:mv[i],i})}
-Q.sort((a,b)=>b.i-a.i);pump()}
-function pump(){if(busy||!W||!Q.length)return;const j=Q.shift();busy=j.key;W.postMessage({key:j.key,mv:j.mv,p:j.p})}
+function useRapfi(dirs){if(!dirs.length){useJS();return}const[dir,label,nodes]=dirs[0];let to;
+const next=()=>{clearTimeout(to);try{w.terminate()}catch(x){}useRapfi(dirs.slice(1))};let w;
+try{w=new Worker(URL.createObjectURL(new Blob(['('+rapfiWorker.toString()+')()'],{type:'text/javascript'})));
+w.onmessage=e=>{if(e.data.ready){clearTimeout(to);W=w;W.onmessage=onRes;W.onerror=()=>useJS();engineName=label;NODES=nodes;setEngineTag();pump();return}if(e.data.fail)next()};
+w.onerror=next;to=setTimeout(next,60000);
+w.postMessage({init:true,dir:new URL(dir,location.href).href});engineName=label+' 불러오는 중…';setEngineTag()}catch(e){next()}}
+if(ART)useJS();else useRapfi([['rapfi/nnue/','Rapfi 신경망',RAPFI_NNUE_NODES],['rapfi/','Rapfi 기본 평가',RAPFI_CL_NODES]]);
+function want(mv){Q=Q.filter(j=>j.key.startsWith(st.g+'|'));for(let n=mv.length;n>=0;n--){const k=pk(mv,n);if(!posKnown(mv,n)&&busy!==k&&!Q.some(j=>j.key===k))Q.push({key:k,mv:mv.slice(0,n),n})}
+Q.sort((a,b)=>b.n-a.n);pump()}
+function pump(){if(busy||!W||!Q.length)return;const j=Q.shift();if(POS.has(j.key))return pump();busy=j.key;W.postMessage({key:j.key,mv:j.mv,nodes:NODES})}
 function evalBar(){const R=replay(st.mv),bar=$('ebar');if(!bar)return;let bw=.5,pend=false;
-if(R.win)bw=R.win.c===1?1:0;else if(st.to)bw=st.to===1?0:1;else if(R.mv.length){let found=false;for(let i=R.mv.length-1;i>=0;i--){const r=RES.get(keyOf(R.mv,i));if(r&&typeof r.bw==='number'){bw=r.bw;found=true;pend=i<R.mv.length-1;break}}if(!found)pend=true;else if(!RES.get(keyOf(R.mv,R.mv.length-1)))pend=true}
+if(R.win)bw=R.win.c===1?1:0;else if(st.to)bw=st.to===1?0:1;else{for(let n=R.mv.length;n>=0;n--){const r=posKnown(R.mv,n);if(r){const stm=n%2?2:1;bw=stm===1?r.wr:1-r.wr;pend=n<R.mv.length;break}}}
 const mc=myColor(R),flip=mode==='online'&&mc===2;bar.classList.toggle('flip',flip);bar.classList.toggle('pend',pend&&!!W);
 const wPct=Math.round((1-bw)*100),bPct=100-wPct;$('ew').style.height=wPct+'%';bar.style.setProperty('--mid',(flip?bPct:wPct)+'%');
-const top=flip?{t:'흑',v:bPct,c:'#fff'}:{t:'백',v:wPct,c:'#222'},bot=flip?{t:'백',v:wPct,c:'#222'}:{t:'흑',v:bPct,c:'#fff'};
+const top=flip?{v:bPct,c:'#fff'}:{v:wPct,c:'#222'},bot=flip?{v:wPct,c:'#222'}:{v:bPct,c:'#fff'};
 $('elt').textContent=top.v;$('elt').style.color=top.v>=8?top.c:(top.c==='#fff'?'#222':'#fff');$('elb').textContent=bot.v;$('elb').style.color=bot.v>=8?bot.c:(bot.c==='#fff'?'#222':'#fff');
 bar.title='흑 '+bPct+'% · 백 '+wPct+'%'}
-function showAvg(){evalBar();const R=replay(st.mv);for(const col of[1,2]){const xs=[];let pend=0;R.mv.forEach((_,i)=>{if(i%2!==col-1)return;const r=RES.get(keyOf(R.mv,i));if(r&&r.pct!=null)xs.push(r.pct);else if(!r)pend++});
+function showAvg(){evalBar();const R=replay(st.mv);for(const col of[1,2]){const xs=[];let pend=0;R.mv.forEach((_,i)=>{if(i%2!==col-1)return;const r=moveRes(R.mv,i);if(r&&r.pct!=null)xs.push(r.pct);else if(!r)pend++});
 $('a'+col).textContent=!W?'':xs.length?''+Math.round(xs.reduce((a,b)=>a+b,0)/xs.length)+'%'+(pend?' …':''):pend?'…':''}}
 let prevG=-1,prevLen=-1,fxT=0;
 function fx(p,{pct,kind,best}){if(pct==null)return;const bd=$('board'),d=document.createElement('div'),col=kind==='good'?'#2f7bff':kind==='bad'?'#ff2d2d':'#ffffff';
@@ -437,7 +446,7 @@ R.mv.forEach((p,i)=>{const x=10+p%N*10,y=10+(p/N|0)*10;h+=`<circle cx="${x+.5}" 
 const last=R.mv[R.mv.length-1];if(last!==undefined&&!R.win)h+=`<circle cx="${10+last%N*10}" cy="${10+(last/N|0)*10}" r="1.3" fill="var(--acc)"/>`;
 if(ghost>=0&&!R.b[ghost]){const t=R.mv.length%2;h+=`<circle cx="${10+ghost%N*10}" cy="${10+(ghost/N|0)*10}" r="4.5" fill="url(#${t?'gw':'gb'})" opacity=".5"/>`}
 svg.innerHTML=h;want(R.mv);
-if(st.g===prevG&&R.mv.length===prevLen+1){const k=keyOf(R.mv,R.mv.length-1),r=RES.get(k);if(r)fx(R.mv[R.mv.length-1],r);else fxPending=k}prevG=st.g;prevLen=R.mv.length;
+if(st.g===prevG&&R.mv.length===prevLen+1){const r=moveRes(R.mv,R.mv.length-1);if(r)fx(R.mv[R.mv.length-1],r);else fxPending=pk(R.mv,R.mv.length)}prevG=st.g;prevLen=R.mv.length;
 showAvg();return R}
 
 function render(){const R=draw(),turn=R.mv.length%2?2:1,mc=myColor(R),S=$('status'),H=$('hint'),on=mode==='online';
