@@ -154,6 +154,7 @@ class ReadyService : AccessibilityService() {
     private var watcher: View? = null
     private var lastUserDown = 0L
     private var lastTickLog = 0L
+    private var coreEnemyAt = 0L
     private var corePlan = ""
     @Volatile private var coreMap = ""
     private var lastMapName = 0L
@@ -796,6 +797,13 @@ class ReadyService : AccessibilityService() {
             }
             Core.State.BATTLE -> {
                 if (!battle && joySaved) { battle = true; joyStatus = "게임 중" }
+                // 상대 표시: 두뇌가 모델+색으로 찾아 이어 붙인(추적한) 위치를 그대로 씀
+                if (enemyOn && playing) {
+                    coreEnemyAt = SystemClock.uptimeMillis()
+                    val size = (resources.displayMetrics.heightPixels.coerceAtMost(resources.displayMetrics.widthPixels)) * 0.10f
+                    fx?.setEnemies(r.enemies.map { (x, y) -> x.toInt() to y.toInt() }, size, lerpMs = 35f, missLimit = 2, needHits = 1)
+                    if (enemyCount != r.enemies.size) { enemyCount = r.enemies.size; updateUi() }
+                }
             }
             else -> {}
         }
@@ -818,7 +826,7 @@ class ReadyService : AccessibilityService() {
         }
         if (autoOn) fx?.auto = FxView.AutoViz(
             r.selfX, r.selfY, r.keep, r.dir, r.path.lastOrNull(),
-            r.bushCells, r.gasCells, coreMode, r.path, r.bushEdges
+            r.bushCells, r.gasCells, coreMode, r.path, r.bushEdges, r.trail
         )
         updateUi()
     }
@@ -842,6 +850,7 @@ class ReadyService : AccessibilityService() {
     /** 실시간 캡처 결과 (약 30번/초) */
     fun onRealtimeEnemies(foes: List<Pair<Int, Int>>, size: Float) = safe("실시간상대") {
         if (!enemyOn || !inGame || !playing) { fx?.setEnemies(emptyList(), 0f); return@safe }
+        if (SystemClock.uptimeMillis() - coreEnemyAt < 400) return@safe   // 두뇌의 추적 결과를 쓰는 중
         val changed = enemyCount != foes.size
         enemyCount = foes.size
         fx?.setEnemies(foes, size, lerpMs = 45f, missLimit = 4, needHits = 4)

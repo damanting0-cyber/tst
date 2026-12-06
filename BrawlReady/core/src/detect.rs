@@ -353,3 +353,41 @@ pub fn afk_warning(f: &Frame, vl: usize, vr: usize) -> f32 {
 }
 
 pub const AFK_WARNING: f32 = 0.03;
+
+// ───────── 내 캐릭터 찾기 ─────────
+
+/// 내 캐릭터 위치. 내 머리 위에는 초록 체력바 바로 아래에 주황 탄약 칸이 붙어 있음 (상대·팀원에는 탄약 칸 없음).
+/// 맵 가장자리에서는 카메라가 멈춰서 캐릭터가 화면 가운데에 없으므로 이걸로 찾음.
+/// 돌려주는 값: 캐릭터 몸 가운데 (체력바보다 0.092H 아래). 녹화 영상·캡처에서 확인.
+pub fn self_bar(f: &Frame, vl: usize, vr: usize) -> Option<(f32, f32)> {
+    let h = f.h as f32;
+    let green = |x: usize, y: usize| { let (r, g, b) = f.rgb(x, y); g > 200 && g - r > 60 && g - b > 100 };
+    let orange = |x: usize, y: usize| { let (r, g, b) = f.rgb(x, y); r > 190 && g > 95 && g < 175 && b < 130 && r - b > 90 };
+    let minw = (h * 0.05) as usize; let maxw = (h * 0.16) as usize;
+    let (k0, k1) = ((h * 0.006) as usize, (h * 0.025) as usize);
+    let mut best: Option<(f32, f32, f32)> = None;
+    let mut y = (h * 0.08) as usize;
+    while y < (h * 0.85) as usize {
+        let mut x = vl; let mut run = 0usize; let mut gap = 0usize;
+        while x <= vr {
+            let g = x < vr && green(x, y);
+            if g { run += 1 + gap; gap = 0; } else if run > 0 && gap < 3 { gap += 1; } else {
+                if run >= minw && run <= maxw {
+                    let (s, e) = (x - gap - run, x - gap);
+                    // 바로 아래에 주황 탄약 칸
+                    let mut ok = 0.0f32;
+                    for k in k0..k1 {
+                        if y + k >= f.h { break; }
+                        let mut c = 0; let mut n = 0; let mut xx = s; while xx < e { if orange(xx, y + k) { c += 1; } n += 1; xx += 2; }
+                        ok = ok.max(c as f32 / n.max(1) as f32);
+                    }
+                    if ok > 0.4 && best.map_or(true, |b| ok > b.2) { best = Some(((s + e) as f32 / 2.0, y as f32 + h * 0.092, ok)); }
+                }
+                run = 0; gap = 0;
+            }
+            x += 1;
+        }
+        y += 2;
+    }
+    best.map(|b| (b.0, b.1))
+}

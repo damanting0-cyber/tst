@@ -28,6 +28,8 @@ pub fn encode(o: &brain::Output) -> Vec<f32> {
     // 미리 짠 조이스틱 순서: 구간수, (각도, 초)…, 지금 구간, 남은 초, 잠수경고
     v.push(o.plan.len() as f32); for &(a, t) in &o.plan { v.push(a); v.push(t); }
     v.push(o.plan_idx as f32); v.push(o.plan_left); v.push(o.afk as i32 as f32);
+    // 지나온 길: 개수, (x, y)…
+    v.push(o.trail.len() as f32); for &(x, y) in &o.trail { v.push(x); v.push(y); }
     v
 }
 

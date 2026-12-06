@@ -83,7 +83,9 @@ class FxView(ctx: Context) : View(ctx) {
         val dir: Double?, val target: Pair<Float, Float>?,
         val cells: List<FloatArray>, val gasCells: List<FloatArray>, val mode: String,
         val path: List<Pair<Float, Float>>,
-        val edges: List<FloatArray> = emptyList()
+        val edges: List<FloatArray> = emptyList(),
+        /** 지나온 길 (화면 좌표, 오래된 것부터) */
+        val trail: List<Pair<Float, Float>> = emptyList()
     )
     var auto: AutoViz? = null
         set(v) { field = v; postInvalidateOnAnimation() }
@@ -109,8 +111,15 @@ class FxView(ctx: Context) : View(ctx) {
     }
 
     private val pathLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; color = Color.rgb(255, 230, 90); strokeWidth = 4f * density
+        style = Paint.Style.STROKE; color = Color.rgb(255, 230, 90); strokeWidth = 3.5f * density
         strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val pathGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = Color.argb(70, 255, 230, 90); strokeWidth = 12f * density
+        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val trailLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = Color.WHITE; strokeWidth = 3f * density; strokeCap = Paint.Cap.ROUND
     }
     private val gasCell = Paint().apply { color = Color.argb(70, 190, 80, 255) }
 
@@ -119,13 +128,29 @@ class FxView(ctx: Context) : View(ctx) {
         // 부쉬: 칸은 연하게 채우고, 붙어 있는 칸끼리는 하나로 보이게 바깥 테두리만 그림
         for (r in a.cells) c.drawRect(r[0], r[1], r[2], r[3], bushFill)
         for (e in a.edges) c.drawLine(e[0], e[1], e[2], e[3], bushPaint)
-        // 미리 짠 경로: 노란 선 + 칸마다 점, 끝(목표)은 큰 원
-        if (a.path.size >= 2) {
+        // 지나온 길: 오래될수록 흐려지는 흰 선
+        if (a.trail.size >= 2) {
+            val n = a.trail.size
+            for (k in 1 until n) {
+                trailLine.alpha = (30 + 170 * k / n)
+                c.drawLine(a.trail[k - 1].first, a.trail[k - 1].second, a.trail[k].first, a.trail[k].second, trailLine)
+            }
+        }
+        // 미리 짠 경로: 내 위치에서 시작하는 부드러운 곡선 (칸 꺾임을 둥글게), 바깥에 은은한 빛
+        if (a.path.isNotEmpty()) {
+            val pts = ArrayList<Pair<Float, Float>>(a.path.size + 1)
+            pts.add(a.selfX to a.selfY); pts.addAll(a.path)
             val p = android.graphics.Path()
-            p.moveTo(a.path[0].first, a.path[0].second)
-            for (k in 1 until a.path.size) p.lineTo(a.path[k].first, a.path[k].second)
+            p.moveTo(pts[0].first, pts[0].second)
+            if (pts.size == 2) p.lineTo(pts[1].first, pts[1].second) else {
+                for (k in 1 until pts.size - 1) {
+                    val mx = (pts[k].first + pts[k + 1].first) / 2f; val my = (pts[k].second + pts[k + 1].second) / 2f
+                    p.quadTo(pts[k].first, pts[k].second, mx, my)
+                }
+                p.lineTo(pts.last().first, pts.last().second)
+            }
+            c.drawPath(p, pathGlow)
             c.drawPath(p, pathLine)
-            for (k in 1 until a.path.size) c.drawCircle(a.path[k].first, a.path[k].second, 3.5f * density, pathDot)
         }
         a.target?.let { (tx, ty) -> c.drawCircle(tx, ty, 12f * density, selfRing) }
         c.drawCircle(a.selfX, a.selfY, 10f * density, selfRing)                              // 내 위치 (화면 가운데)

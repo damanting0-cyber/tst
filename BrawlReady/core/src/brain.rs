@@ -39,6 +39,8 @@ pub struct Output {
     pub plan_idx: usize,
     pub plan_left: f32,
     pub afk: bool,
+    /// 지나온 길 (화면 좌표, 오래된 것부터)
+    pub trail: Vec<(f32, f32)>,
 }
 
 pub struct Brain {
@@ -93,6 +95,13 @@ pub struct Brain {
     dets: Vec<(u8, [f32; 4], f32)>,
     dets_at: u64,
     prev_enemy: Option<(f32, f32, u64)>,
+    /// 내 캐릭터 화면 위치 (체력바+탄약 칸으로 찾음), 마지막으로 찾은 시각
+    self_pos: Option<(f32, f32, u64)>,
+    /// 상대 추적: (월드 x, y, 속도 x, y, 마지막 본 시각, 본 횟수)
+    tracks: Vec<(f32, f32, f32, f32, u64, u32)>,
+    /// 지나온 길 (월드 좌표)
+    trail: Vec<(f32, f32)>,
+    trail_at: u64,
     enemy_v: (f32, f32),
 }
 
@@ -110,14 +119,14 @@ impl Brain {
             cam: (0.0, 0.0), cw: 0.0, ch: 0.0, cells: HashMap::new(), grid_off: None, prev_thumb: None, last_shift: (0, 0),
             goal: None, goal_kind: Goal::None, path: vec![], last_plan: 0, wait_since: 0, wiggle: 0, reject: vec![], arrived_at: 0, now: 0,
             move_check: (0, (0.0, 0.0)), blocked: vec![], track_ok: false, plan: vec![], plan_t0: 0, plan_cam0: (0.0, 0.0), plan_dirty: false, speed: 2.4, speed_meas: (0, (0.0, 0.0)), afk_until: 0,
-            maps: vec![], map: None, obs_acc: HashMap::new(), cur_obs: vec![], last_ident: 0, map_bad: 0, dets: vec![], dets_at: 0, prev_enemy: None, enemy_v: (0.0, 0.0),
+            maps: vec![], map: None, obs_acc: HashMap::new(), cur_obs: vec![], last_ident: 0, map_bad: 0, dets: vec![], dets_at: 0, self_pos: None, tracks: vec![], trail: vec![], trail_at: 0, prev_enemy: None, enemy_v: (0.0, 0.0),
         }
     }
 
     pub fn reset_map(&mut self) {
         self.cam = (0.0, 0.0); self.cells.clear(); self.grid_off = None; self.prev_thumb = None; self.last_shift = (0, 0); self.blocked.clear(); self.move_check = (0, (0.0, 0.0)); self.map = None; self.obs_acc.clear(); self.cur_obs.clear(); self.map_bad = 0;
         self.goal = None; self.goal_kind = Goal::None; self.path.clear(); self.wait_since = 0;
-        self.prev_enemy = None; self.enemy_v = (0.0, 0.0); self.bush_hist.clear();
+        self.prev_enemy = None; self.enemy_v = (0.0, 0.0); self.bush_hist.clear(); self.self_pos = None; self.tracks.clear(); self.trail.clear();
     }
 
     pub fn state(&self) -> State { self.state }
@@ -142,8 +151,9 @@ impl Brain {
     fn cell(&self, i: i32, j: i32) -> Option<&Cell> { self.cells.get(&(i, j)) }
     fn map_at(&self, i: i32, j: i32) -> Option<u8> { self.map.map(|(k, ox, oy)| self.maps[k].at(i + ox, j + oy)) }
     fn is_bush(&self, i: i32, j: i32) -> bool {
-        if let Some(m) = self.map_at(i, j) { return m == mapdb::BUSH; }
-        self.cell(i, j).map_or(false, |c| c.seen >= 1 && c.bush >= 0.5)
+        // 화면에서 직접 본 부쉬는 맵 파일과 상관없이 부쉬 (맵을 잘못 골랐거나 조금 어긋나도 눈앞 부쉬는 놓치지 않게)
+        if self.cell(i, j).map_or(false, |c| c.seen >= 1 && c.bush >= 0.5) { return true; }
+        self.map_at(i, j) == Some(mapdb::BUSH)
     }
     fn is_wall(&self, i: i32, j: i32) -> bool {
         if let Some(m) = self.map_at(i, j) { return m == mapdb::WALL || m == mapdb::WATER; }
@@ -179,14 +189,27 @@ impl Brain {
         let mut out = Output {
             state: self.state, in_bush: false, dir: None, self_xy: (0.0, 0.0), keep: 0.0, mode: Mode::Idle,
             play, enemies: vec![], path: vec![], bush_cells: vec![], gas_cells: vec![], bush_edges: vec![],
-            plan: vec![], plan_idx: 0, plan_left: 0.0, afk: false,
+            plan: vec![], plan_idx: 0, plan_left: 0.0, afk: false, trail: vec![],
         };
         if self.state != State::Battle { return out; }
 
         let h = f.h as f32;
         let (vl, vr) = detect::viewport(f);
         self.cw = h * 0.0722; self.ch = h * 0.0625;   // 실제 타일 한 칸
-        let (sx, sy) = ((vl + vr) as f32 / 2.0, h * 0.5);
+        // 내 캐릭터: 보통 화면 가운데지만 맵 가장자리에서는 카메라가 멈춰 가운데가 아님 → 체력바+탄약 칸으로 찾음
+        let center = ((vl + vr) as f32 / 2.0, h * 0.5);
+        let model_self = if now.saturating_sub(self.dets_at) < 400 {
+            self.dets.iter().filter(|d| d.0 == DET_PLAYER).map(|d| ((d.1[0] + d.1[2]) / 2.0, (d.1[1] + d.1[3]) / 2.0))
+                .min_by(|a, b| ((a.0 - center.0).hypot(a.1 - center.1)).partial_cmp(&(b.0 - center.0).hypot(b.1 - center.1)).unwrap_or(Ordering::Equal))
+        } else { None };
+        match detect::self_bar(f, vl, vr).or(model_self) {
+            Some(p) => {
+                let q = match self.self_pos { Some((x, y, _)) if (x - p.0).hypot(y - p.1) < h * 0.15 => (x * 0.4 + p.0 * 0.6, y * 0.4 + p.1 * 0.6), _ => p };
+                self.self_pos = Some((q.0, q.1, now));
+            }
+            None => if self.self_pos.map_or(false, |s| now - s.2 > 1500) { self.self_pos = None; },
+        }
+        let (sx, sy) = self.self_pos.map_or(center, |s| (s.0, s.1));
         out.self_xy = (sx, sy);
 
         // 부쉬 안: 캐릭터 명암 (최근 5장 중 다수결)
@@ -231,6 +254,14 @@ impl Brain {
         self.remember(vl, vr, f.h, sx, sy, &ter);
         let me = self.to_cell(sx, sy);
         self.locate_on_map(now);
+        // 지나온 길: 0.12초마다 월드 위치를 남김 (최근 200개)
+        let wpos = (sx + self.cam.0, sy + self.cam.1);
+        if now - self.trail_at >= 120 {
+            self.trail_at = now;
+            if self.trail.last().map_or(true, |l| (l.0 - wpos.0).hypot(l.1 - wpos.1) > h * 0.004) { self.trail.push(wpos); }
+            if self.trail.len() > 200 { self.trail.remove(0); }
+        }
+        out.trail = self.trail.iter().map(|&(x, y)| (x - self.cam.0, y - self.cam.1)).collect();
         // 내 자리(화면에서 캐릭터에 가려 직접 못 보는 칸): 부쉬 안이면 부쉬, 밖이면 부쉬 아님으로 바로 고침
         for a in -1..=1 { for bb in -1..=1 {
             let c = self.cells.entry((me.0 + a, me.1 + bb)).or_default();
@@ -240,15 +271,18 @@ impl Brain {
 
         let keep = h * keep_ratio * if in_bush { 0.6 } else { 1.0 };
         out.keep = keep;
-        // 상대: 인식 모델이 있으면 모델 결과(상자 가운데 아래쪽 = 발밑), 없으면 빨간 체력바
-        let enemies: Vec<(f32, f32)> = if model {
-            self.dets.iter().filter(|d| d.0 == DET_ENEMY).map(|d| {
-                // 모델이 체력바만 잡은 납작한 상자면 캐릭터는 그 아래쪽
+        // 상대: 모델 + 빨간 체력바를 합쳐서 찾고, 프레임 사이를 이어 추적 (잠깐 놓쳐도 0.6초는 예상 위치로 유지)
+        let mut raw: Vec<(f32, f32)> = detect::enemies(f, vl, vr);
+        if model {
+            for d in self.dets.iter().filter(|d| d.0 == DET_ENEMY) {
                 let bh = d.1[3] - d.1[1];
-                let y = if bh < h * 0.05 { d.1[3] + h * 0.06 } else { d.1[1] + bh * 0.75 };
-                ((d.1[0] + d.1[2]) / 2.0, y)
-            }).collect()
-        } else { detect::enemies(f, vl, vr) };
+                // 모델이 체력바만 잡은 납작한 상자면 캐릭터는 그 아래쪽
+                let p = ((d.1[0] + d.1[2]) / 2.0, if bh < h * 0.05 { d.1[3] + h * 0.06 } else { d.1[1] + bh * 0.75 });
+                if !raw.iter().any(|q| (q.0 - p.0).hypot(q.1 - p.1) < h * 0.07) { raw.push(p); }
+            }
+        }
+        raw.retain(|p| (p.0 - sx).hypot(p.1 - sy) > h * 0.05);   // 내 캐릭터는 제외
+        let enemies = self.track_enemies(&raw, now, h);
         let foe = enemies.iter().cloned().min_by(|a, b| {
             ((a.0 - sx).hypot(a.1 - sy)).partial_cmp(&(b.0 - sx).hypot(b.1 - sy)).unwrap_or(Ordering::Equal)
         });
@@ -270,10 +304,11 @@ impl Brain {
         let in_danger = self.danger(me.0, me.1);
         let goal_bad = match self.goal {
             None => true,
-            Some(g) => self.danger(g.0, g.1) || self.is_wall(g.0, g.1) || (self.goal_kind == Goal::Bush && !self.is_bush(g.0, g.1)),
+            // 짜 둔 경로를 따라가는 중에는 맵 맞추기가 조금 흔들려도 목표를 안 바꿈 (위험·벽일 때만)
+            Some(g) => self.danger(g.0, g.1) || (self.plan.is_empty() && (self.is_wall(g.0, g.1) || (self.goal_kind == Goal::Bush && !self.is_bush(g.0, g.1)))),
         };
         // 내가 경로에서 2칸 넘게 벗어나면(직접 움직였을 때) 즉시 다시 계획
-        let off_path = self.path.first().map_or(false, |&p| ((p.0 - me.0).abs().max((p.1 - me.1).abs())) > 3);
+        let off_path = self.path.first().map_or(false, |&p| ((p.0 - me.0).abs().max((p.1 - me.1).abs())) > 4);
         let mut mode;
         if in_danger && self.goal_kind != Goal::Safe {
             self.pick_goal(me, Goal::Safe, foe_cell, now); mode = Mode::Gas;
@@ -289,7 +324,7 @@ impl Brain {
             self.pick_goal(me, Goal::Bush, foe_cell, now); mode = Mode::ToBush;
             // 아는 부쉬가 없으면 그냥 서 있지 않고 아직 못 본 쪽으로 돌아다니며 찾음
             if self.goal.is_none() { self.pick_goal(me, Goal::Explore, foe_cell, now); mode = Mode::Search; }
-        } else if self.goal_kind == Goal::Explore && !in_bush && now - self.last_plan > 1000 {
+        } else if self.goal_kind == Goal::Explore && !in_bush && self.plan.is_empty() && now - self.last_plan > 1000 {
             // 돌아다니는 중에도 1초마다 부쉬가 새로 보였는지 확인
             let keep_goal = (self.goal, self.path.clone());
             self.pick_goal(me, Goal::Bush, foe_cell, now);
@@ -300,7 +335,7 @@ impl Brain {
             }
         } else {
             // 경로는 한 번 짜면 그대로 따라감 (어긋났을 때만 다시 짬 — 아래 '순서 따라가기')
-            if self.goal_kind == Goal::Flee && now - self.last_plan > 1500 {
+            if self.goal_kind == Goal::Flee && now - self.last_plan > 2500 {
                 // 상대는 움직이므로 1.5초마다 피할 곳을 다시 정함
                 self.pick_goal(me, Goal::Flee, foe_cell, now);
             } else if let Some(g) = self.goal { if off_path || (self.path.is_empty() && self.plan.is_empty()) { self.plan_to(me, g, foe_cell, now); } }
@@ -466,7 +501,8 @@ impl Brain {
             }
         }
         let off = (ax - ex).hypot(ay - ey);
-        let replan = self.track_ok && el > 700 && off > 1.3 && now - self.last_plan > 600;
+        // 짜 둔 경로는 끝까지 그대로 감. 2.5칸 넘게 크게 어긋났을 때만 다시 짬
+        let replan = self.track_ok && el > 700 && off > 2.5 && now - self.last_plan > 600;
         match cur {
             Some((i, a, left)) => (Some(a), replan, Some((i, left))),
             None => { self.plan.clear(); (None, false, None) }
@@ -518,6 +554,36 @@ impl Brain {
     /// 기억한 칸: ((i, j), 부쉬, 벽) — 맵 맞추기용
     pub fn known_cells(&self) -> Vec<((i32, i32), bool, bool)> {
         self.cells.iter().filter(|(_, c)| c.seen >= 1).map(|(&k, c)| (k, c.bush >= 0.5, c.wall >= 0.5)).collect()
+    }
+
+    /// 상대 추적. 화면 좌표 → 월드(카메라 더함)로 이어 붙이고, 2번 이상 본 것만 내보냄
+    fn track_enemies(&mut self, raw: &[(f32, f32)], now: u64, h: f32) -> Vec<(f32, f32)> {
+        let cam = self.cam;
+        let mut used = vec![false; raw.len()];
+        for t in self.tracks.iter_mut() {
+            let dt = ((now - t.4) as f32 / 1000.0).min(0.6);
+            let (px, py) = (t.0 + t.2 * dt, t.1 + t.3 * dt);
+            let mut best: Option<(usize, f32)> = None;
+            for (k, p) in raw.iter().enumerate() {
+                if used[k] { continue; }
+                let d = (p.0 + cam.0 - px).hypot(p.1 + cam.1 - py);
+                if d < h * 0.12 && best.map_or(true, |b| d < b.1) { best = Some((k, d)); }
+            }
+            if let Some((k, _)) = best {
+                used[k] = true;
+                let (wx, wy) = (raw[k].0 + cam.0, raw[k].1 + cam.1);
+                let dt = ((now - t.4) as f32 / 1000.0).clamp(0.02, 0.6);
+                t.2 = t.2 * 0.6 + (wx - t.0) / dt * 0.4; t.3 = t.3 * 0.6 + (wy - t.1) / dt * 0.4;
+                t.0 = t.0 * 0.3 + wx * 0.7; t.1 = t.1 * 0.3 + wy * 0.7;
+                t.4 = now; t.5 += 1;
+            }
+        }
+        for (k, p) in raw.iter().enumerate() { if !used[k] { self.tracks.push((p.0 + cam.0, p.1 + cam.1, 0.0, 0.0, now, 1)); } }
+        self.tracks.retain(|t| now - t.4 < 600);
+        self.tracks.iter().filter(|t| t.5 >= 2).map(|t| {
+            let dt = ((now - t.4) as f32 / 1000.0).min(0.3);
+            (t.0 + t.2 * dt - cam.0, t.1 + t.3 * dt - cam.1)
+        }).collect()
     }
 
     /// 인식 모델 결과 넣기
