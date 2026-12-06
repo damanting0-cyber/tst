@@ -156,6 +156,7 @@ class ReadyService : AccessibilityService() {
     private var lastTickLog = 0L
     private var coreEnemyAt = 0L
     private var lastCapAsk = 0L
+    private var lastDirAt = 0L
     private var corePlan = ""
     @Volatile private var coreMap = ""
     private var lastMapName = 0L
@@ -639,7 +640,7 @@ class ReadyService : AccessibilityService() {
             addView(grip); addView(icAuto); addView(icEnemy); addView(icRoute); addView(icSet); addView(close)
         }
 
-        autoStatus = label("", 11f, 0xFF9A9A9A.toInt()).apply { setPadding(dp(4), dp(6), dp(4), 0); isSingleLine = false; maxLines = 7 }
+        autoStatus = label("", 11f, 0xFF9A9A9A.toInt()).apply { setPadding(dp(4), dp(6), dp(4), 0); isSingleLine = false; maxLines = 9 }
 
         // 설정(슬라이더) — 슬라이더 아이콘을 누르면 펼쳐짐
         val r0 = prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT)
@@ -792,12 +793,6 @@ class ReadyService : AccessibilityService() {
                     Core.State.OVER -> "패배 · 대기"
                     else -> "로비 · 대기"
                 }
-                // 실시간 화면(1초 30장)이 꺼져 있으면 로비에서 다시 허용을 요청 (1분에 한 번). 1초 3장으로는 위치 추적이 자꾸 끊김
-                if (r.state == Core.State.LOBBY && autoOn && !CaptureService.running && !prefs.getBoolean("test_no_capture", false) &&
-                    SystemClock.uptimeMillis() - lastCapAsk > 60_000) {
-                    lastCapAsk = SystemClock.uptimeMillis()
-                    safe("실시간재요청") { startActivity(Intent(this, CaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                }
                 fx?.auto = null
                 updateUi()
                 return@safe
@@ -818,6 +813,7 @@ class ReadyService : AccessibilityService() {
         if (!autoOn) { updateUi(); return@safe }
         lastAutoFrame = SystemClock.uptimeMillis()
         autoDir = r.dir
+        if (r.dir != null) lastDirAt = SystemClock.uptimeMillis()
         if (SystemClock.uptimeMillis() - lastMapName > 1000) { lastMapName = SystemClock.uptimeMillis(); Thread { coreMap = Core.mapName() }.start() }
         coreMode = r.mode + (if (r.inBush) " · 부쉬 안" else "") + (if (r.afk) " · 잠수 경고 감지" else "")
         corePlan = if (r.plan.isEmpty()) "" else {
@@ -870,27 +866,32 @@ class ReadyService : AccessibilityService() {
         icRoute?.active = autoOn
         keepLabel?.text = "상대와 거리  화면 높이의 ${prefs.getInt(KEY_KEEP, KEEP_DEFAULT)}%"
         icSet?.active = settingsBox?.visibility == View.VISIBLE
+        // 상태: 한 줄에 한 가지씩, 짧게
         val parts = ArrayList<String>()
-        if (running) parts.add(if (foundNow) "플레이 버튼 발견 · ${tapDone}회" else "플레이 찾는 중 · ${tapDone}회")
-        if (spinOn) parts.add(if (spinActive) "도는 중" else joyStatus)
-        if (autoOn) parts.add(if (battle) "자동: $coreMode · 부쉬 ${coreBushCells}칸" else "자동: $joyStatus")
-        if (autoOn && battle) parts.add(
-            (if (spinActive) "조이스틱 누름" else "조이스틱 안 누름") +
-                (autoDir?.let { " · 방향 ${Math.toDegrees(it).toInt()}°" } ?: " · 멈춤") + " · 조작 ${gestOk}/${gestCut}"
-        )
-        if (autoOn && battle && corePlan.isNotEmpty()) parts.add(corePlan)
-        if (autoOn && !CaptureService.running) parts.add("화면 읽기 1초 3번 — 실시간이 꺼져 위치가 부정확해요 (로비에서 허용 창이 뜨면 '시작')")
-        if (autoOn && battle) parts.add(if (!Vision.ready) "인식 모델: 없음 (색으로 판단)" else
-            "인식 모델: ${Vision.lastMs}ms · 상대 ${Vision.last.count { it.cls == 4 }} · 독 ${Vision.last.count { it.cls == 3 }} · 부쉬 ${Vision.last.count { it.cls == 0 }}")
-        if (autoOn && battle) parts.add(if (coreMap.isNotEmpty()) "맵: $coreMap" else "맵 찾는 중 (${Core.mapCount}개 중)")
-        if (enemyOn) {
-            parts.add("상대 ${enemyCount}명" + if (CaptureService.running) " · 실시간" else " · 1초 3번")
-            parts.add(if (BrawlerDb.list.isEmpty()) BrawlerDb.status else if (foeNames.isNotEmpty()) "상대 브롤러: $foeNames" else BrawlerDb.status)
+        if (running) parts.add("▶ 자동 플레이  " + (if (foundNow) "버튼 찾음" else "버튼 기다리는 중") + " · ${tapDone}회 누름")
+        if (autoOn) {
+            val game = when {
+                battle -> "전투 중"
+                joyStatus.isNotEmpty() -> joyStatus
+                else -> "대기"
+            }
+            parts.add("🎮 게임  $game")
+            if (battle) {
+                parts.add("🧭 지금  $coreMode" + if (corePlan.isNotEmpty()) "\n      $corePlan" else "")
+                parts.add("🕹 조이스틱  " + (if (spinActive) (autoDir?.let { "${Math.toDegrees(it).toInt()}° 로 미는 중" } ?: "잡고 멈춤") else "손 뗌"))
+                parts.add("🗺 맵  " + (if (coreMap.isNotEmpty()) coreMap else "찾는 중 (${Core.mapCount}개 중)"))
+            }
+            parts.add("📷 화면  " + if (CaptureService.running) "실시간 ${CaptureService.fps}장/초" else "1초 3장 — 실시간을 켜야 정확해요")
         }
-        autoStatus?.text = if (parts.isEmpty()) "자동 플레이 · 빙글 · 상대 표시 · 설정" else parts.joinToString("  ·  ")
+        if (enemyOn) {
+            parts.add("🎯 상대  ${enemyCount}명" + if (foeNames.isNotEmpty()) " · $foeNames" else "")
+            if (BrawlerDb.list.isEmpty()) parts.add("      ${BrawlerDb.status}")
+        }
+        autoStatus?.text = if (parts.isEmpty()) "자동 플레이 · 상대 표시 · 자동 이동 · 설정" else parts.joinToString("\n")
 
         fx?.let {
-            val searching = driving && inGame && playing && !spinActive
+            // 화면 전체 점 효과는 조이스틱을 아직 못 찾았을 때만 (자동 이동 중엔 깜빡여서 정신없음)
+            val searching = driving && inGame && playing && !joySaved
             if (it.loading != searching) { it.loading = searching; it.invalidate() }
         }
         (bubble?.background as? GradientDrawable)?.setStroke(
@@ -1265,7 +1266,8 @@ class ReadyService : AccessibilityService() {
         wantRelease = false
         val path = Path().apply { moveTo(jx.toFloat(), jy.toFloat()); lineTo(jx + 0.5f, jy.toFloat()) }
         // 다시 누를 때(공격 뒤 등)는 짧게, 처음엔 게임이 조이스틱을 잡도록 길게
-        val hold = if (quiet) 50L else 150L
+        // 게임이 손가락을 '조이스틱 잡기'로 받아들이려면 0.15초는 눌러야 함 (짧으면 첫 시도가 무시되고 눌렀다 뗐다만 반복)
+        val hold = 150L
         lastOwnDown = SystemClock.uptimeMillis()
         strokeStart = lastOwnDown
         lastX = jx + 0.5f; lastY = jy.toFloat()
@@ -1394,8 +1396,14 @@ class ReadyService : AccessibilityService() {
             val d = if (SystemClock.uptimeMillis() - lastAutoFrame > 800) null else autoDir
             val sx = lastX; val sy = lastY
             val curR = hypot((sx - jx).toDouble(), (sy - jy).toDouble())
-            if (d == null) {
-                // 멈춤: 가운데로 돌아와서 손을 뗌 (가운데를 계속 누르고 있으면 끊김·덜컥거림이 생김)
+            if (d == null && SystemClock.uptimeMillis() - lastDirAt < 700) {
+                // 잠깐 방향이 없을 때(목표 바꾸는 순간 등)는 손을 떼지 않고 지금 자리를 유지 → 다시 잡느라 덜컥거리지 않음
+                path.lineTo(sx + 0.5f, sy); path.lineTo(sx, sy)
+                setSeg(3, 0.0, 0.0, AUTO_SEG_MS)
+                sendSpin(gen, prev.continueStroke(path, 0, AUTO_SEG_MS, true))
+                return
+            } else if (d == null) {
+                // 멈춤이 계속되면 가운데로 돌아와서 손을 뗌
                 val tx = jx + 0.5f; val ty = jy.toFloat()
                 for (i in 1..4) path.lineTo(sx + (tx - sx) * i / 4, sy + (ty - sy) * i / 4)
                 lastX = tx; lastY = ty

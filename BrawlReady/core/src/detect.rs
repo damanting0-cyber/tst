@@ -68,6 +68,7 @@ pub enum State { Unknown = 0, Lobby = 1, Matchmaking = 2, Battle = 3, Result = 4
 
 /// 상태 단서. 영상에서 잰 값:
 ///  - 게임 중: 양옆 검은 띠 100% / 로비 55% / 매칭 69% / 결과 3%(대신 파란 배경 80%)
+#[derive(Debug)]
 pub struct Cues { pub side: f32, pub blue: f32, pub yellow: f32, pub attack: f32 }
 
 pub fn cues(f: &Frame) -> Cues {

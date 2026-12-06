@@ -107,6 +107,8 @@ pub struct Brain {
     last_frame: u64,
     /// 이번 판에서 본 청록·초록 부쉬색 점 수 (어느 색이 부쉬인지 정하는 데 씀)
     kind_sum: (u64, u64, u32),
+    /// 맵 가장자리에서 독구름이 들어온 깊이 (칸). 이보다 안쪽 2칸까지의 부쉬는 목표로 안 고름
+    gas_depth: i32,
     enemy_v: (f32, f32),
 }
 
@@ -124,14 +126,14 @@ impl Brain {
             cam: (0.0, 0.0), cw: 0.0, ch: 0.0, cells: HashMap::new(), grid_off: None, prev_thumb: None, last_shift: (0, 0),
             goal: None, goal_kind: Goal::None, path: vec![], last_plan: 0, wait_since: 0, wiggle: 0, reject: vec![], arrived_at: 0, now: 0,
             move_check: (0, (0.0, 0.0)), blocked: vec![], track_ok: false, plan: vec![], plan_t0: 0, plan_cam0: (0.0, 0.0), plan_dirty: false, speed: 2.4, speed_meas: (0, (0.0, 0.0)), afk_until: 0,
-            maps: vec![], map: None, obs_acc: HashMap::new(), cur_obs: vec![], last_ident: 0, map_bad: 0, dets: vec![], dets_at: 0, self_pos: None, tracks: vec![], trail: vec![], trail_at: 0, last_dir: None, last_frame: 0, kind_sum: (0, 0, 0), prev_enemy: None, enemy_v: (0.0, 0.0),
+            maps: vec![], map: None, obs_acc: HashMap::new(), cur_obs: vec![], last_ident: 0, map_bad: 0, dets: vec![], dets_at: 0, self_pos: None, tracks: vec![], trail: vec![], trail_at: 0, last_dir: None, last_frame: 0, kind_sum: (0, 0, 0), gas_depth: 0, prev_enemy: None, enemy_v: (0.0, 0.0),
         }
     }
 
     pub fn reset_map(&mut self) {
         self.cam = (0.0, 0.0); self.cells.clear(); self.grid_off = None; self.prev_thumb = None; self.last_shift = (0, 0); self.blocked.clear(); self.move_check = (0, (0.0, 0.0)); self.map = None; self.obs_acc.clear(); self.cur_obs.clear(); self.map_bad = 0;
         self.goal = None; self.goal_kind = Goal::None; self.path.clear(); self.wait_since = 0;
-        self.palette.bush_mask = 0b111; self.last_dir = None; self.kind_sum = (0, 0, 0); self.last_frame = 0;
+        self.palette.bush_mask = 0b111; self.last_dir = None; self.kind_sum = (0, 0, 0); self.last_frame = 0; self.gas_depth = 0;
         self.prev_enemy = None; self.enemy_v = (0.0, 0.0); self.bush_hist.clear(); self.self_pos = None; self.tracks.clear(); self.trail.clear();
     }
 
@@ -157,9 +159,9 @@ impl Brain {
     fn cell(&self, i: i32, j: i32) -> Option<&Cell> { self.cells.get(&(i, j)) }
     fn map_at(&self, i: i32, j: i32) -> Option<u8> { self.map.map(|(k, ox, oy)| self.maps[k].at(i + ox, j + oy)) }
     fn is_bush(&self, i: i32, j: i32) -> bool {
-        // 화면에서 직접 본 부쉬는 맵 파일과 상관없이 부쉬 (맵을 잘못 골랐거나 조금 어긋나도 눈앞 부쉬는 놓치지 않게)
-        if self.cell(i, j).map_or(false, |c| c.seen >= 1 && c.bush >= 0.5) { return true; }
-        self.map_at(i, j) == Some(mapdb::BUSH)
+        // 맵을 찾았으면 맵 격자만 믿음 (화면 추론은 위치 맞추기에만 씀). 못 찾았으면 화면에서 본 부쉬
+        if let Some(m) = self.map_at(i, j) { return m == mapdb::BUSH; }
+        self.cell(i, j).map_or(false, |c| c.seen >= 1 && c.bush >= 0.5)
     }
     fn is_wall(&self, i: i32, j: i32) -> bool {
         if let Some(m) = self.map_at(i, j) { return m == mapdb::WALL || m == mapdb::WATER; }
@@ -235,6 +237,10 @@ impl Brain {
         let cam0 = self.cam;
         self.track_camera(th, tcw, tch);
         if !self.track_ok { self.cam = (cam0.0 + pred.0, cam0.1 + pred.1); }
+        else if self.map.is_some() && (pred.0 != 0.0 || pred.1 != 0.0) {
+            // 맵을 안 뒤에는 격자 위에서 '방향×속도×시간'으로 움직인 거리를 기본으로 하고 화면 추적은 절반만 반영
+            self.cam = (cam0.0 + pred.0 + (self.cam.0 - cam0.0 - pred.0) * 0.5, cam0.1 + pred.1 + (self.cam.1 - cam0.1 - pred.1) * 0.5);
+        }
         // 실제 타일 줄에 칸을 맞춤: 처음엔 그대로, 이후엔 조금씩만 따라감 (지도가 흔들리지 않게)
         if let Some((px, py)) = detect::tile_phase(f, vl, vr, &self.palette, self.cw, self.ch) {
             let wo = ((px + self.cam.0).rem_euclid(self.cw), (py + self.cam.1).rem_euclid(self.ch));
@@ -259,6 +265,15 @@ impl Brain {
                     let (r, g, bb) = f.rgb(x, y);
                     if !detect::is_bush(r, g, bb, &self.palette) && !detect::is_wall(r, g, bb, &self.palette) { ter.gas.push((x as u16, y as u16)); }
                     x += st * 2; } y += st * 2; }
+            }
+        }
+        // 독구름 깊이: 맵을 알면 보이는 독구름 칸이 맵 가장자리에서 얼마나 안쪽까지 왔는지
+        if let Some((_, ox, oy)) = self.map {
+            for &(x, y) in &ter.gas {
+                let c = self.to_cell(x as f32, y as f32);
+                let (mx, my) = (c.0 + ox, c.1 + oy);
+                let d = mx.min(my).min(mapdb::N - 1 - mx).min(mapdb::N - 1 - my);
+                if d > self.gas_depth && d < mapdb::N / 2 { self.gas_depth = d; }
             }
         }
         // 이 판의 부쉬 색 정하기 (맵을 찾기 전까지): 청록 풀이 많이 보이면 초록은 바닥·파이프 → 청록만,
@@ -655,6 +670,14 @@ impl Brain {
     /// 시험용 요약
     pub fn debug(&self) -> String { format!("cam=({:.0},{:.0}) goal={:?} walls={} rej={}", self.cam.0, self.cam.1, self.goal, self.cells.values().filter(|c| c.wall > 0.5).count(), self.reject.len()) }
 
+    /// 맵 가장자리에서 독구름 깊이+2칸 안쪽까지는 곧 독이 옴
+    fn gas_soon(&self, c: (i32, i32)) -> bool {
+        match self.map { Some((_, ox, oy)) if self.gas_depth > 0 => {
+            let (mx, my) = (c.0 + ox, c.1 + oy);
+            mx.min(my).min(mapdb::N - 1 - mx).min(mapdb::N - 1 - my) <= self.gas_depth + 2
+        } _ => false }
+    }
+
     fn is_blocked(&self, c: (i32, i32)) -> bool { self.blocked.iter().any(|&(k, t)| k == c && self.now < t) }
 
     fn rejected(&self, c: (i32, i32)) -> bool { self.reject.iter().any(|&(k, t)| k == c && self.now < t) }
@@ -744,9 +767,10 @@ impl Brain {
                 Some(f) if d > 3.0 => Some((((c.0 - f.0) as f32).hypot((c.1 - f.1) as f32) - d * 0.5 + if s.is_bush(c.0, c.1) { 3.0 } else { 0.0 }, d > 18.0)),
                 _ => None }),
             // 부쉬 가장자리가 아니라 사방이 부쉬인 깊숙한 칸, 그리고 최소 2칸은 떨어진 곳 (바로 옆 칸만 왔다갔다 방지)
-            Goal::Bush => self.search(me, foe, false, |s, c, d| if s.is_bush(c.0, c.1) && d >= 1.9 && !s.rejected(c) {
+            // 가장 가까운 부쉬 (독구름 칸·독구름이 곧 올 가장자리 쪽은 뺌). 사방이 부쉬인 칸이면 조금 더 좋게
+            Goal::Bush => self.search(me, foe, false, |s, c, d| if s.is_bush(c.0, c.1) && d >= 1.9 && !s.rejected(c) && !s.danger(c.0, c.1) && !s.gas_soon(c) {
                 let deep = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().filter(|(a, b)| s.is_bush(c.0 + a, c.1 + b)).count() >= 3;
-                Some((-d - if deep { 0.0 } else { 3.0 }, deep)) } else { None }),
+                Some((-d - if deep { 0.0 } else { 0.8 }, deep && d < 6.0)) } else { None }),
             // 아직 못 본 칸 중 3칸 이상 떨어진 가장 가까운 곳 (없으면 6칸쯤 떨어진 아무 곳)
             Goal::Explore => {
                 let turn = self.wiggle;
