@@ -77,3 +77,9 @@ https://damanting0-cyber.github.io/tst/vtuber/
 친구와 둘이 폰으로 하는 온라인 오목 + 채팅. 한 명이 방을 만들고 **링크 복사**로 보내면 친구가 바로 들어옵니다.
 
 https://damanting0-cyber.github.io/tst/omok/
+
+## 순발력 대결 (웹게임)
+
+친구와 둘이 하는 반응속도 배틀. 신호 반응 · 5초 연타 · 다른 하나 찾기 · 1→9 순서 중 라운드마다 바뀌고 먼저 3점이면 승리. 방 목록·채팅·전적 포함.
+
+https://damanting0-cyber.github.io/tst/reflex/

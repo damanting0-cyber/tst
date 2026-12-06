@@ -164,6 +164,7 @@ h1 small{font:15px "Gowun Dodum",sans-serif;color:var(--mut);margin-left:8px}
 <div class="msg" id="lmsg">온라인 연결 확인 중…</div>
 <div class="hist" id="hist" hidden><div class="rh">최근 대결 <small id="hsum"></small></div><div id="hlist"></div></div>
 <div class="rooms"><div class="rh">열린 방 <small id="rcount"></small></div><div id="rlist"><div class="empty">방 목록을 찾는 중…</div></div></div>
+<a class="other" id="other" href="../reflex/" style="display:block;text-align:center;color:var(--mut);font-size:14px;padding:10px 0">다른 게임: 순발력 대결 →</a>
 </div></div>
 
 <script>
@@ -506,7 +507,7 @@ function leave(){if(net)net.leave();net=null;mode='';isHost=false;ghost=-1;st=fr
 try{if(!ART)history.replaceState(null,'',location.pathname)}catch(e){}$('lobby').classList.remove('hide');$('lmsg').textContent='';render()}
 $('leave').onclick=leave;
 
-drawHist();
+drawHist();if(ART)$('other').hidden=true;
 const offline=()=>{$('lmsg').textContent='온라인 연결이 안 돼서 한 폰 모드만 가능해요';$('mk').disabled=$('jn').disabled=true;$('rlist').innerHTML='<div class="empty">온라인 연결이 안 돼요</div>'};
 render();
 if(ART){claude.use('room').then(r=>{room=r;if(!r)return offline();$('lmsg').textContent='';lobby=artLobby()}).catch(offline)}
