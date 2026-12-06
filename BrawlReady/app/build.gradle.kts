@@ -13,7 +13,8 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        // 폰(arm64)용만 넣음. 에뮬레이터 시험 때만 -Pemu=true 로 x86_64 추가 (용량 절반)
+        ndk { abiFilters += if (project.hasProperty("emu")) listOf("arm64-v8a", "x86_64") else listOf("arm64-v8a") }
     }
 
     // 개인용 고정 서명 키 — 빌드마다 같은 키라서 업데이트 설치(덮어쓰기)가 됨

@@ -1144,7 +1144,7 @@ class ReadyService : AccessibilityService() {
         Thread {
             try {
                 val cache = java.io.File(filesDir, "grids.txt")
-                val text = if (cache.exists() && cache.length() > 1000) cache.readText() else assets.open("grids.txt").bufferedReader().readText()
+                val text = if (cache.exists() && cache.length() > 1000) cache.readText() else java.util.zip.GZIPInputStream(assets.open("grids.txt.gz")).bufferedReader().readText()
                 Core.mapCount = Core.maps(text)
                 Log.i("BR", "maps loaded ${Core.mapCount}")
                 val conn = java.net.URL(MAPS_URL).openConnection() as java.net.HttpURLConnection
