@@ -99,9 +99,16 @@ h1 small{font:15px "Gowun Dodum",sans-serif;color:var(--mut);margin-left:8px}
 @keyframes pop{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}25%{transform:translate(-50%,-110%) scale(1.3);opacity:1}70%{transform:translate(-50%,-140%) scale(1);opacity:1}100%{transform:translate(-50%,-190%) scale(1);opacity:0}}
 @keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
 @keyframes glow{from{opacity:1}to{opacity:0}}
+.bwrap{display:flex;gap:6px;align-items:stretch}.bwrap .board{flex:1}
+.ebar{width:24px;flex:none;border-radius:8px;position:relative;overflow:hidden;background:#161616;box-shadow:inset 0 0 0 1px #0003}
+.ebar .ew{position:absolute;left:0;right:0;top:0;height:50%;background:linear-gradient(90deg,#fff,#e2ddd3);transition:height .6s cubic-bezier(.3,.8,.3,1)}
+.ebar.flip .ew{top:auto;bottom:0}
+.ebar .el{position:absolute;left:0;right:0;text-align:center;font:400 10px/1 "Gowun Dodum",sans-serif;z-index:1}
+.ebar .el.t{top:5px}.ebar .el.b{bottom:5px}
+.ebar.pend::after{content:"";position:absolute;left:0;right:0;height:2px;top:var(--mid,50%);background:var(--acc);animation:glow 1s infinite alternate}
 .hint{text-align:center;color:var(--mut);font-size:14px;min-height:21px;margin-top:8px}
 </style>
-<div class="board" id="board"><svg id="svg" viewBox="0 0 140 140" aria-label="오목판"></svg><div class="bubble" id="bubble"></div></div>
+<div class="bwrap"><div class="board" id="board"><svg id="svg" viewBox="0 0 140 140" aria-label="오목판"></svg><div class="bubble" id="bubble"></div></div><div class="ebar" id="ebar" aria-label="형세"><div class="ew" id="ew"></div><span class="el t" id="elt"></span><span class="el b" id="elb"></span></div></div>
 <div class="hint" id="hint"></div>
 
 <style>
@@ -225,7 +232,7 @@ const loss=Math.max(0,wB-wP);let pct=loss<.05?100:Math.round(Math.max(0,Math.min
 const tac=lvl(p,s)>=2||lvl(p,3-s)>=2;
 if(winNow&&!winNow.has(p)){pct=Math.min(pct,30)}
 const kind=loss>=20||(winNow&&!winNow.has(p))?'bad':loss<=2&&(tac||wB-w2>=12)?'good':null;
-return{pct,kind,best:bestM,depth,nodes,loss:Math.round(loss),wB:Math.round(wB),wP:Math.round(wP)}}
+return{pct,kind,best:bestM,bw:(s===1?wP:100-wP)/100,depth,nodes,loss:Math.round(loss),wB:Math.round(wB),wP:Math.round(wP)}}
 if(typeof self!=='undefined'&&typeof window==='undefined')self.onmessage=e=>{const{key,mv,p}=e.data;let r;try{r=analyze(mv,p,45000)}catch(x){r={pct:null,kind:null,best:-1}}self.postMessage({key,...r})};
 return analyze}
 
@@ -247,14 +254,14 @@ for(const c of['START 13','INFO RULE 0','INFO THREAD_NUM 1','INFO HASH_SIZE 1638
 self.postMessage({ready:true,simd})}catch(x){self.postMessage({fail:String(x)})}return}
 const{key,mv,p}=d;try{
 const b=new Int8Array(N*N);mv.forEach((q,i)=>b[q]=i%2?2:1);const me=mv.length%2?2:1;
-if(lvl(b,p,me)===4){self.postMessage({key,pct:100,kind:'good',best:p});return}
+if(lvl(b,p,me)===4){self.postMessage({key,pct:100,kind:'good',best:p,bw:me===1?1:0});return}
 let winNow=false;for(let q=0;q<N*N;q++)if(!b[q]&&lvl(b,q,me)===4){winNow=true;break}
 const A=think(mv);let wP;
 if(A.best===p)wP=A.wr;else{const B=think([...mv,p]);wP=1-B.wr}
 const loss=Math.max(0,(A.wr-wP)*100);let pct=loss<.05?100:Math.round(Math.max(0,Math.min(100,103.1668*Math.exp(-0.04354*loss)-3.1669)));
 const tac=lvl(b,p,me)>=2||lvl(b,p,3-me)>=2;if(winNow)pct=Math.min(pct,30);
 const kind=loss>=20||winNow?'bad':loss<=2&&(tac||A.best===p&&Math.abs(A.wr-.5)>.25)?'good':null;
-self.postMessage({key,pct,kind,best:A.best,src:'rapfi'})}catch(x){self.postMessage({key,fail:String(x)})}}}
+self.postMessage({key,pct,kind,best:A.best,bw:me===1?wP:1-wP,src:'rapfi'})}catch(x){self.postMessage({key,fail:String(x)})}}}
 const RES=new Map();let Q=[],busy=null,W=null,fxPending=null,engineName='';
 function onRes(e){const d=e.data;if(d.ready)return;if(d.fail&&!d.key){useJS();return}
 if(d.fail){useJS();return}busy=null;RES.set(d.key,d);if(d.key===fxPending){fxPending=null;const R=replay(st.mv);if(R.mv.length)fx(R.mv[R.mv.length-1],d)}showAvg();pump()}
@@ -271,7 +278,14 @@ const keyOf=(mv,i)=>st.g+'|'+mv.slice(0,i+1).join(',');
 function want(mv){Q=Q.filter(j=>j.key.startsWith(st.g+'|'));for(let i=0;i<mv.length;i++){const k=keyOf(mv,i);if(!RES.has(k)&&busy!==k&&!Q.some(j=>j.key===k))Q.push({key:k,mv:mv.slice(0,i),p:mv[i],i})}
 Q.sort((a,b)=>b.i-a.i);pump()}
 function pump(){if(busy||!W||!Q.length)return;const j=Q.shift();busy=j.key;W.postMessage({key:j.key,mv:j.mv,p:j.p})}
-function showAvg(){const R=replay(st.mv);for(const col of[1,2]){const xs=[];let pend=0;R.mv.forEach((_,i)=>{if(i%2!==col-1)return;const r=RES.get(keyOf(R.mv,i));if(r&&r.pct!=null)xs.push(r.pct);else if(!r)pend++});
+function evalBar(){const R=replay(st.mv),bar=$('ebar');if(!bar)return;let bw=.5,pend=false;
+if(R.win)bw=R.win.c===1?1:0;else if(st.to)bw=st.to===1?0:1;else if(R.mv.length){let found=false;for(let i=R.mv.length-1;i>=0;i--){const r=RES.get(keyOf(R.mv,i));if(r&&typeof r.bw==='number'){bw=r.bw;found=true;pend=i<R.mv.length-1;break}}if(!found)pend=true;else if(!RES.get(keyOf(R.mv,R.mv.length-1)))pend=true}
+const mc=myColor(R),flip=mode==='online'&&mc===2;bar.classList.toggle('flip',flip);bar.classList.toggle('pend',pend&&!!W);
+const wPct=Math.round((1-bw)*100),bPct=100-wPct;$('ew').style.height=wPct+'%';bar.style.setProperty('--mid',(flip?bPct:wPct)+'%');
+const top=flip?{t:'흑',v:bPct,c:'#fff'}:{t:'백',v:wPct,c:'#222'},bot=flip?{t:'백',v:wPct,c:'#222'}:{t:'흑',v:bPct,c:'#fff'};
+$('elt').textContent=top.v;$('elt').style.color=top.v>=8?top.c:(top.c==='#fff'?'#222':'#fff');$('elb').textContent=bot.v;$('elb').style.color=bot.v>=8?bot.c:(bot.c==='#fff'?'#222':'#fff');
+bar.title='흑 '+bPct+'% · 백 '+wPct+'%'}
+function showAvg(){evalBar();const R=replay(st.mv);for(const col of[1,2]){const xs=[];let pend=0;R.mv.forEach((_,i)=>{if(i%2!==col-1)return;const r=RES.get(keyOf(R.mv,i));if(r&&r.pct!=null)xs.push(r.pct);else if(!r)pend++});
 $('a'+col).textContent=!W?'':xs.length?''+Math.round(xs.reduce((a,b)=>a+b,0)/xs.length)+'%'+(pend?' …':''):pend?'…':''}}
 let prevG=-1,prevLen=-1,fxT=0;
 function fx(p,{pct,kind,best}){if(pct==null)return;const bd=$('board'),d=document.createElement('div'),col=kind==='good'?'#2f7bff':kind==='bad'?'#ff2d2d':'#ffffff';
