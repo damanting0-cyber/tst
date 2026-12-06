@@ -25,23 +25,35 @@ button,input{font:inherit;color:inherit}
 .wrap{max-width:560px;margin:0 auto;padding:14px max(4vw,12px) 28px}
 h1{font:400 30px/1.05 "Black Han Sans",sans-serif;margin:4px 0 12px;letter-spacing:.5px}
 h1 small{font:15px "Gowun Dodum",sans-serif;color:var(--mut);margin-left:8px}
-.pls{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
-.pl{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 10px;min-height:38px;border-radius:10px;background:var(--card);border:2px solid transparent;transition:border-color .2s}
+.top{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:8px;margin-bottom:8px;align-items:start}.top.solo{grid-template-columns:1fr}.top.solo .side{display:none}
+.pls{display:flex;flex-direction:column;gap:4px}
+.side{background:var(--card);border-radius:10px;padding:5px 6px;height:80px;display:flex;flex-direction:column}
+.sh{font-size:12px;color:var(--mut);padding:0 2px 3px}.sh small{font-size:12px}
+.slist{overflow-y:auto;flex:1;overscroll-behavior:contain}
+.slist .rrow{padding:3px 4px 3px 8px;gap:6px;margin-bottom:3px;background:var(--bg);border-radius:8px}
+.slist .rrow b{font-size:13px}.slist small,.slist .tag{display:none}
+.slist .btn{min-height:28px;padding:0 9px;font-size:12px;border-radius:8px}
+.slist .empty{font-size:12px;color:var(--mut);padding:6px 2px}
+.gauge{height:22px;position:relative;border-radius:11px;background:light-dark(#e3d6bf,#2c251c);overflow:hidden;margin:0 0 8px}
+.gbar{position:absolute;inset:0 auto 0 0;width:100%;transition:width .1s linear,background .3s}
+.gtx{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;color:light-dark(#241a10,#fff);text-shadow:0 0 4px light-dark(#fff8,#0008)}
+.pl{display:flex;align-items:center;gap:6px;padding:3px 5px 3px 8px;min-height:38px;border-radius:10px;background:var(--card);border:2px solid transparent;transition:border-color .2s}
 .pl.on{border-color:var(--acc)}
 .pl .st{width:16px;height:16px;border-radius:50%;flex:none;box-shadow:0 1px 2px #0006}
 .pl .st.b{background:radial-gradient(circle at 35% 30%,#666,#111 60%)}
 .pl .st.w{background:radial-gradient(circle at 35% 30%,#fff,#d9d4cc 70%)}
 .pl .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;flex:1}
-.clk{font:400 18px/1 "Black Han Sans",sans-serif;min-width:50px;text-align:right;font-variant-numeric:tabular-nums}.clk.low{color:#ff2d2d}.clk.run::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--acc);margin-right:5px;vertical-align:middle}
-.gift{min-height:30px;padding:0 10px;border-radius:15px;border:1px solid #2f7bff;color:#2f7bff;background:transparent;font-size:12px;cursor:pointer;white-space:nowrap}.gift:active{background:#2f7bff22}
+.clk{font:400 16px/1 "Black Han Sans",sans-serif;min-width:0;text-align:right;font-variant-numeric:tabular-nums}.clk.low{color:#ff2d2d}.clk.run::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--acc);margin-right:5px;vertical-align:middle}
+.gift{min-height:28px;padding:0 7px;border-radius:15px;border:1px solid #2f7bff;color:#2f7bff;background:transparent;font-size:12px;cursor:pointer;white-space:nowrap}.gift:active{background:#2f7bff22}
 .pl .rx{position:absolute}
 .status{font:400 20px/1.2 "Black Han Sans",sans-serif;text-align:center;min-height:26px;margin:4px 0 10px}
 .status.win{color:var(--acc)}
 </style>
 <div class="wrap">
 <h1>둘이서 오목<small id="code"></small></h1>
-<div class="pls"><div class="pl" id="p1"><span class="st b"></span><span class="nm" id="n1">흑</span><span class="acc" id="a1"></span><button class="gift" id="g1" hidden>+30초 주기</button><span class="clk" id="c1">5:00</span></div>
-<div class="pl" id="p2"><span class="st w"></span><span class="nm" id="n2">백</span><span class="acc" id="a2"></span><button class="gift" id="g2" hidden>+30초 주기</button><span class="clk" id="c2">5:00</span></div></div>
+<div class="top" id="top"><div class="pls"><div class="pl" id="p1"><span class="st b"></span><span class="nm" id="n1">흑</span><span class="acc" id="a1"></span><button class="gift" id="g1" hidden>+10초</button><span class="clk" id="c1">5:00</span></div>
+<div class="pl" id="p2"><span class="st w"></span><span class="nm" id="n2">백</span><span class="acc" id="a2"></span><button class="gift" id="g2" hidden>+10초</button><span class="clk" id="c2">5:00</span></div></div>
+<div class="side" id="side"><div class="sh">열린 방 <small id="rcount2"></small></div><div class="slist" id="rlist2"><div class="empty">찾는 중…</div></div></div></div>
 <style>
 .chat{margin-bottom:10px;background:var(--card);border-radius:14px;border:1px solid var(--line);overflow:hidden}
 .log{height:120px;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain}
@@ -56,6 +68,7 @@ h1 small{font:15px "Gowun Dodum",sans-serif;color:var(--mut);margin-left:8px}
 </style>
 <div class="chat" id="chat"><div class="quick" id="reacts"></div><div class="log" id="log"><div class="empty">아직 대화가 없어요</div></div>
 <form class="cin" id="cform"><input id="ctext" maxlength="80" placeholder="메시지 보내기" autocomplete="off" enterkeyhint="send"><button class="btn pri">전송</button></form></div>
+<div class="gauge" id="gauge" hidden><div class="gbar" id="gbar"></div><div class="gtx" id="gtx"></div></div>
 <div class="status" id="status">방에 들어가면 시작해요</div>
 
 <style>
@@ -98,7 +111,6 @@ h1 small{font:15px "Gowun Dodum",sans-serif;color:var(--mut);margin-left:8px}
 .btn.ask{background:#2f7bff;border-color:#2f7bff;color:#fff;animation:pulse 1.2s infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 6px #2f7bff33}}
 </style>
-<details class="ig" id="ig"><summary>다른 열린 방 <small id="rcount2"></small></summary><div id="rlist2"><div class="empty">방 목록을 찾는 중…</div></div></details>
 <div class="net" id="net"></div>
 </div>
 
@@ -140,7 +152,7 @@ h1 small{font:15px "Gowun Dodum",sans-serif;color:var(--mut);margin-left:8px}
 const N=13,$=s=>document.getElementById(s),SZ=N*N;
 const REACTS=['좋은 수!','어…?','ㅋㅋㅋ','빨리 둬~','한 판 더?','잘 뒀다'];
 const ART=!!(window.claude&&window.claude.use)&&!/github\.io$/.test(location.hostname);
-const TIME=5*60000,GIFT=30000;const fresh=(g,bk,wt)=>({g,mv:[],bk,wt,tb:TIME,tw:TIME,to:0,v:0});
+const TURN=20000,GIFT=10000;const fresh=(g,bk,wt)=>({g,mv:[],bk,wt,ta:TURN,to:0,v:0});
 let net=null,lobby=null,mode='',code='',isHost=false,st=fresh(0,null,null),ghost=-1,joinT=0,bubbleT=0,room=null,chats=new Map(),seenOnce=false,wants=new Map(),myWant=null,lastRooms=null;
 let pid='';try{pid=localStorage.getItem('omok-pid')||''}catch(e){}
 if(!pid){pid=Math.random().toString(36).slice(2,10);try{localStorage.setItem('omok-pid',pid)}catch(e){}}
@@ -154,7 +166,7 @@ function five(b,p){const r=p/N|0,c=p%N,col=b[p];for(const[dr,dc]of DIRS){const l
 function replay(mv){const b=new Array(SZ).fill(0),out=[];let win=null;for(let i=0;i<mv.length&&i<SZ;i++){const p=mv[i];if(!Number.isInteger(p)||p<0||p>=SZ||b[p])break;b[p]=i%2?2:1;out.push(p);const w=five(b,p);if(w){win={c:b[p],line:w};break}}return{b,mv:out,win}}
 const rank=s=>[s.g,s.bk?1:0,s.mv.length,s.to?1:0,s.v];
 function better(a,b){const x=rank(a),y=rank(b);for(let i=0;i<5;i++){if(x[i]!==y[i])return x[i]>y[i]}return false}
-function clean(p){if(!p||typeof p!=='object')return null;const g=p.g,mv=p.mv;if(!Number.isInteger(g)||g<0||!Array.isArray(mv))return null;const tm=x=>typeof x==='number'&&x>=0&&x<=36e5?x:TIME;return{g,mv:replay(mv).mv,bk:str(p.bk,20),wt:str(p.wt,20),tb:tm(p.tb),tw:tm(p.tw),to:p.to===1||p.to===2?p.to:0,v:Number.isInteger(p.v)&&p.v>=0?p.v:0}}
+function clean(p){if(!p||typeof p!=='object')return null;const g=p.g,mv=p.mv;if(!Number.isInteger(g)||g<0||!Array.isArray(mv))return null;const ta=typeof p.ta==='number'&&p.ta>=0&&p.ta<=6e5?p.ta:TURN;return{g,mv:replay(mv).mv,bk:str(p.bk,20),wt:str(p.wt,20),ta,to:p.to===1||p.to===2?p.to:0,v:Number.isInteger(p.v)&&p.v>=0?p.v:0}}
 const people=()=>net?net.people():[];
 function nameOf(id){if(mode==='local')return id==='b'?'흑':'백';const p=people().find(x=>x.pid===id);return p?p.nm:'(나감)'}
 function myColor(R){if(mode==='local')return R.mv.length%2?2:1;return pid===st.bk?1:pid===st.wt?2:0}
@@ -214,7 +226,7 @@ function want(mv){Q=Q.filter(j=>j.key.startsWith(st.g+'|'));for(let i=0;i<mv.len
 Q.sort((a,b)=>b.i-a.i);pump()}
 function pump(){if(busy||!W||!Q.length)return;const j=Q.shift();busy=j.key;W.postMessage({key:j.key,mv:j.mv,p:j.p})}
 function showAvg(){const R=replay(st.mv);for(const col of[1,2]){const xs=[];let pend=0;R.mv.forEach((_,i)=>{if(i%2!==col-1)return;const r=RES.get(keyOf(R.mv,i));if(r&&r.pct!=null)xs.push(r.pct);else if(!r)pend++});
-$('a'+col).textContent=!W?'':xs.length?'평균 '+Math.round(xs.reduce((a,b)=>a+b,0)/xs.length)+'%'+(pend?' …':''):pend?'분석 중…':''}}
+$('a'+col).textContent=!W?'':xs.length?''+Math.round(xs.reduce((a,b)=>a+b,0)/xs.length)+'%'+(pend?' …':''):pend?'…':''}}
 let prevG=-1,prevLen=-1,fxT=0;
 function fx(p,{pct,kind,best}){if(pct==null)return;const bd=$('board'),d=document.createElement('div'),col=kind==='good'?'#2f7bff':kind==='bad'?'#ff2d2d':'#ffffff';
 d.className='fx';d.style.left=((10+p%N*10)/1.4)+'%';d.style.top=((10+(p/N|0)*10)/1.4)+'%';d.style.setProperty('--c',col);
@@ -228,12 +240,14 @@ if(!kind)return;bd.classList.remove('good','bad');void bd.offsetWidth;bd.classLi
 let tKey='',turnStart=Date.now();
 function running(){const R=replay(st.mv);return!!(mode&&st.bk&&!st.to&&!R.win&&R.mv.length<SZ)}
 function syncTurn(){const k=st.g+':'+st.mv.length+':'+(st.bk?1:0);if(k!==tKey){tKey=k;turnStart=Date.now()}}
-function remain(col){syncTurn();const base=col===1?st.tb:st.tw;return running()&&(st.mv.length%2?2:1)===col?base-(Date.now()-turnStart):base}
-const fmt=ms=>{ms=Math.max(0,ms);const t=Math.ceil(ms/1000);return(t/60|0)+':'+String(t%60).padStart(2,'0')};
-function clocks(){const turn=st.mv.length%2?2:1,run=running();for(const col of[1,2]){const r=remain(col),el=$('c'+col);el.textContent=fmt(r);el.classList.toggle('low',r<30000);el.classList.toggle('run',run&&turn===col)}
-if(run&&remain(turn)<=0){const tk=turn===1?'tb':'tw';setState({...st,[tk]:0,to:turn,v:st.v+1})}}
-setInterval(()=>{if(mode)clocks()},250);
-function gift(col){if(!running())return;const tk=col===1?'tb':'tw',base=col===1?st.tb:st.tw;setState({...st,[tk]:Math.min(36e5,base+GIFT),v:st.v+1});sendChat('[시간 선물] '+nameOf(col===1?st.bk:st.wt)+' 님에게 30초를 줬어요')}
+function remain(){syncTurn();return running()?st.ta-(Date.now()-turnStart):st.ta}
+function clocks(){const turn=st.mv.length%2?2:1,run=running(),r=remain(),full=Math.max(TURN,st.ta),f=Math.max(0,Math.min(1,r/full));
+for(const col of[1,2]){const el=$('c'+col),on=run&&turn===col;el.textContent=on?Math.max(0,Math.ceil(r/1000))+'초':'';el.classList.toggle('low',on&&r<6000);el.classList.toggle('run',on)}
+const g=$('gauge'),gb=$('gbar');g.hidden=!run;gb.style.width=(f*100)+'%';gb.style.background=f>.5?'#2f9e5b':f>.25?'#f0a020':'#ff2d2d';
+$('gtx').textContent=run?(turn===1?'흑':'백')+' 남은 시간 '+(Math.max(0,r)/1000).toFixed(1)+'초':'';
+if(run&&r<=0)setState({...st,ta:0,to:turn,v:st.v+1})}
+setInterval(()=>{if(mode)clocks()},100);
+function gift(col){const turn=st.mv.length%2?2:1;if(!running()||turn!==col)return;setState({...st,ta:Math.min(6e5,st.ta+GIFT),v:st.v+1});sendChat('[시간 선물] '+nameOf(col===1?st.bk:st.wt)+' 님에게 10초를 줬어요')}
 $('g1').onclick=()=>gift(1);$('g2').onclick=()=>gift(2);
 function gotState(c){if(c&&better(c,st)){st=c;ghost=-1;render()}}
 function setState(s){st=s;ghost=-1;if(net)net.send(st);render()}
@@ -254,7 +268,7 @@ if(atEnd||list[list.length-1].me)log.scrollTop=log.scrollHeight}
 function roomInfo(h){if(!h||typeof h!=='object')return null;const c=str(h.code,4);if(!c||!/^[a-z0-9]{4}$/.test(c))return null;
 return{code:c,nm:(str(h.nm,10)||'').trim()||'친구',n:Number.isInteger(h.n)?Math.max(1,Math.min(h.n,99)):1,playing:!!h.playing}}
 function drawRooms(list){if(list)lastRooms=list;if(!lastRooms)return;fillRooms($('rlist'),$('rcount'),lastRooms,'지금 열린 방이 없어요. 방을 만들어 보세요!');
-fillRooms($('rlist2'),$('rcount2'),lastRooms.filter(r=>!(mode==='online'&&r.code===code)),'다른 열린 방이 없어요')}
+fillRooms($('rlist2'),$('rcount2'),lastRooms.filter(r=>!(mode==='online'&&r.code===code)),'다른 방 없음')}
 function fillRooms(el,cnt,list,emptyTx){list=list.slice().sort((a,b)=>a.playing-b.playing);cnt.textContent=list.length?list.length+'개':'';
 if(!list.length){el.innerHTML='<div class="empty">'+emptyTx+'</div>';return}el.textContent='';
 for(const r of list){const row=document.createElement('div');row.className='rrow';const who=document.createElement('div');who.className='who';
@@ -294,7 +308,7 @@ if(Array.isArray(pr.ch))for(const m of pr.ch.slice(-8)){if(m&&str(m.id,40)&&str(
 ppl.sort((a,b)=>a.t-b.t||(a.pid<b.pid?-1:1));seenOnce=true;
 $('net').textContent=nr.connected()?'연결됨 · 방에 '+ppl.length+'명':'연결 중…';tick()});
 nr.onConnection(c=>{$('net').textContent=c?'연결됨 · 방에 '+ppl.length+'명':'연결 중…'});
-return{people:()=>ppl,send:s=>nr.presence({g:s.g,mv:s.mv,bk:s.bk,wt:s.wt,tb:s.tb,tw:s.tw,to:s.to,v:s.v}).catch(()=>{}),
+return{people:()=>ppl,send:s=>nr.presence({g:s.g,mv:s.mv,bk:s.bk,wt:s.wt,ta:s.ta,to:s.to,v:s.v}).catch(()=>{}),
 chat:m=>{ch=[...ch,{id:m.id,tx:m.tx,t:m.t}].slice(-8);nr.presence({ch}).catch(()=>{})},want:g=>nr.presence({want:g}).catch(()=>{}),leave:()=>nr.leave().catch(()=>{})}}
 
 /* ---------- GitHub Pages: PeerJS(WebRTC) 연결 ---------- */
@@ -364,14 +378,14 @@ else if(!mc&&st.bk){A.textContent='관전 중';A.disabled=true}
 else if(!bothHere()){A.textContent='새 판';A.disabled=!R.mv.length}
 else{const opp=pid===st.bk?st.wt:st.bk,oppW=wants.get(opp)===st.g,meW=myWant===st.g;
 if(meW){A.textContent='새 판 요청 중… (누르면 취소)'}else if(oppW){A.textContent='새 판 수락하기';A.classList.add('ask');H.textContent=nameOf(opp)+' 님이 새 판을 원해요'}else A.textContent='새 판 요청'}
-$('ig').hidden=mode!=='online';const canGift=on&&mc&&running();$('g1').hidden=!(canGift&&mc===2);$('g2').hidden=!(canGift&&mc===1);clocks();updateMine();drawRooms();checkVotes()}
+const canGift=on&&mc&&running()&&turn!==mc;$('g1').hidden=!(canGift&&turn===1);$('g2').hidden=!(canGift&&turn===2);$('top').classList.toggle('solo',!on);clocks();updateMine();drawRooms();checkVotes()}
 
 $('svg').addEventListener('click',e=>{if(!mode)return;const R=replay(st.mv);if(R.win||st.to||R.mv.length>=SZ)return;
 if(mode==='online'&&(!st.bk||myColor(R)!==(R.mv.length%2?2:1)))return;
 const r=$('svg').getBoundingClientRect(),c=Math.round(((e.clientX-r.left)/r.width*140-10)/10),w=Math.round(((e.clientY-r.top)/r.height*140-10)/10);
 if(c<0||c>=N||w<0||w>=N)return;const p=w*N+c;if(R.b[p])return;
 if(ghost!==p){ghost=p;render();return}
-const tc=R.mv.length%2?2:1,tk=tc===1?'tb':'tw';setState({...st,mv:[...R.mv,p],[tk]:Math.max(0,remain(tc)),v:st.v+1})});
+setState({...st,mv:[...R.mv,p],ta:TURN,v:st.v+1})});
 
 $('again').onclick=()=>{if(mode==='local'){setState(fresh(st.g+1,'b','w'));return}
 if(!bothHere()){const ppl=people();if(ppl.length<2&&!st.mv.length)return;setState(fresh(st.g+1,ppl.length>=2?ppl[0].pid:null,ppl.length>=2?ppl[1].pid:null));return}
