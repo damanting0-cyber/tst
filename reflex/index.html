@@ -4,80 +4,90 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>순발력 대결</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
-/* VOICE 오락실 대결 버튼 앞, 짧고 흥분되게
-   IDEA 두 사람 점수판이 붙은 큰 반응 패드
-   PICTURE 화면 대부분을 차지하는 패드 — 빨강 대기, 초록 신호, 연타 버튼, 찾기 격자
-   COLOUR 크림 바탕, 잉크 검정, 1P 토마토 #ff5a36 / 2P 파랑 #3d7bff, 신호 초록
-   TYPE Black Han Sans 숫자·제목 + Gowun Dodum 본문 / LAYOUT 점수판 → 패드 → 채팅 한 열 */
-:root{color-scheme:light dark;--bg:light-dark(#f4f0e8,#141312);--ink:light-dark(#1d1a16,#f3ede3);--mut:light-dark(#76695a,#ab9f8d);--card:light-dark(#fffaf1,#211f1c);--line:light-dark(#ddd0bb,#37322b);--p1:#ff5a36;--p2:#3d7bff;--go:#21b35b}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* VOICE 깔끔하고 경쾌한 앱 — 흰 바탕, 연두 하이라이트
+   IDEA 큰 반응 패드 하나와 점수판
+   PICTURE 패드가 화면 중심: 검정 대기 → 연두 신호, 연두 연타 버튼, 흰 카드 격자
+   COLOUR 흰색 #fff, 잉크 #111, 회색 면 #f4f5f2, 연두 #b6f23c(진한 #7dbb0e)
+   TYPE Pretendard 800/600/500 · LAYOUT 점수판 → 패드 → 버튼 → 채팅 */
+:root{color-scheme:light;--bg:#fff;--ink:#111;--mut:#8a8f86;--soft:#f4f5f2;--line:#e8eae5;--lime:#b6f23c;--lime2:#7dbb0e;--limeSoft:#effcd6;--red:#ff4d4f}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Gowun Dodum",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
-button,input{font:inherit;color:inherit}input{-webkit-user-select:text;user-select:text}
-.btn{white-space:nowrap;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer}
-.btn.pri{background:var(--p1);border-color:var(--p1);color:#fff}.btn[disabled]{opacity:.45}
-.btn:focus-visible,input:focus-visible{outline:3px solid var(--p2);outline-offset:2px}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.5 "Pretendard Variable",Pretendard,-apple-system,system-ui,sans-serif;letter-spacing:-.01em;overflow-x:clip;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+button,input{font:inherit;color:inherit;letter-spacing:inherit}input{-webkit-user-select:text;user-select:text}
+.btn{white-space:nowrap;min-height:48px;padding:0 18px;border-radius:14px;border:0;background:var(--soft);font-weight:700;cursor:pointer;transition:transform .08s}
+.btn:active{transform:scale(.97)}.btn.pri{background:var(--lime);color:var(--ink)}.btn[disabled]{opacity:.4}
+.btn:focus-visible,input:focus-visible{outline:3px solid var(--lime2);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.wrap{max-width:520px;margin:0 auto;padding:14px 16px 28px}
+.hd{display:flex;align-items:center;gap:8px;margin:0 0 12px}
+h1{font-size:22px;font-weight:800;margin:0;letter-spacing:-.03em}h1::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--lime);margin-right:8px;vertical-align:middle;box-shadow:0 0 0 4px var(--limeSoft)}
+.hd small{margin-left:auto;color:var(--mut);font-size:13px;font-weight:600;background:var(--soft);padding:4px 10px;border-radius:20px}
+.score{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;padding:4px 2px 12px}
+.sp{display:flex;flex-direction:column;overflow:hidden;gap:6px}.sp.r{text-align:right;align-items:flex-end}
+.sp b{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;max-width:100%}
+.sc{font-size:40px;font-weight:800;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.pips{display:flex;gap:4px}.pips i{width:22px;height:6px;border-radius:3px;background:var(--line)}
+.sp.a .pips i.on{background:var(--ink)}.sp.bb .pips i.on{background:var(--lime2)}
+.stage{position:relative;aspect-ratio:1/1.05;max-height:60vh;width:100%;border-radius:24px;overflow:hidden;background:var(--soft);color:var(--ink);touch-action:manipulation;display:flex;align-items:center;justify-content:center;text-align:center;transition:background .12s}
+.stage.red{background:#111;color:#fff}.stage.green{background:var(--lime);color:var(--ink)}.stage.foul{background:var(--red);color:#fff}
+.big{font-size:clamp(34px,11vw,56px);font-weight:800;line-height:1.1;letter-spacing:-.03em}
+.mid{font-size:16px;font-weight:500;opacity:.7;margin-top:10px;padding:0 20px;line-height:1.5}
+.msg{display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px;pointer-events:none}
+.tag{display:inline-block;padding:5px 12px;border-radius:20px;background:var(--ink);color:var(--lime);font-size:13px;font-weight:700;margin-bottom:8px}
+.stage.red .tag,.stage.foul .tag{background:#fff;color:var(--ink)}
+.mash{width:60%;aspect-ratio:1;border-radius:50%;border:0;background:var(--lime);color:var(--ink);font-size:clamp(44px,15vw,80px);font-weight:800;box-shadow:0 10px 0 var(--lime2),0 22px 36px #7dbb0e55;transition:transform .05s}
+.mash:active{transform:translateY(7px);box-shadow:0 3px 0 var(--lime2),0 10px 20px #7dbb0e55}
+.bar{position:absolute;left:0;top:0;height:6px;background:var(--ink);border-radius:0 3px 3px 0}
+.grid{display:grid;gap:7px;width:90%;aspect-ratio:1}
+.grid button{border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);font-size:clamp(22px,7vw,36px);font-weight:800;padding:0;box-shadow:0 2px 0 var(--line)}
+.grid button.done{background:var(--lime);border-color:var(--lime);color:#111a}
+.grid button.bad{animation:shake .3s;background:#ffe3e3;border-color:#ffc9c9}
+@keyframes shake{25%,75%{transform:translateX(-5px)}50%{transform:translateX(5px)}}
+.res{display:flex;flex-direction:column;align-items:center;gap:12px;width:86%}
+.rv{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+.rv div{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 6px}.rv div.win{background:var(--lime);border-color:var(--lime)}
+.rv small{display:block;font-size:13px;font-weight:600;opacity:.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rv b{font-size:26px;font-weight:800;line-height:1.2}
+.cd{font-size:120px;font-weight:800;line-height:1;animation:pop .9s ease-out}
+@keyframes pop{0%{transform:scale(1.5);opacity:0}30%{opacity:1}100%{transform:scale(.9);opacity:.5}}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.chat{margin-top:12px;background:var(--soft);border-radius:20px;overflow:hidden}
+.log{height:110px;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain}
+.log .m{max-width:80%;padding:7px 12px;border-radius:16px 16px 16px 4px;background:#fff;align-self:flex-start;overflow-wrap:anywhere;font-size:15px;-webkit-user-select:text;user-select:text}
+.log .m.me{align-self:flex-end;background:var(--lime);border-radius:16px 16px 4px 16px}.log .m b{display:block;font-size:12px;font-weight:600;color:var(--mut)}
+.log .empty{color:var(--mut);font-size:14px;margin:auto}
+.cin{display:flex;gap:6px;padding:8px}
+.cin input{flex:1;min-height:46px;border-radius:14px;border:0;background:#fff;padding:0 14px;font-size:16px}
+.quick{display:flex;gap:6px;overflow-x:auto;padding:10px 10px 0;scrollbar-width:none}.quick .btn{flex:none;min-height:34px;padding:0 13px;font-size:14px;font-weight:600;border-radius:17px;background:#fff}
+.net{font-size:12px;color:var(--mut);margin-top:12px;text-align:center}
+.recl{font-size:13px;color:var(--mut);text-align:center;margin-top:10px;font-weight:600}.recl b{color:var(--ink);background:var(--limeSoft);padding:2px 8px;border-radius:10px;font-weight:700}
+.lobby{position:fixed;inset:0;background:var(--bg);display:flex;padding:24px 20px;z-index:5;overflow:auto}.lobby.hide{display:none}
+.lb{width:100%;max-width:400px;display:flex;flex-direction:column;gap:12px;margin:auto}
+.lb h2{font-size:40px;font-weight:800;line-height:1.1;letter-spacing:-.04em;margin:0}.lb h2 em{font-style:normal;background:linear-gradient(transparent 58%,var(--lime) 58%)}
+.lb p{margin:0 0 4px;color:var(--mut);font-size:15px}
+.lb input{min-height:52px;border-radius:14px;border:0;background:var(--soft);padding:0 16px;font-size:17px;width:100%}
+.lb .join{display:flex;gap:8px}.lb .join input{text-transform:uppercase;letter-spacing:4px;font-weight:700}
+.lb .or{color:var(--mut);font-size:13px;text-align:center}.lb .lmsg{color:var(--lime2);font-size:14px;font-weight:600;min-height:20px}
+.games{display:grid;grid-template-columns:1fr 1fr;gap:8px}.games div{background:var(--soft);border-radius:14px;padding:12px;font-size:13px;color:var(--mut)}.games b{display:block;color:var(--ink);font-weight:700;font-size:15px;margin-bottom:2px}
+.sec{border-top:1px solid var(--line);padding-top:14px}
+.rh{font-size:17px;font-weight:800;margin-bottom:8px;display:flex;justify-content:space-between;align-items:baseline}.rh small{font-size:13px;font-weight:600;color:var(--mut)}
+.rrow{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 14px;background:var(--soft);border-radius:16px;margin-bottom:6px}
+.rrow .who{flex:1;overflow:hidden}.rrow .who b{display:block;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rrow small{color:var(--mut);font-size:13px}
+.rrow .btn{min-height:40px;padding:0 14px}
+.empty2{color:var(--mut);font-size:14px;padding:6px 0}
+.hrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.hrow:last-child{border:0}
+.hrow .r{width:30px;height:30px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800}.hrow .r.w{background:var(--lime)}.hrow .r.l{background:var(--soft);color:var(--mut)}
+.hrow .who{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}.hrow small{color:var(--mut);font-size:12px;white-space:nowrap}
+#other{color:var(--mut)!important;font-weight:600;text-decoration:none}
 </style>
 </head>
 <body>
-<style>
-.wrap{max-width:560px;margin:0 auto;padding:12px max(4vw,12px) 24px}
-.hd{display:flex;align-items:baseline;gap:8px;margin:2px 0 10px}
-h1{font:400 28px/1.05 "Black Han Sans",sans-serif;margin:0}.hd small{color:var(--mut);font-size:14px}
-.score{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;background:var(--card);border-radius:14px;padding:8px 12px;margin-bottom:10px}
-.sp{display:flex;flex-direction:column;overflow:hidden}.sp.r{text-align:right}
-.sp b{font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}.sp small{color:var(--mut);font-size:12px}
-.sp.a b{color:var(--p1)}.sp.bb b{color:var(--p2)}
-.sc{font:400 40px/1 "Black Han Sans",sans-serif;letter-spacing:2px;font-variant-numeric:tabular-nums}
-.pips{display:flex;gap:3px;margin-top:3px}.sp.r .pips{justify-content:flex-end}.pips i{width:10px;height:10px;border-radius:50%;background:var(--line)}.sp.a .pips i.on{background:var(--p1)}.sp.bb .pips i.on{background:var(--p2)}
-</style>
 <div class="wrap">
 <div class="hd"><h1>순발력 대결</h1><small id="code"></small></div>
 <div class="score"><div class="sp a"><b id="na">나</b><div class="pips" id="pa"></div></div><div class="sc" id="sc">0:0</div><div class="sp r bb"><b id="nb">상대</b><div class="pips" id="pb"></div></div></div>
 
-<style>
-.stage{position:relative;aspect-ratio:1/1.05;max-height:62vh;width:100%;border-radius:18px;overflow:hidden;background:#2a2622;color:#fff;touch-action:manipulation;display:flex;align-items:center;justify-content:center;text-align:center;box-shadow:0 16px 30px -14px #0009}
-.stage.red{background:radial-gradient(circle at 50% 40%,#e0453a,#a8231b)}
-.stage.green{background:radial-gradient(circle at 50% 40%,#36d576,#14833f)}
-.stage.foul{background:#3a3a3a}
-.big{font:400 clamp(34px,11vw,64px)/1.05 "Black Han Sans",sans-serif}
-.mid{font-size:17px;opacity:.9;margin-top:10px;padding:0 20px}
-.msg{display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px;pointer-events:none}
-.tag{display:inline-block;padding:4px 12px;border-radius:20px;background:#fff2;font-size:14px;margin-bottom:6px}
-.mash{width:62%;aspect-ratio:1;border-radius:50%;border:0;background:radial-gradient(circle at 40% 35%,#ff8a6a,var(--p1) 60%,#c7361a);color:#fff;font:400 clamp(40px,14vw,80px)/1 "Black Han Sans",sans-serif;box-shadow:0 10px 0 #9a2810,0 20px 30px #0006;transition:transform .05s}
-.mash:active{transform:translateY(6px);box-shadow:0 4px 0 #9a2810,0 10px 20px #0006}
-.bar{position:absolute;left:0;top:0;height:6px;background:#fff;opacity:.85}
-.grid{display:grid;gap:6px;width:92%;aspect-ratio:1}
-.grid button{border:0;border-radius:12px;background:#fff1;color:#fff;font:400 clamp(22px,7vw,40px)/1 "Black Han Sans",sans-serif;padding:0}
-.grid button.done{background:#21b35b55;color:#ffffff66}
-.grid button.bad{animation:shake .3s;background:#e0453a88}
-@keyframes shake{25%,75%{transform:translateX(-5px)}50%{transform:translateX(5px)}}
-.res{display:flex;flex-direction:column;align-items:center;gap:10px;width:88%}
-.rv{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
-.rv div{background:#fff1;border-radius:12px;padding:10px 6px}.rv div.win{background:#fff;color:#1d1a16}
-.rv small{display:block;font-size:13px;opacity:.8}.rv b{font:400 26px/1.1 "Black Han Sans",sans-serif}
-.cd{font:400 120px/1 "Black Han Sans",sans-serif;animation:pop .9s ease-out}
-@keyframes pop{0%{transform:scale(1.6);opacity:0}30%{opacity:1}100%{transform:scale(.9);opacity:.6}}
-</style>
 <div class="stage" id="stage"><div class="msg"><div class="big">준비</div><div class="mid">방에 들어가면 시작해요</div></div></div>
 
-<style>
-.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.chat{margin-top:10px;background:var(--card);border-radius:14px;border:1px solid var(--line);overflow:hidden}
-.log{height:110px;overflow-y:auto;padding:8px 12px;display:flex;flex-direction:column;gap:5px;overscroll-behavior:contain}
-.log .m{max-width:82%;padding:5px 10px;border-radius:13px;background:light-dark(#efe5d4,#332d26);align-self:flex-start;overflow-wrap:anywhere;font-size:15px;-webkit-user-select:text;user-select:text}
-.log .m.me{align-self:flex-end;background:var(--p2);color:#fff}.log .m b{display:block;font-size:12px;font-weight:400;opacity:.7}
-.log .empty{color:var(--mut);font-size:14px;margin:auto}
-.cin{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line)}
-.cin input{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-size:16px}
-.quick{display:flex;gap:6px;overflow-x:auto;padding:8px 8px 0}.quick .btn{flex:none;min-height:34px;padding:0 12px;font-size:14px;border-radius:17px}
-.net{font-size:13px;color:var(--mut);margin-top:12px;text-align:center}
-.recl{font-size:13px;color:var(--mut);text-align:center;margin-top:8px}.recl b{color:var(--p1);font-weight:400}
-</style>
 <div class="row"><button class="btn pri" id="again" style="flex:1" hidden>한 판 더</button><button class="btn" id="share" hidden>링크 복사</button><button class="btn" id="leave" style="margin-left:auto">나가기</button></div>
 <div class="recl" id="recl"></div>
 <div class="chat" id="chat"><div class="quick" id="reacts"></div><div class="log" id="log"><div class="empty">아직 대화가 없어요</div></div>
@@ -85,25 +95,8 @@ h1{font:400 28px/1.05 "Black Han Sans",sans-serif;margin:0}.hd small{color:var(-
 <div class="net" id="net"></div>
 </div>
 
-<style>
-.lobby{position:fixed;inset:0;background:var(--bg);display:flex;padding:20px;z-index:5;overflow:auto}.lobby.hide{display:none}
-.lb{width:100%;max-width:400px;display:flex;flex-direction:column;gap:12px;margin:auto}
-.lb h2{font:400 44px/1.05 "Black Han Sans",sans-serif;margin:0}.lb p{margin:0 0 4px;color:var(--mut)}
-.lb input{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 14px;font-size:17px;width:100%}
-.lb .join{display:flex;gap:8px}.lb .join input{text-transform:uppercase;letter-spacing:4px}
-.lb .or{color:var(--mut);font-size:13px;text-align:center}.lb .lmsg{color:var(--p1);font-size:14px;min-height:20px}
-.games{display:grid;grid-template-columns:1fr 1fr;gap:6px}.games div{background:var(--card);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--mut)}.games b{display:block;color:var(--ink);font-weight:400;font-size:15px}
-.sec{border-top:1px solid var(--line);padding-top:12px}
-.rh{font:400 20px/1.2 "Black Han Sans",sans-serif;margin-bottom:8px;display:flex;justify-content:space-between;align-items:baseline}.rh small{font:13px "Gowun Dodum",sans-serif;color:var(--mut)}
-.rrow{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--card);border-radius:12px;margin-bottom:6px}
-.rrow .who{flex:1;overflow:hidden}.rrow .who b{display:block;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rrow small{color:var(--mut);font-size:13px}
-.empty2{color:var(--mut);font-size:14px;padding:6px 0}
-.hrow{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}.hrow:last-child{border:0}
-.hrow .r{width:28px;height:28px;border-radius:50%;flex:none;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px}.hrow .r.w{background:var(--p2)}.hrow .r.l{background:#c9bba3}
-.hrow .who{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.hrow small{color:var(--mut);font-size:12px;white-space:nowrap}
-</style>
 <div class="lobby" id="lobby"><div class="lb">
-<h2>순발력 대결</h2>
+<h2><em>순발력</em> 대결</h2>
 <p>둘이 붙는 반응속도 배틀. 라운드마다 미니게임이 바뀌고, 먼저 3점을 따면 승리!</p>
 <div class="games"><div><b>신호 반응</b>초록이 되면 탭</div><div><b>5초 연타</b>많이 누르기</div><div><b>다른 하나 찾기</b>틀린 글자 찾기</div><div><b>1→9 순서</b>순서대로 탭</div></div>
 <input id="nick" maxlength="10" placeholder="내 이름" autocomplete="off">
@@ -218,7 +211,7 @@ later(()=>done(15000+pen),15000)}};
 
 /* ---------- 채팅 ---------- */
 function bubble(t){stageToast(t)}
-let toastT=0;function stageToast(t){let el=$('toast');if(!el){el=document.createElement('div');el.id='toast';el.style.cssText='position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:7px 14px;border-radius:20px;font-size:14px;z-index:9;max-width:90vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:opacity .25s';document.body.append(el)}el.textContent=t;el.style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>el.style.opacity=0,2400)}
+let toastT=0;function stageToast(t){let el=$('toast');if(!el){el=document.createElement('div');el.id='toast';el.style.cssText='position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--ink);color:var(--lime);font-weight:600;padding:8px 16px;border-radius:20px;font-size:14px;z-index:9;max-width:90vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:opacity .25s';document.body.append(el)}el.textContent=t;el.style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>el.style.opacity=0,2400)}
 function gotChat(m){if(!m||chats.has(m.id))return;chats.set(m.id,m);drawChat();if(!m.me&&seen&&Date.now()-m.t<15000)bubble(m.nm+': '+m.tx)}
 function sendChat(tx){tx=tx.trim().slice(0,80);if(!tx)return;const m={id:pid+Date.now().toString(36),pid,nm:myName(),tx,t:Date.now()};gotChat({...m,me:true});if(net)net.chat(m)}
 function drawChat(){const log=$('log'),list=[...chats.values()].sort((a,b)=>a.t-b.t).slice(-60);if(!list.length){log.innerHTML='<div class="empty">아직 대화가 없어요</div>';return}
