@@ -9,7 +9,11 @@ use std::collections::VecDeque;
 pub struct Palette {
     pub bush: Vec<u32>,
     pub wall: Vec<u32>,
+    /// 이번 판에서 부쉬로 칠 색 종류 (1: 청록, 2: 초록, 4: 직접 배운 색). 맵 테마마다 초록이 바닥·파이프일 수 있어서 판마다 정함
+    pub bush_mask: u8,
 }
+
+impl Palette { pub fn new() -> Self { Palette { bush: vec![], wall: vec![], bush_mask: 0b111 } } }
 
 fn near_any(r: i32, g: i32, b: i32, list: &[u32], tol: i32) -> bool {
     list.iter().any(|&c| {
@@ -18,8 +22,12 @@ fn near_any(r: i32, g: i32, b: i32, list: &[u32], tol: i32) -> bool {
     })
 }
 
-pub fn is_bush(r: i32, g: i32, b: i32, p: &Palette) -> bool {
-    let teal = r < 45 && (110..=180).contains(&g) && (140..=205).contains(&b) && b > g;
+pub fn is_bush(r: i32, g: i32, b: i32, p: &Palette) -> bool { let k = bush_kind(r, g, b, p); k != 0 && p.bush_mask & k != 0 }
+
+/// 부쉬 색 종류: 0 아님, 1 청록 풀, 2 초록 풀(잎 끝·그늘 포함), 4 직접 배운 색
+pub fn bush_kind(r: i32, g: i32, b: i32, p: &Palette) -> u8 {
+    // 청록 풀 (49, 170, 180) 등 — 빨강이 조금 있어도 파랑이 초록 이상이면 청록
+    let teal = r < 75 && (105..=205).contains(&g) && (140..=225).contains(&b) && b + 8 >= g && b - r > 90;
     // 일반 초록 부쉬 (0~10, 157~196, 0~13) + 내가 다가가 연해진 밝은 부쉬 (0~40, 220~240, 0~80)
     // + 그늘진 어두운 부쉬 (0~20, 100~120, 0~60). 독구름(148, 229, 134)·내 초록 고리(91, 223, 85)는 빨강이 커서 제외
     let green = r < 88 && (95..=255).contains(&g) && b < 100 && g - r > 75 && g - b > 65;
@@ -27,7 +35,7 @@ pub fn is_bush(r: i32, g: i32, b: i32, p: &Palette) -> bool {
     let tips = (60..=120).contains(&r) && (160..=235).contains(&g) && b < 45 && g - r > 80;
     // 그늘진 부쉬 (15~30, 90~105, 30~45)
     let shade = r < 40 && (80..=118).contains(&g) && (18..=62).contains(&b) && g - r > 55;
-    teal || green || tips || shade || near_any(r, g, b, &p.bush, 60)
+    if teal { 1 } else if green || tips || shade { 2 } else if near_any(r, g, b, &p.bush, 60) { 4 } else { 0 }
 }
 
 pub fn is_wall(r: i32, g: i32, b: i32, p: &Palette) -> bool {
@@ -217,20 +225,24 @@ pub struct Terrain {
     pub wall: Vec<(u16, u16)>,
     pub gas: Vec<(u16, u16)>,
     pub water: Vec<(u16, u16)>,
+    /// 부쉬 색 점 전부 (종류 포함)
+    pub bush_kinds: Vec<(u16, u16, u8)>,
     pub step: usize,
 }
 
 /// 게임 영역을 훑어 부쉬·벽·독구름 점을 모음.
 /// 독구름은 '화면 가장자리와 이어진 것'만 인정 (영상: 독구름 전엔 0칸, 들어온 뒤엔 수백 칸).
-pub fn terrain(f: &Frame, vl: usize, vr: usize, pal: &Palette) -> Terrain {
+pub fn terrain(f: &Frame, vl: usize, vr: usize, pal: &Palette) -> Terrain { terrain_at(f, vl, vr, pal, (vl + vr) / 2, f.h / 2) }
+
+/// (sx, sy): 내 캐릭터 화면 위치 (그 주변은 캐릭터라서 뺌)
+pub fn terrain_at(f: &Frame, vl: usize, vr: usize, pal: &Palette, sx: usize, sy: usize) -> Terrain {
     let h = f.h;
     let step = ((h as f32 * 0.0665 / 8.0) as usize).max(2);
-    let (sx, sy) = ((vl + vr) / 2, h / 2);
     let ex = h as f32 * 0.06;
     let y0 = (h as f32 * 0.08) as usize;
     let gw = (vr - vl) / step + 1; let gh = (h - y0) / step + 1;
     let mut gas_mask = vec![false; gw * gh];
-    let mut t = Terrain { bush: vec![], wall: vec![], gas: vec![], water: vec![], step };
+    let mut t = Terrain { bush: vec![], wall: vec![], gas: vec![], water: vec![], bush_kinds: vec![], step };
     for j in 0..gh { for i in 0..gw {
         let (x, y) = (vl + i * step, y0 + j * step);
         if x >= vr || y >= h { continue; }
@@ -239,7 +251,11 @@ pub fn terrain(f: &Frame, vl: usize, vr: usize, pal: &Palette) -> Terrain {
         let panel = (y as f32) < h as f32 * 0.22 && x < vl + (vr - vl) * 35 / 100;
         if near_self || panel { continue; }
         if is_gas(r, g, b) { gas_mask[j * gw + i] = true; }
-        else if is_bush(r, g, b, pal) { t.bush.push((x as u16, y as u16)); }
+        else if let k @ 1.. = bush_kind(r, g, b, pal) {
+            // 종류는 다 모아 두고(맵 맞추기용), 이번 판에 부쉬로 치는 종류만 부쉬로
+            t.bush_kinds.push((x as u16, y as u16, k));
+            if pal.bush_mask & k != 0 { t.bush.push((x as u16, y as u16)); }
+        }
         else if is_wall(r, g, b, pal) { t.wall.push((x as u16, y as u16)); }
         else if is_water(r, g, b) { t.water.push((x as u16, y as u16)); }
     } }

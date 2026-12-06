@@ -87,7 +87,7 @@ pub struct Brain {
     pub maps: Vec<mapdb::MapInfo>,
     /// (맵 번호, ox, oy): 맵 칸 = 내 칸 + (ox, oy)
     pub map: Option<(usize, i32, i32)>,
-    obs_acc: HashMap<(i32, i32), [u16; 4]>,
+    obs_acc: HashMap<(i32, i32), [u16; 7]>,
     cur_obs: Vec<((i32, i32), u8)>,
     last_ident: u64,
     map_bad: u32,
@@ -102,6 +102,11 @@ pub struct Brain {
     /// 지나온 길 (월드 좌표)
     trail: Vec<(f32, f32)>,
     trail_at: u64,
+    /// 마지막으로 내보낸 조이스틱 방향과 그 시각 (화면 추적이 안 될 때 이걸로 위치를 미리 계산)
+    last_dir: Option<(f32, u64)>,
+    last_frame: u64,
+    /// 이번 판에서 본 청록·초록 부쉬색 점 수 (어느 색이 부쉬인지 정하는 데 씀)
+    kind_sum: (u64, u64, u32),
     enemy_v: (f32, f32),
 }
 
@@ -114,18 +119,19 @@ impl PartialOrd for Node { fn partial_cmp(&self, o: &Self) -> Option<Ordering> {
 impl Brain {
     pub fn new() -> Self {
         Brain {
-            palette: Palette { bush: vec![], wall: vec![] },
+            palette: Palette::new(),
             state: State::Unknown, cand: State::Unknown, cand_n: 0, bush_hist: vec![], gas_streak: 0,
             cam: (0.0, 0.0), cw: 0.0, ch: 0.0, cells: HashMap::new(), grid_off: None, prev_thumb: None, last_shift: (0, 0),
             goal: None, goal_kind: Goal::None, path: vec![], last_plan: 0, wait_since: 0, wiggle: 0, reject: vec![], arrived_at: 0, now: 0,
             move_check: (0, (0.0, 0.0)), blocked: vec![], track_ok: false, plan: vec![], plan_t0: 0, plan_cam0: (0.0, 0.0), plan_dirty: false, speed: 2.4, speed_meas: (0, (0.0, 0.0)), afk_until: 0,
-            maps: vec![], map: None, obs_acc: HashMap::new(), cur_obs: vec![], last_ident: 0, map_bad: 0, dets: vec![], dets_at: 0, self_pos: None, tracks: vec![], trail: vec![], trail_at: 0, prev_enemy: None, enemy_v: (0.0, 0.0),
+            maps: vec![], map: None, obs_acc: HashMap::new(), cur_obs: vec![], last_ident: 0, map_bad: 0, dets: vec![], dets_at: 0, self_pos: None, tracks: vec![], trail: vec![], trail_at: 0, last_dir: None, last_frame: 0, kind_sum: (0, 0, 0), prev_enemy: None, enemy_v: (0.0, 0.0),
         }
     }
 
     pub fn reset_map(&mut self) {
         self.cam = (0.0, 0.0); self.cells.clear(); self.grid_off = None; self.prev_thumb = None; self.last_shift = (0, 0); self.blocked.clear(); self.move_check = (0, (0.0, 0.0)); self.map = None; self.obs_acc.clear(); self.cur_obs.clear(); self.map_bad = 0;
         self.goal = None; self.goal_kind = Goal::None; self.path.clear(); self.wait_since = 0;
+        self.palette.bush_mask = 0b111; self.last_dir = None; self.kind_sum = (0, 0, 0); self.last_frame = 0;
         self.prev_enemy = None; self.enemy_v = (0.0, 0.0); self.bush_hist.clear(); self.self_pos = None; self.tracks.clear(); self.trail.clear();
     }
 
@@ -220,7 +226,15 @@ impl Brain {
 
         // 지도: 카메라 추적 → 지도와 맞춰 보정 → 칸 투표
         let th = detect::thumb(f, vl, vr, &self.palette);
-        self.track_camera(th, (vr - vl) as f32 / TW as f32, h * 0.92 / TH as f32);
+        let (tcw, tch) = ((vr - vl) as f32 / TW as f32, h * 0.92 / TH as f32);
+        // 가상 격자: 화면 추적(카메라)이 기본, 안 되면 조이스틱 방향×속도×시간으로 미리 계산해서 이어 감 (1초 3장이어도 안 끊기게)
+        let dt = if self.last_frame == 0 { 0.0 } else { ((now - self.last_frame) as f32 / 1000.0).min(0.6) };
+        self.last_frame = now;
+        let pred = match self.last_dir { Some((a, t)) if now - t < 800 => (a.cos() * self.speed * self.cw * dt, a.sin() * self.speed * self.ch * dt), _ => (0.0, 0.0) };
+        if pred.0 != 0.0 || pred.1 != 0.0 { self.last_shift = ((-pred.0 / tcw).round() as i32, (-pred.1 / tch).round() as i32); }
+        let cam0 = self.cam;
+        self.track_camera(th, tcw, tch);
+        if !self.track_ok { self.cam = (cam0.0 + pred.0, cam0.1 + pred.1); }
         // 실제 타일 줄에 칸을 맞춤: 처음엔 그대로, 이후엔 조금씩만 따라감 (지도가 흔들리지 않게)
         if let Some((px, py)) = detect::tile_phase(f, vl, vr, &self.palette, self.cw, self.ch) {
             let wo = ((px + self.cam.0).rem_euclid(self.cw), (py + self.cam.1).rem_euclid(self.ch));
@@ -232,7 +246,7 @@ impl Brain {
                 }
             });
         }
-        let mut ter = detect::terrain(f, vl, vr, &self.palette);
+        let mut ter = detect::terrain_at(f, vl, vr, &self.palette, sx as usize, sy as usize);
         let model = now.saturating_sub(self.dets_at) < 400 && self.dets_at > 0;
         if model {
             // 모델이 찾은 독구름 상자 안의 점은 독 (부쉬·벽 점은 빼고). 색 판단과 합침
@@ -245,6 +259,23 @@ impl Brain {
                     let (r, g, bb) = f.rgb(x, y);
                     if !detect::is_bush(r, g, bb, &self.palette) && !detect::is_wall(r, g, bb, &self.palette) { ter.gas.push((x as u16, y as u16)); }
                     x += st * 2; } y += st * 2; }
+            }
+        }
+        // 이 판의 부쉬 색 정하기 (맵을 찾기 전까지): 청록 풀이 많이 보이면 초록은 바닥·파이프 → 청록만,
+        // 청록이 거의 없으면 초록만 (녹화 영상: 초록 맵은 청록 1% 미만, 청록 맵은 청록이 초록의 2배 이상)
+        if self.map.is_none() {
+            let (mut tl, mut gr) = (0u64, 0u64);
+            for q in &ter.bush_kinds { if q.2 == 1 { tl += 1 } else if q.2 == 2 { gr += 1 } }
+            self.kind_sum = (self.kind_sum.0 + tl, self.kind_sum.1 + gr, self.kind_sum.2 + 1);
+            let (tl, gr, n) = self.kind_sum;
+            if n >= 6 && tl + gr > 3000 {
+                let ratio = tl as f32 / (tl + gr) as f32;
+                let mask = if ratio > 0.25 { 0b101 } else if ratio < 0.06 { 0b110 } else { 0b111 };
+                if mask != self.palette.bush_mask {
+                    self.palette.bush_mask = mask;
+                    for c in self.cells.values_mut() { c.bush = 0.0; }
+                    ter.bush = ter.bush_kinds.iter().filter(|q| mask & q.2 != 0).map(|q| (q.0, q.1)).collect();
+                }
             }
         }
         // 독구름은 3장 연속 보여야 인정 (잠깐 터지는 효과 무시)
@@ -434,6 +465,7 @@ impl Brain {
             // 피할 칸을 못 찾았으면 상대 반대쪽으로 바로
             foe.map(|(fx, fy)| (sy - fy).atan2(sx - fx))
         } else { dir };
+        self.last_dir = dir.map(|a| (a, now));
         out.dir = dir;
         out.mode = mode;
         out.path = if self.path.is_empty() { vec![] } else {
@@ -518,17 +550,38 @@ impl Brain {
             None => {
                 if now - self.last_ident < 1500 || self.obs_acc.len() < 120 { return; }
                 self.last_ident = now;
-                let obs: Vec<((i32, i32), u8)> = self.obs_acc.iter().filter_map(|(&k, v)| {
-                    let (bi, bv) = v.iter().enumerate().max_by_key(|x| *x.1)?;
-                    let tot: u16 = v.iter().sum();
-                    if *bv as f32 >= tot as f32 * 0.7 { Some((k, bi as u8)) } else { None }
-                }).collect();
-                let rare = obs.iter().filter(|o| o.1 != mapdb::GROUND).count();
-                if rare < 25 { return; }
-                let mut r = mapdb::identify(&self.maps, &obs, true);
-                if r.map_or(true, |x| x.3 < rare as f32 * 0.5) { r = mapdb::identify(&self.maps, &obs, false); }
-                if let Some((k, ox, oy, best, second)) = r {
-                    if best >= rare as f32 * 0.6 && best >= second * 1.25 + 5.0 { self.map = Some((k, ox, oy)); self.map_bad = 0; self.last_plan = 0; }
+                // 어느 색이 이 판의 부쉬인지 모르니 세 가지로 다 맞춰 보고 가장 확실한 쪽을 고름
+                //  (테마에 따라 초록이 바닥·파이프이고 청록이 부쉬일 때가 있음)
+                let mut best_pick: Option<(f32, u8, usize, i32, i32)> = None;
+                for mask in [0b111u8, 0b101, 0b110] {
+                    let obs: Vec<((i32, i32), u8)> = self.obs_acc.iter().filter_map(|(&k, v)| {
+                        let mut c = [0u16; 4];
+                        c[0] = v[0]; c[2] = v[2]; c[3] = v[3];
+                        for (q, bit) in [(4usize, 1u8), (5, 2), (6, 4)] {
+                            if mask & bit != 0 { c[1] += v[q]; } else { c[0] += v[q]; }
+                        }
+                        let (bi, bv) = c.iter().enumerate().max_by_key(|x| *x.1)?;
+                        let tot: u16 = c.iter().sum();
+                        if *bv as f32 >= tot as f32 * 0.7 { Some((k, bi as u8)) } else { None }
+                    }).collect();
+                    let rare = obs.iter().filter(|o| o.1 != mapdb::GROUND).count();
+                    if rare < 25 { continue; }
+                    let mut r = mapdb::identify(&self.maps, &obs, true);
+                    if r.map_or(true, |x| x.3 < rare as f32 * 0.5) { r = mapdb::identify(&self.maps, &obs, false); }
+                    if let Some((k, ox, oy, best, second)) = r {
+                        if best >= rare as f32 * 0.6 && best >= second * 1.25 + 5.0 {
+                            let q = best / rare as f32 + (best - second) / best.max(1.0);
+                            if best_pick.map_or(true, |b| q > b.0) { best_pick = Some((q, mask, k, ox, oy)); }
+                        }
+                    }
+                }
+                if let Some((_, mask, k, ox, oy)) = best_pick {
+                    self.map = Some((k, ox, oy)); self.map_bad = 0; self.last_plan = 0;
+                    if mask != self.palette.bush_mask {
+                        // 부쉬가 아닌 색으로 기억한 칸은 지움
+                        self.palette.bush_mask = mask;
+                        for c in self.cells.values_mut() { c.bush = 0.0; }
+                    }
                 }
             }
             Some((k, ox, oy)) => {
@@ -794,6 +847,12 @@ impl Brain {
         };
         let (b, w, g) = (count(&t.bush, self), count(&t.wall, self), count(&t.gas, self));
         let wa = count(&t.water, self);
+        // 부쉬 색 종류별 점 수 (청록 / 초록 / 배운 색) — 맵 맞추기 때 어느 색이 진짜 부쉬인지 가림
+        let mut bk: HashMap<(i32, i32), [i32; 3]> = HashMap::new();
+        for &(x, y, k) in &t.bush_kinds {
+            let e = bk.entry(self.to_cell(x as f32, y as f32)).or_insert([0; 3]);
+            e[match k { 1 => 0, 2 => 1, _ => 2 }] += 1;
+        }
         self.cur_obs.clear();
         let expected = (self.cw / t.step as f32) * (self.ch / t.step as f32);
         let (i0, j0) = self.to_cell(vl as f32, h as f32 * 0.08);
@@ -823,10 +882,18 @@ impl Brain {
             let nwa = (*wa.get(&(i, j)).unwrap_or(&0) as f32 / expected).min(1.0);
             let ng = (*g.get(&(i, j)).unwrap_or(&0) as f32 / expected).min(1.0);
             if ng > 0.1 { continue; }
+            let kinds = bk.get(&(i, j)).copied().unwrap_or([0; 3]);
+            let nall = ((kinds[0] + kinds[1] + kinds[2]) as f32 / expected).min(1.0);
             let kind = if nb >= 0.45 { mapdb::BUSH } else if nwa >= 0.45 { mapdb::WATER } else if nw >= 0.35 { mapdb::WALL }
-                else if nb < 0.1 && nw < 0.1 && nwa < 0.1 { mapdb::GROUND } else { continue };
-            self.cur_obs.push(((i, j), kind));
-            if self.map.is_none() { self.obs_acc.entry((i, j)).or_insert([0; 4])[kind as usize] += 1; }
+                else if nb < 0.1 && nw < 0.1 && nwa < 0.1 && nall < 0.1 { mapdb::GROUND } else { 9 };
+            if kind != 9 { self.cur_obs.push(((i, j), kind)); }
+            if self.map.is_none() {
+                // 투표: 0 땅 1(안 씀) 2 벽 3 물 4 청록 풀 5 초록 풀 6 배운 색
+                let v = if nall >= 0.45 {
+                    let m = (0..3).max_by_key(|&q| kinds[q]).unwrap_or(0); 4 + m
+                } else if kind == mapdb::BUSH || kind == 9 { continue } else { kind as usize };
+                self.obs_acc.entry((i, j)).or_insert([0; 7])[v] += 1;
+            }
         } }
         if self.cells.len() > 30000 { self.cells.retain(|_, c| c.bush > 0.1 || c.wall > 0.1 || c.gas); }
     }

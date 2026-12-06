@@ -155,6 +155,7 @@ class ReadyService : AccessibilityService() {
     private var lastUserDown = 0L
     private var lastTickLog = 0L
     private var coreEnemyAt = 0L
+    private var lastCapAsk = 0L
     private var corePlan = ""
     @Volatile private var coreMap = ""
     private var lastMapName = 0L
@@ -638,7 +639,7 @@ class ReadyService : AccessibilityService() {
             addView(grip); addView(icAuto); addView(icEnemy); addView(icRoute); addView(icSet); addView(close)
         }
 
-        autoStatus = label("", 11f, 0xFF9A9A9A.toInt()).apply { setPadding(dp(4), dp(6), dp(4), 0); isSingleLine = false; maxLines = 6 }
+        autoStatus = label("", 11f, 0xFF9A9A9A.toInt()).apply { setPadding(dp(4), dp(6), dp(4), 0); isSingleLine = false; maxLines = 7 }
 
         // 설정(슬라이더) — 슬라이더 아이콘을 누르면 펼쳐짐
         val r0 = prefs.getInt(KEY_RADIUS, RADIUS_DEFAULT)
@@ -791,6 +792,12 @@ class ReadyService : AccessibilityService() {
                     Core.State.OVER -> "패배 · 대기"
                     else -> "로비 · 대기"
                 }
+                // 실시간 화면(1초 30장)이 꺼져 있으면 로비에서 다시 허용을 요청 (1분에 한 번). 1초 3장으로는 위치 추적이 자꾸 끊김
+                if (r.state == Core.State.LOBBY && autoOn && !CaptureService.running && !prefs.getBoolean("test_no_capture", false) &&
+                    SystemClock.uptimeMillis() - lastCapAsk > 60_000) {
+                    lastCapAsk = SystemClock.uptimeMillis()
+                    safe("실시간재요청") { startActivity(Intent(this, CaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
                 fx?.auto = null
                 updateUi()
                 return@safe
@@ -872,6 +879,7 @@ class ReadyService : AccessibilityService() {
                 (autoDir?.let { " · 방향 ${Math.toDegrees(it).toInt()}°" } ?: " · 멈춤") + " · 조작 ${gestOk}/${gestCut}"
         )
         if (autoOn && battle && corePlan.isNotEmpty()) parts.add(corePlan)
+        if (autoOn && !CaptureService.running) parts.add("화면 읽기 1초 3번 — 실시간이 꺼져 위치가 부정확해요 (로비에서 허용 창이 뜨면 '시작')")
         if (autoOn && battle) parts.add(if (!Vision.ready) "인식 모델: 없음 (색으로 판단)" else
             "인식 모델: ${Vision.lastMs}ms · 상대 ${Vision.last.count { it.cls == 4 }} · 독 ${Vision.last.count { it.cls == 3 }} · 부쉬 ${Vision.last.count { it.cls == 0 }}")
         if (autoOn && battle) parts.add(if (coreMap.isNotEmpty()) "맵: $coreMap" else "맵 찾는 중 (${Core.mapCount}개 중)")

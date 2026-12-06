@@ -54,7 +54,7 @@ fn states_follow_the_match() {
 #[test]
 fn gas_only_after_it_arrives() {
     let Some(fs) = frames() else { return };
-    let pal = detect::Palette { bush: vec![], wall: vec![] };
+    let pal = detect::Palette::new();
     let (mut early, mut late, mut late_n) = (0usize, 0usize, 0usize);
     for (i, p) in fs.iter().enumerate() {
         let t = i as f32 * 0.5;

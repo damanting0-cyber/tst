@@ -3,7 +3,7 @@ use brawl_core::frame::Frame;
 fn main() {
     let dir = std::env::args().nth(1).unwrap();
     let mut v: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect(); v.sort();
-    let pal = detect::Palette { bush: vec![], wall: vec![] };
+    let pal = detect::Palette::new();
     for (i, p) in v.iter().enumerate() {
         let t = i as f32 * 0.5; if !(20.0..72.0).contains(&t) { continue; }
         let img = image::open(p).unwrap().to_rgb8();
