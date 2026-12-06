@@ -1,0 +1,52 @@
+name: Rapfi 웹 엔진 빌드 (오목용)
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/rapfi-wasm.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+      - name: Rapfi 소스와 가중치 받기
+        run: |
+          git clone --depth 1 https://github.com/dhbloo/rapfi /tmp/rapfi
+          rm -rf /tmp/rapfi/Networks
+          git clone --depth 1 https://github.com/dhbloo/rapfi-networks /tmp/rapfi/Networks
+          cd /tmp/rapfi/Networks
+          sed -e 's/coord_conversion_mode = "X_flipY"/coord_conversion_mode = "none"/' \
+              -e 's/message_mode = "normal"/message_mode = "brief"/' \
+              config-example/gomocalc-classical260809.toml > omok-config.toml
+          printf 'omok-config.toml@config.toml\nclassical@/\n' > wasm_preloads.txt
+          grep -n "coord_conversion_mode\|message_mode\|binary_file" omok-config.toml
+      - name: 빌드 (SIMD 없음 / SIMD)
+        run: |
+          for simd in OFF ON; do
+            emcmake cmake -S /tmp/rapfi/Rapfi -B /tmp/b-$simd -DCMAKE_BUILD_TYPE=Release \
+              -DNO_MULTI_THREADING=ON -DNO_COMMAND_MODULES=ON \
+              -DUSE_SSE=OFF -DUSE_AVX2=OFF -DUSE_AVX512=OFF -DUSE_BMI2=OFF -DUSE_VNNI=OFF \
+              -DUSE_NEON=OFF -DUSE_NEON_DOTPROD=OFF \
+              -DUSE_WASM_SIMD=$simd -DUSE_WASM_SIMD_RELAXED=OFF
+            cmake --build /tmp/b-$simd -j4
+          done
+          ls -la /tmp/b-OFF /tmp/b-ON | grep -i rapfi
+      - name: 결과 저장
+        run: |
+          mkdir -p omok/rapfi
+          cp /tmp/b-OFF/rapfi-single.js /tmp/b-OFF/rapfi-single.wasm omok/rapfi/
+          cp /tmp/b-OFF/rapfi-single.data omok/rapfi/rapfi.data
+          cp /tmp/b-ON/rapfi-single-simd128.js /tmp/b-ON/rapfi-single-simd128.wasm omok/rapfi/
+          cp /tmp/rapfi/Copying.txt omok/rapfi/LICENSE-rapfi.txt
+          printf 'Rapfi (https://github.com/dhbloo/rapfi) GPL-3.0, 가중치 rapfi-networks CC0.\n이 폴더는 .github/workflows/rapfi-wasm.yml 로 빌드됨.\n' > omok/rapfi/README.txt
+          ls -la omok/rapfi
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add omok/rapfi
+          git commit -m "Rapfi 웹 엔진 빌드 결과 (오목)" || exit 0
+          git pull --rebase
+          git push
