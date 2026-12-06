@@ -54,6 +54,7 @@ pub struct Brain {
     cand_n: u32,
     bush_hist: Vec<bool>,
     in_bush_state: bool,
+    bush_times: Vec<(u64, bool)>,
     /// 전투 시작 시각, 독구름 관측 (시각, 가장자리에서 들어온 칸 수), 독구름 속도(칸/초)
     battle_t0: u64,
     gas_obs: Option<(u64, f32)>,
@@ -134,7 +135,7 @@ impl Brain {
     pub fn new() -> Self {
         Brain {
             palette: Palette::new(),
-            state: State::Unknown, cand: State::Unknown, cand_n: 0, bush_hist: vec![], in_bush_state: false, battle_t0: 0, gas_obs: None, gas_v: 0.0,  gas_streak: 0,
+            state: State::Unknown, cand: State::Unknown, cand_n: 0, bush_hist: vec![], in_bush_state: false, bush_times: vec![], battle_t0: 0, gas_obs: None, gas_v: 0.0,  gas_streak: 0,
             cam: (0.0, 0.0), cw: 0.0, ch: 0.0, cells: HashMap::new(), grid_off: None, prev_thumb: None, last_shift: (0, 0),
             goal: None, goal_kind: Goal::None, path: vec![], last_plan: 0, wait_since: 0, wiggle: 0, reject: vec![], arrived_at: 0, now: 0,
             move_check: (0, (0.0, 0.0)), blocked: vec![], track_ok: false, plan: vec![], plan_t0: 0, plan_cam0: (0.0, 0.0), plan_dirty: false, speed: 2.4, speed_meas: (0, (0.0, 0.0)), afk_until: 0,
@@ -146,7 +147,7 @@ impl Brain {
         self.cam = (0.0, 0.0); self.cells.clear(); self.grid_off = None; self.prev_thumb = None; self.last_shift = (0, 0); self.blocked.clear(); self.move_check = (0, (0.0, 0.0)); self.map = None; self.obs_acc.clear(); self.cur_obs.clear(); self.map_bad = 0; self.nav.reset();
         self.goal = None; self.goal_kind = Goal::None; self.path.clear(); self.wait_since = 0;
         self.palette.bush_mask = 0b111; self.last_dir = None; self.kind_sum = (0, 0, 0); self.last_frame = 0; self.gas_depth = 0;
-        self.prev_enemy = None; self.enemy_v = (0.0, 0.0); self.bush_hist.clear(); self.in_bush_state = false; self.battle_t0 = 0; self.gas_obs = None; self.gas_v = 0.0; self.self_pos = None; self.tracks.clear(); self.trail.clear();
+        self.prev_enemy = None; self.enemy_v = (0.0, 0.0); self.bush_hist.clear(); self.bush_times.clear(); self.in_bush_state = false; self.battle_t0 = 0; self.gas_obs = None; self.gas_v = 0.0; self.self_pos = None; self.tracks.clear(); self.trail.clear();
     }
 
     pub fn state(&self) -> State { self.state }
@@ -256,9 +257,10 @@ impl Brain {
         // 부쉬 안: 캐릭터 명암 (최근 5장 중 다수결)
         let inb = detect::self_contrast(f, sx as usize, sy as usize) < detect::IN_BUSH_CONTRAST;
         // 부쉬 안/밖이 경계에서 깜빡이지 않게: 최근 6장 중 4장 이상이면 '안', 1장 이하면 '밖', 그 사이면 그대로
-        self.bush_hist.push(inb); if self.bush_hist.len() > 6 { self.bush_hist.remove(0); }
-        let nin = self.bush_hist.iter().filter(|&&b| b).count();
-        if nin >= 4 { self.in_bush_state = true; } else if nin <= 1 { self.in_bush_state = false; }
+        //  (시간 기준: 최근 0.4초 동안 본 것들 중 2/3 이상이면 안, 1/4 이하면 밖)
+        self.bush_times.push((now, inb)); self.bush_times.retain(|q| now - q.0 <= 400);
+        let nin = self.bush_times.iter().filter(|q| q.1).count() as f32 / self.bush_times.len() as f32;
+        if nin >= 0.66 { self.in_bush_state = true; } else if nin <= 0.25 { self.in_bush_state = false; }
         let in_bush = self.in_bush_state;
         out.in_bush = in_bush;
 
