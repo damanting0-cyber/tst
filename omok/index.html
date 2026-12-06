@@ -46,6 +46,16 @@ h1 small{font:15px "Gowun Dodum",sans-serif;color:var(--mut);margin-left:8px}
 .board svg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .bubble{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:6px 14px;border-radius:20px;font-size:15px;white-space:nowrap;opacity:0;transition:opacity .25s;pointer-events:none}
 .bubble.show{opacity:1}
+.fx{position:absolute;width:0;height:0;pointer-events:none;z-index:3}
+.fx .ring{position:absolute;left:-34px;top:-34px;width:68px;height:68px;border-radius:50%;border:5px solid var(--c);box-shadow:0 0 22px var(--c),inset 0 0 14px var(--c);animation:ring .75s ease-out forwards}
+.fx .ring.r2{animation-delay:.15s;opacity:0}
+.fx .tx{position:absolute;left:0;top:0;font:400 40px/1 "Black Han Sans",sans-serif;color:var(--c);-webkit-text-stroke:2px #fff;paint-order:stroke;text-shadow:0 3px 10px #0009,0 0 20px var(--c);white-space:nowrap;animation:pop 1.4s cubic-bezier(.2,1.4,.4,1) forwards}
+.board.bad{animation:shake .4s}.board.bad::after,.board.good::after{content:"";position:absolute;inset:0;border-radius:10px;pointer-events:none;animation:glow .9s ease-out forwards}
+.board.bad::after{box-shadow:inset 0 0 40px 6px #ff2d2dcc}.board.good::after{box-shadow:inset 0 0 40px 6px #2f7bffcc}
+@keyframes ring{0%{transform:scale(.2);opacity:1}100%{transform:scale(1.7);opacity:0}}
+@keyframes pop{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}25%{transform:translate(-50%,-110%) scale(1.3);opacity:1}70%{transform:translate(-50%,-140%) scale(1);opacity:1}100%{transform:translate(-50%,-190%) scale(1);opacity:0}}
+@keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+@keyframes glow{from{opacity:1}to{opacity:0}}
 .hint{text-align:center;color:var(--mut);font-size:14px;min-height:21px;margin-top:8px}
 </style>
 <div class="board" id="board"><svg id="svg" viewBox="0 0 140 140" aria-label="오목판"></svg><div class="bubble" id="bubble"></div></div>
@@ -125,6 +135,23 @@ const people=()=>net?net.people():[];
 function nameOf(id){if(mode==='local')return id==='b'?'흑':'백';const p=people().find(x=>x.pid===id);return p?p.nm:'(나감)'}
 function myColor(R){if(mode==='local')return R.mv.length%2?2:1;return pid===st.bk?1:pid===st.wt?2:0}
 
+/* ---------- 수 평가: 요이 / 엄 ---------- */
+function level(b,p,col){const r=p/N|0,c=p%N;let best=0;
+for(const[dr,dc]of[[0,1],[1,0],[1,1],[1,-1]]){let n=1,open=0;for(const s of[1,-1]){let rr=r+dr*s,cc=c+dc*s;while(rr>=0&&rr<N&&cc>=0&&cc<N&&b[rr*N+cc]===col){n++;rr+=dr*s;cc+=dc*s}if(rr>=0&&rr<N&&cc>=0&&cc<N&&!b[rr*N+cc])open++}
+const v=n>=5?4:n===4&&open?3:n===3&&open===2?2:0;if(v>best)best=v}return best}/* 4=오목 3=사 2=열린삼 */
+function rate(mv){if(!mv.length)return null;const R=replay(mv.slice(0,-1)),b=R.b,p=mv[mv.length-1],me=mv.length%2?1:2,op=3-me;
+const lvMe=level(b,p,me),lvOp=level(b,p,op);if(lvMe===4)return'good';
+let myWin=false,opWin=false;for(let q=0;q<SZ;q++){if(b[q])continue;if(level(b,q,me)===4)myWin=true;if(level(b,q,op)===4)opWin=true}
+if(myWin)return'bad';if(opWin&&lvOp!==4)return'bad';
+if(lvOp>=2||lvMe>=2)return'good';
+if(R.mv.length>=3){const r=p/N|0,c=p%N;let near=false;for(const q of R.mv){if(Math.abs((q/N|0)-r)<=2&&Math.abs(q%N-c)<=2){near=true;break}}if(!near)return'bad'}
+return null}
+let prevG=-1,prevLen=-1,fxT=0;
+function fx(p,kind){const bd=$('board'),d=document.createElement('div'),col=kind==='good'?'#2f7bff':'#ff2d2d';
+d.className='fx';d.style.left=((10+p%N*10)/1.4)+'%';d.style.top=((10+(p/N|0)*10)/1.4)+'%';d.style.setProperty('--c',col);
+d.innerHTML='<span class="ring"></span><span class="ring r2"></span><span class="tx">'+(kind==='good'?'요이':'엄')+'</span>';
+bd.append(d);setTimeout(()=>d.remove(),1500);bd.classList.remove('good','bad');void bd.offsetWidth;bd.classList.add(kind);clearTimeout(fxT);fxT=setTimeout(()=>bd.classList.remove('good','bad'),1000)}
+
 /* ---------- 상태 받기 / 보내기 ---------- */
 function gotState(c){if(c&&better(c,st)){st=c;ghost=-1;render()}}
 function setState(s){st=s;ghost=-1;if(net)net.send(st);render()}
@@ -185,7 +212,8 @@ const winSet=new Set(R.win?R.win.line:[]);
 R.mv.forEach((p,i)=>{const x=10+p%N*10,y=10+(p/N|0)*10;h+=`<circle cx="${x+.5}" cy="${y+.8}" r="4.5" fill="#0004"/><circle cx="${x}" cy="${y}" r="4.5" fill="url(#${i%2?'gw':'gb'})"/>`;if(winSet.has(p))h+=`<circle cx="${x}" cy="${y}" r="5.3" fill="none" stroke="var(--acc)" stroke-width="1"/>`});
 const last=R.mv[R.mv.length-1];if(last!==undefined&&!R.win)h+=`<circle cx="${10+last%N*10}" cy="${10+(last/N|0)*10}" r="1.3" fill="var(--acc)"/>`;
 if(ghost>=0&&!R.b[ghost]){const t=R.mv.length%2;h+=`<circle cx="${10+ghost%N*10}" cy="${10+(ghost/N|0)*10}" r="4.5" fill="url(#${t?'gw':'gb'})" opacity=".5"/>`}
-svg.innerHTML=h;return R}
+svg.innerHTML=h;
+if(st.g===prevG&&R.mv.length===prevLen+1){const k=rate(R.mv);if(k)fx(R.mv[R.mv.length-1],k)}prevG=st.g;prevLen=R.mv.length;return R}
 
 function render(){const R=draw(),turn=R.mv.length%2?2:1,mc=myColor(R),S=$('status'),H=$('hint'),on=mode==='online';
 const bName=mode==='local'?'흑':st.bk?nameOf(st.bk):'흑 (대기)',wName=mode==='local'?'백':st.wt?nameOf(st.wt):'백 (대기)';
