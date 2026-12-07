@@ -91,3 +91,9 @@ https://damanting0-cyber.github.io/tst/reflex/
 - **한 장**: 인디언식 — 내 카드는 못 보고 상대 카드만 보며 베팅, 끝나면 공개
 
 https://damanting0-cyber.github.io/tst/ddaeng/
+
+## 끝말잇기 (웹게임)
+
+끄투 공개 단어 DB(약 34만 8천 단어) 기반 1:1 끝말잇기. 두음법칙 허용, 한방 단어 금지, 한 턴 12초, 먼저 3점.
+
+https://damanting0-cyber.github.io/tst/wordchain/
