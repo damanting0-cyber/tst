@@ -83,3 +83,11 @@ https://damanting0-cyber.github.io/tst/omok/
 친구와 둘이 하는 반응속도 배틀. 신호 반응 · 5초 연타 · 다른 하나 찾기 · 1→9 순서 중 라운드마다 바뀌고 먼저 3점이면 승리. 방 목록·채팅·전적 포함.
 
 https://damanting0-cyber.github.io/tst/reflex/
+
+## 땡끝 (웹게임)
+
+화투로 하는 1:1 칩 베팅 게임(놀이용 칩). 방 만들 때 모드 선택:
+- **두 장**: 섯다식 족보(38광땡·땡·알리…끗, 암행어사·땡잡이·구사)
+- **한 장**: 인디언식 — 내 카드는 못 보고 상대 카드만 보며 베팅, 끝나면 공개
+
+https://damanting0-cyber.github.io/tst/ddaeng/
