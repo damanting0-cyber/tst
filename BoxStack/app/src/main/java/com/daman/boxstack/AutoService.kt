@@ -87,7 +87,7 @@ class AutoService : AccessibilityService() {
         val p = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         CaptureService.brain.latencyMs = p.getFloat("latency", 60f)
         CaptureService.brain.autoLearn = p.getBoolean("autoLearn", true)
-        CaptureService.brain.cooldownMs = p.getLong("cooldown", 350L)
+        CaptureService.brain.cooldownMs = p.getLong("cooldown", 300L)
     }
 
     private fun saveLatency() {
@@ -197,6 +197,7 @@ class AutoService : AccessibilityService() {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { pX = plp.x - e.rawX; pY = plp.y - e.rawY }
                 MotionEvent.ACTION_MOVE -> { plp.x = (e.rawX + pX).toInt(); plp.y = (e.rawY + pY).toInt(); wm.updateViewLayout(pn, plp) }
+                MotionEvent.ACTION_UP -> main.postDelayed({ updateSkips() }, 50)
             }
             true
         }
@@ -232,10 +233,22 @@ class AutoService : AccessibilityService() {
         if (CaptureService.running) stopService(Intent(this, CaptureService::class.java))
     }
 
+    /** 우리 플로팅(패널·탭 표시)이 있는 곳은 두뇌가 무시하도록 알려줌 */
+    private fun updateSkips() {
+        val sc = CaptureService.scale
+        val rects = ArrayList<FloatArray>()
+        for (v in listOf<View?>(panel, marker)) {
+            if (v == null || v.width == 0) continue
+            val loc = IntArray(2); v.getLocationOnScreen(loc)
+            rects.add(floatArrayOf(loc[0] / sc, loc[1] / sc, (loc[0] + v.width) / sc, (loc[1] + v.height) / sc))
+        }
+        CaptureService.brain.setSkips(rects)
+    }
+
     private fun setActive(on: Boolean) {
         if (!on && active) saveLatency()
         active = on
-        if (on) CaptureService.brain.reset()
+        if (on) { CaptureService.brain.reset(); main.postDelayed({ updateSkips() }, 100) }
         tapHandler.removeCallbacksAndMessages(null)
         startBtn?.text = if (on) "■ 정지" else "▶ 시작"
         (startBtn?.background as? GradientDrawable)?.setColor(if (on) Color.rgb(240, 68, 82) else Color.rgb(49, 130, 246))
@@ -261,7 +274,7 @@ class AutoService : AccessibilityService() {
         if (!active) return
         val path = Path().apply { moveTo(tapX, tapY) }
         val g = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 12))
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 5))
             .build()
         dispatchGesture(g, null, null)
         lastTapShownAt = SystemClock.uptimeMillis()
@@ -277,8 +290,6 @@ class AutoService : AccessibilityService() {
                 it.show = active
                 it.moverX = if (b.moverX >= 0) b.moverX * s else -1f
                 it.targetX = if (b.targetX >= 0) b.targetX * s else -1f
-                it.flash = SystemClock.uptimeMillis() - lastTapShownAt < 150
-                it.tapX = tapX; it.tapY = tapY
                 it.invalidate()
             }
             if (active) {
@@ -286,7 +297,7 @@ class AutoService : AccessibilityService() {
                 statusTv?.text = "${b.state}\n탭 ${b.taps}회 · 보정 ${"%.0f".format(b.latencyMs)}ms\n" +
                     "마지막 오차 $err · ${CaptureService.fps}fps"
             }
-            main.postDelayed(this, 60)
+            main.postDelayed(this, 16)
         }
     }
 
@@ -295,18 +306,14 @@ class AutoService : AccessibilityService() {
         var show = false
         var moverX = -1f
         var targetX = -1f
-        var flash = false
-        var tapX = 0f; var tapY = 0f
         private val pM = Paint().apply { color = Color.argb(200, 0, 200, 255); strokeWidth = 4f }
         private val pT = Paint().apply { color = Color.argb(200, 0, 170, 80); strokeWidth = 4f }
-        private val pF = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(160, 49, 130, 246) }
         override fun onDraw(canvas: Canvas) {
             if (!show) return
             val h = height.toFloat()
             // 박스 영역에 겹치지 않게 화면 맨 위/아래 짧게만 그림 (탐지를 방해하지 않게)
             if (targetX >= 0) { canvas.drawLine(targetX, 0f, targetX, h * 0.2f, pT) }
             if (moverX >= 0) { canvas.drawLine(moverX, h * 0.05f, moverX, h * 0.22f, pM) }
-            if (flash) canvas.drawCircle(tapX, tapY, 60f, pF)
         }
     }
 }

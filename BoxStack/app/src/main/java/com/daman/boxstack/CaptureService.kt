@@ -120,7 +120,7 @@ class CaptureService : Service() {
         val w = (real.x / 2).coerceAtLeast(2)
         val hgt = (real.y / 2).coerceAtLeast(2)
         scale = real.x.toFloat() / w
-        val r = ImageReader.newInstance(w, hgt, PixelFormat.RGBA_8888, 3)
+        val r = ImageReader.newInstance(w, hgt, PixelFormat.RGBA_8888, 4)
         reader = r
         r.setOnImageAvailableListener({ onFrame(it) }, h)
         display = mp.createVirtualDisplay(
