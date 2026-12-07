@@ -88,6 +88,7 @@ class AutoService : AccessibilityService() {
         CaptureService.brain.latencyMs = p.getFloat("latency", 60f)
         CaptureService.brain.autoLearn = p.getBoolean("autoLearn", true)
         CaptureService.brain.cooldownMs = p.getLong("cooldown", 300L)
+        CaptureService.rec.enabled = p.getBoolean("debugRec", true)
     }
 
     private fun saveLatency() {
@@ -185,7 +186,21 @@ class AutoService : AccessibilityService() {
             text = "파란 '탭' 원을 게임 버튼 위로 옮기고\n시작을 누르세요"
             setPadding(0, dp(6f).toInt(), 0, 0)
         }
-        pn.addView(row); pn.addView(st)
+        // 타이밍 즉석 조절: 더 일찍(=보정 +10ms) / 더 늦게(=보정 -10ms)
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6f).toInt(), 0, 0) }
+        fun adj(label: String, d: Float) = Button(this).apply {
+            text = label; isAllCaps = false; textSize = 12f; setTextColor(Color.WHITE)
+            background = GradientDrawable().apply { cornerRadius = dp(10f); setColor(Color.rgb(78, 89, 104)) }
+            setOnClickListener {
+                val b = CaptureService.brain
+                b.latencyMs = (b.latencyMs + d).coerceIn(0f, 400f)
+                saveLatency()
+                if (!active) statusTv?.text = "보정 ${"%.0f".format(b.latencyMs)}ms"
+            }
+        }
+        row2.addView(adj("◀ 더 일찍", 10f), LinearLayout.LayoutParams(dp(66f).toInt(), dp(36f).toInt()))
+        row2.addView(adj("더 늦게 ▶", -10f), LinearLayout.LayoutParams(dp(66f).toInt(), dp(36f).toInt()).apply { leftMargin = dp(6f).toInt() })
+        pn.addView(row); pn.addView(row2); pn.addView(st)
         val plp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -248,7 +263,7 @@ class AutoService : AccessibilityService() {
     private fun setActive(on: Boolean) {
         if (!on && active) saveLatency()
         active = on
-        if (on) { CaptureService.brain.reset(); main.postDelayed({ updateSkips() }, 100) }
+        if (on) { CaptureService.brain.reset(); CaptureService.rec.reset(); main.postDelayed({ updateSkips() }, 100) }
         tapHandler.removeCallbacksAndMessages(null)
         startBtn?.text = if (on) "■ 정지" else "▶ 시작"
         (startBtn?.background as? GradientDrawable)?.setColor(if (on) Color.rgb(240, 68, 82) else Color.rgb(49, 130, 246))

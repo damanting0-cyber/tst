@@ -62,6 +62,7 @@ class CaptureService : Service() {
         /** 캡처 이미지 → 실제 화면 배율 */
         @Volatile var scale = 2f
         val brain = Brain()
+        val rec = DebugRec()
     }
 
     private var thread: HandlerThread? = null
@@ -160,7 +161,12 @@ class CaptureService : Service() {
                 plane.buffer, img.width, img.height, plane.rowStride, plane.pixelStride,
                 tMs, nowMs, frameMs
             )
-            if (tap != null) AutoService.instance?.scheduleTap(tap.atMs)
+            if (tap != null) {
+                AutoService.instance?.scheduleTap(tap.atMs)
+                rec.onTap(tap.atMs.toDouble(), brain.lastInfo)
+            }
+            rec.add(plane.buffer, img.width, img.height, plane.rowStride, plane.pixelStride, tMs, brain.moverX, brain.targetX)
+            rec.maybeDump(this, nowMs)
         } catch (e: Throwable) {
             Log.e("BOX", "frame", e)
         } finally {

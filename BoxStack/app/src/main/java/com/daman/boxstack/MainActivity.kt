@@ -86,6 +86,12 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, on -> p.edit().putBoolean("autoLearn", on).apply(); AutoService.instance?.loadBrainSettings() }
             setPadding(0, dp(8f), 0, dp(8f))
         })
+        col.addView(Switch(this).apply {
+            text = "진단 사진 저장 (탭할 때마다 갤러리 Pictures/BoxStack에 장면 저장, 한 번 켤 때 최대 15장)"
+            isChecked = p.getBoolean("debugRec", true)
+            setOnCheckedChangeListener { _, on -> p.edit().putBoolean("debugRec", on).apply(); AutoService.instance?.loadBrainSettings() }
+            setPadding(0, dp(8f), 0, dp(8f))
+        })
         col.addView(button("보정값 처음으로 (60ms)") {
             p.edit().putFloat("latency", 60f).apply(); latBar.progress = 60
             AutoService.instance?.loadBrainSettings(); showLatency()

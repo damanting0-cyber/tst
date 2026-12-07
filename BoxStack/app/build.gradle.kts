@@ -11,8 +11,8 @@ android {
         applicationId = "com.daman.boxstack"
         minSdk = 30
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 3
+        versionName = "2.1"
     }
 
     // 개인용 고정 서명 키 — 같은 키라서 새 빌드를 덮어쓰기 설치 가능

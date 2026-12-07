@@ -31,6 +31,7 @@ class Brain {
     @Volatile var lastErrPx = Float.NaN; private set
     @Volatile var taps = 0; private set
     @Volatile var state = "찾는 중"; private set
+    @Volatile var lastInfo = ""; private set
 
     // 플로팅 패널/탭 표시 영역(캡처 좌표 [l,t,r,b]) — 이 안은 안 봄
     @Volatile private var skipRects: List<FloatArray> = emptyList()
@@ -256,6 +257,9 @@ class Brain {
             tN = 0; tI = 0; tOff = -1f            // 다음 판 아래 박스는 새로 잼
             lastMid = Float.NaN; shift = 0f
             taps++
+            lastInfo = "탭 #$taps  보정 ${"%.0f".format(latencyMs)}ms  속도 ${"%.2f".format(v)}px/ms  프레임 ${"%.1f".format(frameMs)}ms\n" +
+                "박스폭 ${"%.0f".format(wM)}  목표 ${"%.0f".format(tc)}  지난 오차 ${if (lastErrPx.isNaN()) "-" else "%+.1f".format(lastErrPx)}px\n" +
+                "빨간 테두리 = 탭한 순간 / 하늘색 = 위 박스 중심 / 초록 = 아래 박스 중심"
             state = "탭!"
             return Tap(Math.round(tapAt).coerceAtLeast(nowMs.toLong()))
         }
