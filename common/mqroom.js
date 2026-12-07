@@ -12,7 +12,7 @@
   ];
   const PREFIX = 'dtg9k2/';
   const MAX_AGE = 6 * 3600e3;
-  const LOBBY_TTL = 180e3, BEAT = 30e3; // 방 목록: 마지막 신호 후 3분까지 유지, 30초마다 신호
+  const LOBBY_TTL = 150e3, BEAT = 20e3; // 방 목록: 20초마다 신호, 마지막 신호 후 2분 30초 지나면 목록에서 뺌(폰 시계 차이와 무관)
 
   function loadLib() {
     if (window.mqtt) return Promise.resolve();
@@ -48,6 +48,7 @@
   function makeRoom(game, name, url, myId, persist) {
     const topicP = PREFIX + game + '/' + name + '/p/';
     const mine = topicP + myId;
+    const ping = PREFIX + game + '/' + name + '/ping';
     let me = {}, peers = new Map(), listeners = [], connL = [], conn = false, closed = false, pubT = 0, fireT = 0;
     let snap = null;
     const c = window.mqtt.connect(url, {
@@ -56,10 +57,21 @@
       // 방 목록(persist)은 앱 전환으로 잠깐 끊겨도 지우지 않음 — 대신 신호가 3분 끊기면 만료
       will: persist ? undefined : { topic: mine, payload: '', qos: 1, retain: true },
     });
-    const alive = (ts) => Date.now() - ts < (persist ? LOBBY_TTL : MAX_AGE);
+    const fresh = (ts) => persist ? Math.abs(Date.now() - ts) < 30 * 60e3 : Date.now() - ts < MAX_AGE;
+    const alive = (v) => Date.now() - v.at < LOBBY_TTL;
     if (persist) {
       setInterval(() => { if (!closed && Object.keys(me).length) pub(); }, BEAT);
-      setInterval(() => { let ch = false; for (const [id, v] of peers) if (!alive(v.ts)) { peers.delete(id); ch = true; } if (ch) fire(); }, 15e3);
+      setInterval(() => {
+        let ch = false;
+        for (const [id, v] of peers) {
+          // 확인 안 된 옛 기록은 30초, 살아 있던 방은 신호가 끊긴 지 2분 30초 지나면 정리(남의 유령 방도 지움)
+          if (Date.now() - v.at > (v.ok ? LOBBY_TTL : 30e3)) {
+            peers.delete(id); ch = true;
+            if (conn) try { c.publish(topicP + id, '', { qos: 0, retain: true }); } catch (e) {}
+          }
+        }
+        if (ch) fire();
+      }, 10e3);
       addEventListener('pagehide', () => { if (conn && Object.keys(me).length) try { c.publish(mine, '', { qos: 0, retain: true }); } catch (e) {} });
     }
     document.addEventListener('visibilitychange', () => {
@@ -69,7 +81,7 @@
     function list() {
       if (snap) return snap;
       const a = [{ peer: myId, by: null, isMe: true, sameTab: true, kind: 'viewer', guest: false, presence: me, updatedAt: Date.now() }];
-      for (const [id, v] of peers) a.push({ peer: id, by: null, isMe: false, sameTab: false, kind: 'viewer', guest: false, presence: v.p, updatedAt: v.at });
+      for (const [id, v] of peers) if (!persist || v.ok) a.push({ peer: id, by: null, isMe: false, sameTab: false, kind: 'viewer', guest: false, presence: v.p, updatedAt: v.at });
       return (snap = a);
     }
     function fire() {
@@ -89,13 +101,15 @@
     c.on('connect', () => {
       conn = true;
       c.subscribe(topicP + '+', { qos: 1 });
+      if (persist) { c.subscribe(ping, { qos: 0 }); c.publish(ping, '1', { qos: 0 }); } // 방들에게 지금 살아 있는지 물어봄
       if (Object.keys(me).length) pub();
       connL.forEach((f) => f(true));
       fire();
     });
     c.on('close', () => { if (conn) { conn = false; connL.forEach((f) => f(false)); } });
     c.on('error', () => {});
-    c.on('message', (t, buf) => {
+    c.on('message', (t, buf, packet) => {
+      if (persist && t === ping) { if (Object.keys(me).length) pub(); return; }
       if (!t.startsWith(topicP)) return;
       const id = t.slice(topicP.length);
       if (!id || id === myId) return;
@@ -103,8 +117,11 @@
       if (!s) { peers.delete(id); fire(); return; }
       try {
         const o = JSON.parse(s);
-        if (o && typeof o === 'object' && o.p && typeof o.p === 'object' && typeof o.ts === 'number' && alive(o.ts)) {
-          peers.set(id, { p: Object.freeze(o.p), at: Date.now(), ts: o.ts });
+        if (o && typeof o === 'object' && o.p && typeof o.p === 'object' && typeof o.ts === 'number' && fresh(o.ts)) {
+          const old = peers.get(id), live = !(packet && packet.retain);
+          // 방 목록: 지금 막 온 신호이거나 2분 30초 안의 기록만 바로 보여 주고, 오래된 기록은 다음 신호가 올 때까지 숨김
+          const ok = !persist || live || Math.abs(Date.now() - o.ts) < LOBBY_TTL || !!(old && old.ok);
+          peers.set(id, { p: Object.freeze(o.p), at: live || !old ? Date.now() : old.at, ts: o.ts, ok });
         } else peers.delete(id);
       } catch (e) { peers.delete(id); }
       fire();

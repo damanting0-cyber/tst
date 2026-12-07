@@ -63,8 +63,8 @@ h1{font-size:22px;font-weight:800;margin:0;letter-spacing:-.03em}h1::before{cont
 .recl{font-size:13px;color:var(--mut);text-align:center;margin-top:10px;font-weight:600}.recl b{color:var(--ink);background:var(--limeSoft);padding:2px 8px;border-radius:10px;font-weight:700}
 .lobby{position:fixed;inset:0;background:var(--bg);display:flex;padding:24px 20px;z-index:5;overflow:auto}.lobby.hide{display:none}
 .lb{width:100%;max-width:400px;display:flex;flex-direction:column;gap:12px;margin:auto}
-.lb h2{font-size:40px;font-weight:800;line-height:1.1;letter-spacing:-.04em;margin:0}.lb h2 em{font-style:normal;background:linear-gradient(transparent 58%,var(--lime) 58%)}
-.lb p{margin:0 0 4px;color:var(--mut);font-size:15px}
+.lb h2{font-size:30px;font-weight:800;line-height:1.1;letter-spacing:-.04em;margin:0}.lb h2 em{font-style:normal;background:linear-gradient(transparent 58%,var(--lime) 58%)}
+.lb p{margin:-6px 0 2px;color:var(--mut);font-size:14px}.sec.top{border-top:0;padding-top:0}.sec.top #rlist{max-height:46vh;overflow-y:auto}
 .lb input{min-height:52px;border-radius:14px;border:0;background:var(--soft);padding:0 16px;font-size:17px;width:100%}
 .lb .join{display:flex;gap:8px}.lb .join input{text-transform:uppercase;letter-spacing:4px;font-weight:700}
 .lb .or{color:var(--mut);font-size:13px;text-align:center}.lb .lmsg{color:var(--lime2);font-size:14px;font-weight:600;min-height:20px}
@@ -189,8 +189,8 @@ background:linear-gradient(180deg,hsl(var(--h) 80% 93%),#fff 58%);border:1px sol
 
 <div class="lobby" id="lobby"><div class="lb"><div class="lcol">
 <h2><em>땡</em>끝</h2>
-<p>화투 두 장으로 붙는 1:1 승부. 땡이냐 끗이냐, 다이할지 올인할지 눈치 싸움!</p>
-<div class="games"><div><b>두 장</b>땡 &gt; 끗, 38광땡 최강</div><div><b>한 장</b>상대 패만 보고 베팅</div><div><b>칩 100개</b>바닥나면 패배</div><div><b>베팅</b>다이·콜·하프·올인</div></div>
+<p>화투 1:1 칩 승부 · 두 장(섯다식) / 한 장(인디언식)</p>
+<div class="sec top"><div class="rh">열린 방 <small id="rcount"></small></div><div id="rlist"><div class="empty2">방 목록을 찾는 중…</div></div></div>
 <input id="nick" maxlength="10" placeholder="내 이름" autocomplete="off">
 <div class="seg" id="seg"><button type="button" data-md="0" class="on"><b>두 장</b><span>내 패 보고 베팅 · 섯다식</span></button><button type="button" data-md="1"><b>한 장</b><span>내 패는 안 보고 · 인디언식</span></button></div>
 <button class="btn pri" id="mk">방 만들기</button>
@@ -199,7 +199,6 @@ background:linear-gradient(180deg,hsl(var(--h) 80% 93%),#fff 58%);border:1px sol
 <div class="lmsg" id="lmsg">서버에 연결하는 중…</div>
 </div><div class="rcol">
 <div class="sec" id="hist" hidden><div class="rh">최근 대결 <small id="hsum"></small></div><div id="hlist"></div></div>
-<div class="sec"><div class="rh">열린 방 <small id="rcount"></small></div><div id="rlist"><div class="empty2">방 목록을 찾는 중…</div></div></div>
 <div id="other" style="display:flex;justify-content:center;gap:16px;padding:10px 0"><a href="../omok/" style="color:var(--mut);font-weight:600;font-size:14px;text-decoration:none">둘이서 오목 →</a><a href="../reflex/" style="color:var(--mut);font-weight:600;font-size:14px;text-decoration:none">순발력 대결 →</a></div>
 </div></div></div>
 <script>
@@ -233,7 +232,7 @@ function drawRooms(list){if(list)lastRooms=list;if(!lastRooms)return;fillRooms($
 function fillRooms(el,cnt,l0,emptyTx){const l=l0.slice().sort((a,b)=>a.playing-b.playing);cnt.textContent=l.length?l.length+'개':'';
 if(!l.length){el.innerHTML='<div class="empty2">'+emptyTx+'</div>';return}el.textContent='';
 for(const r of l){const row=document.createElement('div');row.className='rrow';const who=document.createElement('div');who.className='who';const b=document.createElement('b');b.textContent=r.nm+'의 방';const tg=document.createElement('span');tg.className='mdtag';tg.textContent=r.md===1?'한 장':'두 장';b.append(tg);
-const sm=document.createElement('small');sm.textContent='코드 '+r.code.toUpperCase()+' · '+(r.playing?'게임 중':'대기 중');who.append(b,sm);
+const sm=document.createElement('small');sm.textContent='코드 '+r.code.toUpperCase()+' · '+(r.playing?'게임 중':r.n+'명 대기 중');who.append(b,sm);
 const bt=document.createElement('button');bt.className='btn'+(r.playing?'':' pri');bt.textContent=r.playing?'관전':'입장';bt.onclick=()=>{if(mode)leave();enter(r.code,false)};row.append(who,bt);el.append(row)}}
 let lastMine='';function updateMine(){if(!lobby)return;const info=mode==='online'&&iCreated?{code,md:M?M.md:chosenMd,nm:myName(),n:Math.max(1,people().length),playing:people().length>=2}:null;const j=JSON.stringify(info);if(j===lastMine)return;lastMine=j;lobby.setMine(info)}
 function artLobby(){const list=()=>{const out=[],s=new Set();for(const p of room.peers()){const r=roomInfo(p.presence&&p.presence.host);if(r&&!s.has(r.code)){s.add(r.code);out.push(r)}}return out};room.onPeers(()=>drawRooms(list()));return{setMine:i=>room.presence({host:i}).catch(()=>{})}}
@@ -377,7 +376,7 @@ chat:m=>{ch=[...ch,{id:m.id,tx:m.tx,t:m.t}].slice(-8);nr.presence({ch}).catch(()
 /* ---------- 로비 ---------- */
 function startGame(c,host){code=c;iCreated=host;mode='online';M=null;acts={};wants={};myAct=null;myWant=null;shownKey='';chats=new Map();seen=false;drawChat();
 $('code').textContent='코드 '+c.toUpperCase();$('lobby').classList.add('hide');drawRooms();$('share').hidden=ART;$('opCards').textContent='';$('myCards').textContent='';$('result').hidden=true;
-$('lastAct').textContent='친구를 기다리는 중 · 코드 '+c.toUpperCase();render();try{if(!ART)history.replaceState(null,'','#'+c.toUpperCase())}catch(e){}}
+$('lastAct').textContent='친구를 기다리는 중 · 코드 '+c.toUpperCase();render();updateMine();try{if(!ART)history.replaceState(null,'','#'+c.toUpperCase())}catch(e){}}
 const rnd=()=>{const a='abcdefghjkmnpqrstuvwxyz23456789';let c='';for(let i=0;i<4;i++)c+=a[Math.random()*a.length|0];return c};
 async function enter(c,host){if(mode)return;try{localStorage.setItem('omok-nick',myName())}catch(e){}
 if(!room){$('lmsg').textContent='아직 서버에 연결 중이에요. 잠시 뒤 다시 눌러 주세요.';return}$('lmsg').textContent='입장 중…';joinT=Date.now();
@@ -396,7 +395,7 @@ const offline=()=>{$('lmsg').textContent='온라인 연결이 안 돼요. 잠시
 drawHist();render();if(ART)$('other').hidden=true;
 if(ART){claude.use('room').then(r=>{room=r;if(!r)return offline();$('lmsg').textContent='';lobby=artLobby()}).catch(offline)}
 else{const h=location.hash.slice(1);if(/^[A-Za-z0-9]{4}$/.test(h)){$('cin').value=h.toUpperCase();$('lmsg').textContent='친구 방 코드가 들어가 있어요. 이름 쓰고 입장을 누르세요.'}else $('lmsg').textContent='';
-const sc=document.createElement('script');sc.src='../common/mqroom.js?v=2';sc.onerror=offline;sc.onload=()=>{window.mqRoom('ddaeng').then(r=>{room=r;lobby=artLobby();r.onConnection(c=>{const el=$('rcount');if(!c)el.textContent='서버에 다시 연결하는 중…';else drawRooms()});if(!$('lmsg').textContent.startsWith('친구'))$('lmsg').textContent=''},offline)};document.head.append(sc)}
+const sc=document.createElement('script');sc.src='../common/mqroom.js?v=4';sc.onerror=offline;sc.onload=()=>{window.mqRoom('ddaeng').then(r=>{room=r;lobby=artLobby();r.onConnection(c=>{const el=$('rcount');if(!c)el.textContent='서버에 다시 연결하는 중…';else drawRooms()});if(!$('lmsg').textContent.startsWith('친구'))$('lmsg').textContent=''},offline)};document.head.append(sc)}
 
 }
 </script>

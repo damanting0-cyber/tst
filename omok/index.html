@@ -456,7 +456,7 @@ const offline=()=>{$('lmsg').textContent='온라인 연결이 안 돼서 한 폰
 render();
 if(ART){claude.use('room').then(r=>{room=r;if(!r)return offline();$('lmsg').textContent='';lobby=artLobby()}).catch(offline)}
 else{const h=location.hash.slice(1);if(/^[A-Za-z0-9]{4}$/.test(h)){$('cin').value=h.toUpperCase();$('lmsg').textContent='친구 방 코드가 들어가 있어요. 이름 쓰고 입장을 누르세요.'}else $('lmsg').textContent='';
-const sc=document.createElement('script');sc.src='../common/mqroom.js?v=2';sc.onerror=offline;sc.onload=()=>{window.mqRoom('omok').then(r=>{room=r;lobby=artLobby();r.onConnection(c=>{const el=$('rcount');el.dataset.srv=c?'':'1';if(!c)el.textContent='서버에 다시 연결하는 중…';else drawRooms()});if(!$('lmsg').textContent.startsWith('친구'))$('lmsg').textContent=''},offline)};document.head.append(sc)}
+const sc=document.createElement('script');sc.src='../common/mqroom.js?v=4';sc.onerror=offline;sc.onload=()=>{window.mqRoom('omok').then(r=>{room=r;lobby=artLobby();r.onConnection(c=>{const el=$('rcount');el.dataset.srv=c?'':'1';if(!c)el.textContent='서버에 다시 연결하는 중…';else drawRooms()});if(!$('lmsg').textContent.startsWith('친구'))$('lmsg').textContent=''},offline)};document.head.append(sc)}
 }
 </script>
 </body>
