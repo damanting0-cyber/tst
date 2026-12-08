@@ -3,9 +3,6 @@ package com.handmouse
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.os.Build
@@ -18,7 +15,7 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 
 /**
- * 접근성 서비스: 화면 위에 커서를 그리고, 클릭/길게 누르기/스와이프를 실제 터치처럼 넣는다.
+ * 접근성 서비스: 화면 위에 가상의 손을 그리고, 클릭/길게 누르기/스와이프를 실제 터치처럼 넣는다.
  * 커서 창은 터치를 막지 않는다(FLAG_NOT_TOUCHABLE) — 그래서 넣은 터치가 아래 앱에 그대로 전달된다.
  */
 class CursorService : AccessibilityService() {
@@ -39,9 +36,8 @@ class CursorService : AccessibilityService() {
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var wm: WindowManager
-    private var cursor: CursorView? = null
-    private var lp: WindowManager.LayoutParams? = null
-    private val hideRunnable = Runnable { cursor?.visibility = View.GONE }
+    private var overlay: HandOverlayView? = null
+    private val hideRunnable = Runnable { overlay?.clear(); overlay?.visibility = View.GONE }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -55,8 +51,8 @@ class CursorService : AccessibilityService() {
 
     override fun onDestroy() {
         instance = null
-        cursor?.let { runCatching { wm.removeView(it) } }
-        cursor = null
+        overlay?.let { runCatching { wm.removeView(it) } }
+        overlay = null
         super.onDestroy()
     }
 
@@ -73,54 +69,52 @@ class CursorService : AccessibilityService() {
     }
 
     private fun addCursor() {
-        val size = (resources.displayMetrics.density * 36).toInt()
-        val v = CursorView(this)
+        val v = HandOverlayView(this)
         val p = WindowManager.LayoutParams(
-            size, size,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
+            x = 0; y = 0
             if (Build.VERSION.SDK_INT >= 28) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
+            if (Build.VERSION.SDK_INT >= 30) setFitInsetsTypes(0)
         }
         v.visibility = View.GONE
         wm.addView(v, p)
-        cursor = v
-        lp = p
+        overlay = v
     }
 
-    /** 손 추적 스레드에서 불러도 됨 */
-    fun showCursor(x: Float, y: Float, twoHands: Boolean, touching: Boolean) = main.post {
-        val v = cursor ?: return@post
-        val p = lp ?: return@post
-        p.x = (x - p.width / 2f).toInt()
-        p.y = (y - p.height / 2f).toInt()
-        v.twoHands = twoHands
-        v.pinching = touching
+    /** 손 추적 스레드에서 불러도 됨: 가상 손 그리기 */
+    fun showHands(hands: List<HandOverlayView.HandPts>, out: GestureEngine.Output) = main.post {
+        val v = overlay ?: return@post
         v.visibility = View.VISIBLE
-        runCatching { wm.updateViewLayout(v, p) }
-        v.invalidate()
+        v.update(hands, out)
         main.removeCallbacks(hideRunnable)
         main.postDelayed(hideRunnable, 600)
     }
 
-    fun hideCursor() = main.post { cursor?.visibility = View.GONE }
+    fun hideCursor() = main.post { overlay?.clear(); overlay?.visibility = View.GONE }
 
     fun perform(action: GestureEngine.Action) = main.post {
         when (action) {
             is GestureEngine.Action.Tap -> {
-                cursor?.flash()
+                overlay?.burst(action.x, action.y, big = true)
                 stroke(action.x, action.y, action.x, action.y, 60)
             }
-            is GestureEngine.Action.Swipe ->
+            is GestureEngine.Action.Swipe -> {
+                overlay?.burst(action.x2, action.y2, big = false)
                 stroke(action.x1, action.y1, action.x2, action.y2, action.durationMs)
+            }
         }
     }
 
@@ -134,45 +128,5 @@ class CursorService : AccessibilityService() {
             .addStroke(GestureDescription.StrokeDescription(path, 0, ms.coerceAtLeast(1)))
             .build()
         dispatchGesture(g, null, null)
-    }
-
-    /** 동그란 커서: 한 손이면 흐리게, 양손이면 진하게, 검지끼리 닿으면 파랗게, 클릭 순간 노랗게 */
-    private class CursorView(ctx: Context) : View(ctx) {
-        var pinching = false
-        var twoHands = false
-        private var flashUntil = 0L
-        private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = ctx.resources.displayMetrics.density * 3
-            color = Color.WHITE
-            setShadowLayer(6f, 0f, 0f, Color.BLACK)
-        }
-        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-
-        init { setLayerType(LAYER_TYPE_SOFTWARE, null) }
-
-        fun flash() {
-            flashUntil = System.currentTimeMillis() + 180
-            invalidate()
-            postDelayed({ invalidate() }, 200)
-        }
-
-        override fun onDraw(c: Canvas) {
-            val cx = width / 2f
-            val cy = height / 2f
-            val r = width / 2f - ring.strokeWidth * 2
-            val flashing = System.currentTimeMillis() < flashUntil
-            fill.color = when {
-                flashing -> Color.argb(230, 255, 200, 0)
-                pinching -> Color.argb(200, 30, 136, 229)
-                twoHands -> Color.argb(90, 0, 0, 0)
-                else -> Color.argb(30, 0, 0, 0)
-            }
-            c.drawCircle(cx, cy, r, fill)
-            ring.alpha = if (twoHands || pinching) 255 else 110
-            c.drawCircle(cx, cy, r, ring)
-            c.drawCircle(cx, cy, ring.strokeWidth, dot)
-        }
     }
 }

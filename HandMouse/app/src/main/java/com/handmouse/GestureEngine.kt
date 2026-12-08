@@ -34,6 +34,8 @@ class GestureEngine(
         val twoHands: Boolean,
         val touching: Boolean,
         val action: Action?,
+        /** 두 검지 끝 거리 ÷ 손 크기 (양손 아닐 땐 큰 값). 작을수록 가까움 */
+        val ratio: Float = Float.MAX_VALUE,
     )
 
     companion object {
@@ -138,8 +140,12 @@ class GestureEngine(
         // 누르고 있는 동안은 커서를 누른 자리에 고정해서 보여 줌 (스와이프 중이면 따라감)
         val showX = if (touching && maxMove < SWIPE_MIN_PX) downX else cx
         val showY = if (touching && maxMove < SWIPE_MIN_PX) downY else cy
-        return Output(showX, showY, true, two, touching, action)
+        return Output(showX, showY, true, two, touching, action, ratio)
     }
+
+    /** 카메라 좌표(0~1) → 화면 좌표. 가상 손 그리기용이라 화면 밖으로 넘쳐도 자르지 않음 */
+    fun toScreenX(x: Float) = (x - REGION_X0) / (REGION_X1 - REGION_X0) * screenW
+    fun toScreenY(y: Float) = (y - REGION_Y0) / (REGION_Y1 - REGION_Y0) * screenH
 
     private fun handSize(h: Hand, aspect: Float): Float =
         hypot((h.xs[0] - h.xs[9]) * aspect, h.ys[0] - h.ys[9])

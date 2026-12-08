@@ -201,7 +201,8 @@ class HandTrackService : LifecycleService() {
 
     private fun onResult(result: HandLandmarkerResult) {
         val cs = CursorService.instance ?: return
-        val hands = result.landmarks().map { pts ->
+        val lms = result.landmarks()
+        val hands = lms.map { pts ->
             GestureEngine.Hand(
                 FloatArray(21) { pts[it].x() },
                 FloatArray(21) { pts[it].y() },
@@ -211,7 +212,16 @@ class HandTrackService : LifecycleService() {
         engine.screenW = w
         engine.screenH = h
         val out = engine.update(hands, lastAspect, result.timestampMs())
-        if (out.visible) cs.showCursor(out.cursorX, out.cursorY, out.twoHands, out.touching)
+
+        // 가상 손: 관절 21개를 화면 좌표로 (x,y 번갈아 42개)
+        val handed = result.handedness()
+        val screenHands = hands.mapIndexed { i, hd ->
+            val key = handed.getOrNull(i)?.firstOrNull()?.categoryName() ?: "H$i"
+            HandOverlayView.HandPts(key, FloatArray(42) { k ->
+                if (k % 2 == 0) engine.toScreenX(hd.xs[k / 2]) else engine.toScreenY(hd.ys[k / 2])
+            })
+        }
+        cs.showHands(screenHands, out)
         out.action?.let { cs.perform(it) }
     }
 }
