@@ -120,7 +120,7 @@ class GazeModel(
         private fun median(v: List<Float>): Float = v.sorted()[v.size / 2]
 
         /** (ZᵀZ + λI) w = Zᵀy 풀기 (상수항은 규제 안 함) */
-        private fun ridge(Z: List<DoubleArray>, y: List<Double>): DoubleArray {
+        fun ridge(Z: List<DoubleArray>, y: List<Double>): DoubleArray {
             val n = Z[0].size
             val A = Array(n) { DoubleArray(n) }
             val b = DoubleArray(n)

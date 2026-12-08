@@ -180,10 +180,13 @@ class MainActivity : Activity() {
         val s3 = StepRow(3, "접근성에서 켜기", "설치된 앱 → 손마우스 → 사용") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
-        val s4 = StepRow(4, "눈 학습 (눈 모드)", "움직이는 점을 눈으로 22초 따라가기") {
+        val s4 = StepRow(4, "손 학습 (선택)", "점을 검지로 따라가고 까딱 5번 — 내 손에 맞춤") {
+            startActivity(Intent(this@MainActivity, CalibrationActivity::class.java).putExtra("mode", "hand"))
+        }
+        val s5 = StepRow(5, "눈 학습 (눈 모드)", "움직이는 점을 눈으로 22초 따라가기") {
             startActivity(Intent(this@MainActivity, CalibrationActivity::class.java))
         }
-        steps += listOf(s1, s2, s3, s4)
+        steps += listOf(s1, s2, s3, s4, s5)
         steps.forEachIndexed { i, s ->
             addView(s.view)
             if (i < steps.size - 1) addView(View(context).apply {
@@ -401,8 +404,13 @@ class MainActivity : Activity() {
         steps.getOrNull(0)?.set(cam)
         steps.getOrNull(1)?.set(if (acc) true else null) // 확인할 방법이 없어 접근성 켜지면 완료로 표시
         steps.getOrNull(2)?.set(acc)
-        val trained = GazeModel.exists(this)
+        val handTrained = HandModel.exists(this)
         steps.getOrNull(3)?.let {
+            it.set(if (handTrained) true else null)
+            it.subView.text = if (handTrained) "다시 학습하려면 누르세요" else "점을 검지로 따라가고 까딱 5번 — 내 손에 맞춤"
+        }
+        val trained = GazeModel.exists(this)
+        steps.getOrNull(4)?.let {
             it.set(trained)
             it.subView.text = if (trained) "다시 학습하려면 누르세요 (자세·거리 바뀌면 추천)" else "움직이는 점을 눈으로 22초 따라가기"
         }

@@ -4,21 +4,16 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.util.Log
 import android.util.Size
-import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
-import com.google.mediapipe.framework.image.BitmapImageBuilder
-import com.google.mediapipe.tasks.core.BaseOptions
-import com.google.mediapipe.tasks.core.Delegate
-import com.google.mediapipe.tasks.vision.core.RunningMode
-import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
-import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarkerResult
 
 /**
  * 전면 카메라로 손 또는 눈을 추적하는 포그라운드 서비스.
@@ -60,9 +55,22 @@ class HandTrackService : LifecycleService() {
     }
 
     private var frames: CameraFrames? = null
-    private var hands: HandLandmarker? = null
+    private var hands: HandTracker? = null
     private var face: FaceTracker? = null
-    private val engine = GestureEngine(1080, 2640)
+    private lateinit var engine: GestureEngine
+
+    /** 화면 꺼짐/켜짐: 꺼지면 카메라를 놓고, 켜지면 다시 연결 (안 하면 켰을 때 멈춰 있음) */
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    frames?.pause()
+                    CursorService.instance?.hideCursor()
+                }
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> frames?.resume()
+            }
+        }
+    }
     private var eyeEngine: EyeEngine? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -86,21 +94,28 @@ class HandTrackService : LifecycleService() {
         running = true
         runningMode = mode
         try {
-            @Suppress("DEPRECATION")
-            val rotation = (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.rotation
             if (mode == MODE_EYE) {
                 eyeEngine = EyeEngine(model!!, 1080, 2640)
                 face = FaceTracker(this) { f, ts -> onFace(f, ts) }
-                frames = CameraFrames(this, this, Size(1280, 960), rotation) { bmp, ts ->
+                frames = CameraFrames(this, this, Size(1280, 960)) { bmp, ts ->
                     face?.feed(bmp, ts, frames?.aspect ?: 0.75f)
                 }
             } else {
-                setupHands()
-                frames = CameraFrames(this, this, Size(640, 480), rotation) { bmp, ts ->
-                    hands?.detectAsync(BitmapImageBuilder(bmp).build(), ts)
+                engine = GestureEngine(1080, 2640, HandModel.load(this))
+                hands = HandTracker(this) { hs, keys, ts -> onHands(hs, keys, ts) }
+                frames = CameraFrames(this, this, Size(640, 480)) { bmp, ts ->
+                    hands?.feed(bmp, ts)
                 }
             }
             frames?.start()
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+            }
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, filter, RECEIVER_NOT_EXPORTED)
+            else registerReceiver(screenReceiver, filter)
+            receiverOn = true
         } catch (e: Throwable) {
             Log.e(TAG, "시작 실패", e)
             stopSelf()
@@ -108,7 +123,11 @@ class HandTrackService : LifecycleService() {
         return START_STICKY
     }
 
+    private var receiverOn = false
+
     override fun onDestroy() {
+        if (receiverOn) runCatching { unregisterReceiver(screenReceiver) }
+        receiverOn = false
         running = false
         runningMode = null
         CursorService.instance?.hideCursor()
@@ -153,42 +172,21 @@ class HandTrackService : LifecycleService() {
 
     // ───────── 손 모드 ─────────
 
-    private fun setupHands() {
-        val opts = HandLandmarker.HandLandmarkerOptions.builder()
-            .setBaseOptions(
-                BaseOptions.builder().setModelAssetPath("hand_landmarker.task").setDelegate(Delegate.CPU).build()
-            )
-            .setRunningMode(RunningMode.LIVE_STREAM)
-            .setNumHands(1)
-            .setMinHandDetectionConfidence(0.5f)
-            .setMinHandPresenceConfidence(0.5f)
-            .setMinTrackingConfidence(0.5f)
-            .setResultListener { result: HandLandmarkerResult, _ -> onHands(result) }
-            .setErrorListener { e -> Log.e(TAG, "MediaPipe 오류", e) }
-            .build()
-        hands = HandLandmarker.createFromOptions(this, opts)
-    }
-
-    private fun onHands(result: HandLandmarkerResult) {
+    private fun onHands(hs: List<GestureEngine.Hand>, keys: List<String>, ts: Long) {
         val cs = CursorService.instance ?: return
-        val hs = result.landmarks().map { pts ->
-            GestureEngine.Hand(
-                FloatArray(21) { pts[it].x() },
-                FloatArray(21) { pts[it].y() },
-            )
-        }
         val (w, h) = cs.screenSize()
         engine.screenW = w
         engine.screenH = h
-        val out = engine.update(hs, frames?.aspect ?: 0.75f, result.timestampMs())
+        val out = engine.update(hs, frames?.aspect ?: 0.75f, ts)
 
         // 가상 손: 관절 21개를 화면 좌표로 (x,y 번갈아 42개)
-        val handed = result.handedness()
         val screenHands = hs.mapIndexed { i, hd ->
-            val key = handed.getOrNull(i)?.firstOrNull()?.categoryName() ?: "H$i"
-            HandOverlayView.HandPts(key, FloatArray(42) { k ->
-                if (k % 2 == 0) engine.toScreenX(hd.xs[k / 2]) else engine.toScreenY(hd.ys[k / 2])
-            })
+            val pts = FloatArray(42)
+            for (j in 0 until 21) {
+                val (sx, sy) = engine.toScreen(hd.xs[j], hd.ys[j])
+                pts[j * 2] = sx; pts[j * 2 + 1] = sy
+            }
+            HandOverlayView.HandPts(keys.getOrElse(i) { "H$i" }, pts)
         }
         cs.showHands(screenHands, out)
         out.action?.let { cs.perform(it) }

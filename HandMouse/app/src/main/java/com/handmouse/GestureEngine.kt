@@ -6,6 +6,7 @@ import kotlin.math.acos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 
 /**
  * 한 손 검지 '까딱'으로 클릭하는 두뇌. (안드로이드 의존 없음)
@@ -20,8 +21,18 @@ import kotlin.math.min
 class GestureEngine(
     var screenW: Int,
     var screenH: Int,
+    /** 손 학습 결과 (없으면 기본 범위 대응·기본 각도 사용) */
+    private val model: HandModel? = null,
 ) {
-    class Hand(val xs: FloatArray, val ys: FloatArray)
+    private val bendOn = model?.bendOn ?: BEND_ON_DEG
+    private val bendOff = model?.bendOff ?: BEND_OFF_DEG
+
+    /**
+     * xs, ys: 이미지 위 좌표(0~1).
+     * w: MediaPipe '월드 좌표'(손 중심 기준 실제 3D, 미터) x,y,z 번갈아 63개.
+     *    손가락이 카메라를 향해도 진짜 꺾인 각도를 잴 수 있어 까딱 판정이 훨씬 정확해짐.
+     */
+    class Hand(val xs: FloatArray, val ys: FloatArray, val w: FloatArray? = null)
 
     sealed class Action {
         data class Tap(val x: Float, val y: Float) : Action()
@@ -88,20 +99,22 @@ class GestureEngine(
         lastSeen = tMs
         val h = hands[0]
 
-        val px = map(h.xs[TIP], REGION_X0, REGION_X1) * screenW
-        val py = map(h.ys[TIP], REGION_Y0, REGION_Y1) * screenH
+        lastSize = HandModel.handSize(h, aspect)
+        val (rx, ry) = toScreen(h.xs[TIP], h.ys[TIP])
+        val px = rx.coerceIn(0f, screenW - 1f)
+        val py = ry.coerceIn(0f, screenH - 1f)
         val deg = bendDeg(h, aspect)
 
         var action: Action? = null
 
         if (!pressed) {
             // 구부리기 시작하면 커서를 멈춰서 끝이 내려가는 걸 따라가지 않음
-            if (deg < BEND_OFF_DEG) {
+            if (deg < bendOff) {
                 cx = fx.filter(px, tMs)
                 cy = fy.filter(py, tMs)
                 push(tMs, cx, cy)
             }
-            onCount = if (deg > BEND_ON_DEG) onCount + 1 else 0
+            onCount = if (deg > bendOn) onCount + 1 else 0
             if (onCount >= ON_FRAMES) {
                 pressed = true
                 offCount = 0
@@ -119,7 +132,7 @@ class GestureEngine(
             cx = nx + dragOffX
             cy = ny + dragOffY
             maxMove = max(maxMove, hypot(cx - downX, cy - downY))
-            offCount = if (deg < BEND_OFF_DEG) offCount + 1 else 0
+            offCount = if (deg < bendOff) offCount + 1 else 0
             if (offCount >= OFF_FRAMES) {
                 pressed = false
                 startedDrag = false
@@ -136,7 +149,7 @@ class GestureEngine(
 
         val showX = if (pressed && maxMove < SWIPE_MIN_PX) downX else cx
         val showY = if (pressed && maxMove < SWIPE_MIN_PX) downY else cy
-        val bend = ((deg - STRAIGHT_DEG) / (BEND_ON_DEG - STRAIGHT_DEG)).coerceIn(0f, 1f)
+        val bend = ((deg - bendOff * 0.6f) / (bendOn - bendOff * 0.6f)).coerceIn(0f, 1f)
         return Output(showX, showY, true, pressed, if (pressed) 1f else bend, action)
     }
 
@@ -146,6 +159,16 @@ class GestureEngine(
 
     /** 검지 가운데 마디에서 꺾인 각도(도). 쭉 펴면 0에 가까움 */
     private fun bendDeg(h: Hand, aspect: Float): Float {
+        h.w?.let { w ->
+            // 3D: 뿌리(5)→가운데 마디(6), 가운데 마디(6)→끝(8)
+            val ax = w[18] - w[15]; val ay = w[19] - w[16]; val az = w[20] - w[17]
+            val bx = w[24] - w[18]; val by = w[25] - w[19]; val bz = w[26] - w[20]
+            val la = sqrt(ax * ax + ay * ay + az * az); val lb = sqrt(bx * bx + by * by + bz * bz)
+            if (la > 1e-6f && lb > 1e-6f) {
+                val c = ((ax * bx + ay * by + az * bz) / (la * lb)).coerceIn(-1f, 1f)
+                return (acos(c) * 180.0 / PI).toFloat()
+            }
+        }
         val ax = (h.xs[6] - h.xs[5]) * aspect; val ay = h.ys[6] - h.ys[5]
         val bx = (h.xs[8] - h.xs[6]) * aspect; val by = h.ys[8] - h.ys[6]
         val la = hypot(ax, ay); val lb = hypot(bx, by)
@@ -172,9 +195,15 @@ class GestureEngine(
         return histX[best] to histY[best]
     }
 
-    /** 카메라 좌표(0~1) → 화면 좌표. 가상 손 그리기용이라 화면 밖으로 넘쳐도 자르지 않음 */
-    fun toScreenX(x: Float) = (x - REGION_X0) / (REGION_X1 - REGION_X0) * screenW
-    fun toScreenY(y: Float) = (y - REGION_Y0) / (REGION_Y1 - REGION_Y0) * screenH
+    private var lastSize = 0.2f
+
+    /** 카메라 좌표(0~1) → 화면 좌표. 학습했으면 학습 모델로, 아니면 고정 범위로. 화면 밖으로 넘쳐도 자르지 않음 */
+    fun toScreen(x: Float, y: Float): Pair<Float, Float> =
+        model?.predict(x, y, lastSize, screenW, screenH)
+            ?: (((x - REGION_X0) / (REGION_X1 - REGION_X0) * screenW) to ((y - REGION_Y0) / (REGION_Y1 - REGION_Y0) * screenH))
+
+    /** 각도(도) — 학습 화면에서도 씀 */
+    fun angle(h: Hand, aspect: Float) = bendDeg(h, aspect)
 
     private fun map(v: Float, lo: Float, hi: Float): Float =
         min(1f, max(0f, (v - lo) / (hi - lo)))

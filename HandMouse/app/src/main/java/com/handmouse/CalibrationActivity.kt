@@ -37,14 +37,24 @@ class CalibrationActivity : ComponentActivity() {
         const val INTRO_MS = 3200L
         const val LAG_MS = 120L     // 눈이 점을 따라가는 지연
         const val MIN_SAMPLES = 180
+        const val HAND_RUN_MS = 18000L
     }
 
-    private enum class Phase { WAIT_FACE, INTRO, RUN, FITTING, DONE, FAIL }
+    private enum class Phase { WAIT_FACE, INTRO, RUN, FLICK, FITTING, DONE, FAIL }
 
     @Volatile private var phase = Phase.WAIT_FACE
     private var phaseT = 0L
     private var frames: CameraFrames? = null
     private var tracker: FaceTracker? = null
+    private var handTracker: HandTracker? = null
+    /** 손 학습이면 true, 눈 학습이면 false */
+    private val handMode by lazy { intent.getStringExtra("mode") == "hand" }
+    private val handSamples = ArrayList<HandModel.Sample>()
+    private val angles = ArrayList<Float>()
+    private val angleTool = GestureEngine(1, 1)
+    @Volatile private var bendNow = 0f
+    @Volatile private var flicks = 0
+    private var bentState = false
     private val samples = ArrayList<GazeModel.Sample>()
     @Volatile private var faceSeenT = 0L
     private lateinit var view: CalibView
@@ -91,17 +101,49 @@ class CalibrationActivity : ComponentActivity() {
 
     private fun startTracking() {
         if (isFinishing) return
-        tracker = FaceTracker(this) { f, ts -> onFace(f, ts) }
-        @Suppress("DEPRECATION")
-        val rot = windowManager.defaultDisplay.rotation
-        frames = CameraFrames(this, this, Size(1280, 960), rot) { bmp, ts ->
-            tracker?.feed(bmp, ts, frames?.aspect ?: 0.75f)
-        }.also { it.start() }
+        if (handMode) {
+            handTracker = HandTracker(this) { hs, _, ts -> onHand(hs.firstOrNull(), ts) }
+            frames = CameraFrames(this, this, Size(640, 480)) { bmp, ts ->
+                handTracker?.feed(bmp, ts)
+            }.also { it.start() }
+        } else {
+            tracker = FaceTracker(this) { f, ts -> onFace(f, ts) }
+            frames = CameraFrames(this, this, Size(1280, 960)) { bmp, ts ->
+                tracker?.feed(bmp, ts, frames?.aspect ?: 0.75f)
+            }.also { it.start() }
+        }
+    }
+
+    private fun onHand(h: GestureEngine.Hand?, ts: Long) {
+        if (h != null) faceSeenT = ts
+        when (phase) {
+            Phase.WAIT_FACE -> if (h != null) runOnUiThread { if (phase == Phase.WAIT_FACE) setPhase(Phase.INTRO) }
+            Phase.RUN -> {
+                if (h == null || ts - phaseT < 1200) return
+                val aspect = frames?.aspect ?: 0.75f
+                if (angleTool.angle(h, aspect) > 40f) return // 검지를 편 상태만
+                val (x, y) = dotAt(ts - 90L)
+                synchronized(handSamples) {
+                    handSamples += HandModel.Sample(h.xs[8], h.ys[8], HandModel.handSize(h, aspect), x + loc[0], y + loc[1])
+                }
+            }
+            Phase.FLICK -> {
+                if (h == null) return
+                val a = angleTool.angle(h, frames?.aspect ?: 0.75f)
+                synchronized(angles) { angles += a }
+                bendNow = ((a - 15f) / 50f).coerceIn(0f, 1f)
+                // 화면 표시용 횟수 세기 (기본 기준)
+                if (!bentState && a > 55f) bentState = true
+                else if (bentState && a < 32f) { bentState = false; flicks++ }
+            }
+            else -> {}
+        }
     }
 
     override fun onDestroy() {
         val t = tracker; tracker = null
-        frames?.stop { t?.close() } ?: t?.close()
+        val ht = handTracker; handTracker = null
+        frames?.stop { t?.close(); ht?.close() } ?: run { t?.close(); ht?.close() }
         frames = null
         super.onDestroy()
     }
@@ -146,11 +188,17 @@ class CalibrationActivity : ComponentActivity() {
             Phase.INTRO -> if (now - phaseT > INTRO_MS) {
                 view.getLocationOnScreen(loc)
                 synchronized(samples) { samples.clear() }
+                synchronized(handSamples) { handSamples.clear() }
+                synchronized(angles) { angles.clear() }
+                flicks = 0
                 setPhase(Phase.RUN)
             }
-            Phase.RUN -> if (now - phaseT > RUN_MS) {
+            Phase.RUN -> if (now - phaseT > (if (handMode) HAND_RUN_MS else RUN_MS)) {
+                if (handMode) setPhase(Phase.FLICK) else { setPhase(Phase.FITTING); fit() }
+            }
+            Phase.FLICK -> if (now - phaseT > 12000 || (flicks >= 5 && now - phaseT > 2500)) {
                 setPhase(Phase.FITTING)
-                fit()
+                fitHand()
             }
             Phase.DONE -> if (now - phaseT > 2800 && !finishing) { finishing = true; finishAndStart() }
             Phase.FAIL -> if (now - phaseT > 2800) setPhase(Phase.WAIT_FACE)
@@ -176,13 +224,31 @@ class CalibrationActivity : ComponentActivity() {
         }.start()
     }
 
+    private fun fitHand() {
+        val data = synchronized(handSamples) { ArrayList(handSamples) }
+        val ang = synchronized(angles) { ArrayList(angles) }
+        Thread {
+            if (data.size < 150) {
+                resultText = "손이 잘 안 보였어요\n다시 해 볼게요"
+                runOnUiThread { setPhase(Phase.FAIL) }
+                return@Thread
+            }
+            val model = HandModel.fit(data, ang, view.width + loc[0], view.height + loc[1])
+            model.save(this)
+            val mm = model.errorPx / (resources.displayMetrics.ydpi / 25.4f)
+            resultText = "학습 완료\n평균 오차 약 ${"%.0f".format(mm)}mm"
+            runOnUiThread { setPhase(Phase.DONE) }
+        }.start()
+    }
+
     private fun finishAndStart() {
-        HandTrackService.setMode(this, HandTrackService.MODE_EYE)
+        HandTrackService.setMode(this, if (handMode) HandTrackService.MODE_HAND else HandTrackService.MODE_EYE)
         if (checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             // 카메라를 놓은 뒤 서비스 시작
             val t = tracker; tracker = null
+            val ht = handTracker; handTracker = null
             val f = frames; frames = null
-            f?.stop { t?.close() }
+            f?.stop { t?.close(); ht?.close() }
             view.postDelayed({ HandTrackService.start(applicationContext); finish() }, 500)
         } else finish()
     }
@@ -232,12 +298,22 @@ class CalibrationActivity : ComponentActivity() {
 
             when (phase) {
                 Phase.WAIT_FACE -> {
-                    lines(c, "얼굴을 화면 쪽으로 향해 주세요", cy - 20 * dp, text, 22 * dp, fade)
-                    lines(c, "안쪽 화면 위 카메라에 얼굴이 보여야 해요", cy + 20 * dp, sub, 15 * dp, fade)
+                    if (handMode) {
+                        lines(c, "카메라 앞에 손을 들어 주세요", cy - 20 * dp, text, 22 * dp, fade)
+                        lines(c, "손바닥이 화면 쪽, 검지를 위로 펴고", cy + 20 * dp, sub, 15 * dp, fade)
+                    } else {
+                        lines(c, "얼굴을 화면 쪽으로 향해 주세요", cy - 20 * dp, text, 22 * dp, fade)
+                        lines(c, "안쪽 화면 위 카메라에 얼굴이 보여야 해요", cy + 20 * dp, sub, 15 * dp, fade)
+                    }
                 }
                 Phase.INTRO -> {
-                    lines(c, "가운데 점을 눈으로만\n따라가 주세요", cy - 140 * dp, text, 24 * dp, fade)
-                    lines(c, "머리는 편하게 두고, 눈은 깜빡여도 괜찮아요", cy - 50 * dp, sub, 15 * dp, fade)
+                    if (handMode) {
+                        lines(c, "점을 검지 끝으로\n가리키며 따라가 주세요", cy - 140 * dp, text, 24 * dp, fade)
+                        lines(c, "검지는 편 채로, 편한 거리에서", cy - 50 * dp, sub, 15 * dp, fade)
+                    } else {
+                        lines(c, "가운데 점을 눈으로만\n따라가 주세요", cy - 140 * dp, text, 24 * dp, fade)
+                        lines(c, "머리는 편하게 두고, 눈은 깜빡여도 괜찮아요", cy - 50 * dp, sub, 15 * dp, fade)
+                    }
                     val left = INTRO_MS - el
                     val n = ((left + 999) / 1000).coerceAtLeast(1)
                     val k = 1f - (left % 1000) / 1000f
@@ -248,7 +324,7 @@ class CalibrationActivity : ComponentActivity() {
                 }
                 Phase.RUN -> {
                     // 진행 막대
-                    val prog = (el.toFloat() / RUN_MS).coerceIn(0f, 1f)
+                    val prog = (el.toFloat() / (if (handMode) HAND_RUN_MS else RUN_MS)).coerceIn(0f, 1f)
                     p.color = Color.argb(40, 255, 255, 255)
                     c.drawRoundRect(24 * dp, 28 * dp, width - 24 * dp, 32 * dp, 2 * dp, 2 * dp, p)
                     p.color = Ui.BLUE
@@ -271,7 +347,25 @@ class CalibrationActivity : ComponentActivity() {
                     p.style = Paint.Style.FILL
 
                     if (now - faceSeenT > 600) {
-                        lines(c, "얼굴이 안 보여요", height - 60 * dp, sub, 14 * dp)
+                        lines(c, if (handMode) "손이 안 보여요" else "얼굴이 안 보여요", height - 60 * dp, sub, 14 * dp)
+                    }
+                }
+                Phase.FLICK -> {
+                    lines(c, "이제 검지를 까딱\n5번 해 주세요", cy - 170 * dp, text, 24 * dp, fade)
+                    lines(c, "평소 클릭하듯 구부렸다 펴기", cy - 85 * dp, sub, 15 * dp, fade)
+                    // 구부림 막대
+                    val bw = width * 0.6f; val bx = (width - bw) / 2; val by = cy
+                    p.color = Color.argb(40, 255, 255, 255)
+                    c.drawRoundRect(bx, by, bx + bw, by + 10 * dp, 5 * dp, 5 * dp, p)
+                    p.color = Ui.BLUE
+                    c.drawRoundRect(bx, by, bx + bw * bendNow, by + 10 * dp, 5 * dp, 5 * dp, p)
+                    // 횟수 점 5개
+                    for (i in 0 until 5) {
+                        val dx = cx + (i - 2) * 34 * dp
+                        val on = i < flicks
+                        if (on) glowDot(c, dx, cy + 70 * dp, 18 * dp, Color.argb(200, 61, 220, 132))
+                        p.color = if (on) Color.WHITE else Color.argb(70, 255, 255, 255)
+                        c.drawCircle(dx, cy + 70 * dp, 7 * dp, p)
                     }
                 }
                 Phase.FITTING -> {
@@ -284,7 +378,7 @@ class CalibrationActivity : ComponentActivity() {
                         if (ok) Color.argb(180, 61, 220, 132) else Color.argb(160, 255, 182, 72))
                     lines(c, if (ok) "✓" else "!", cy - 52 * dp, text, 48 * dp * max(0.01f, k))
                     lines(c, resultText, cy + 40 * dp, text, 20 * dp, fade)
-                    if (ok) lines(c, "한쪽 눈을 감고 보면 포인터가 나와요", cy + 110 * dp, sub, 14 * dp, fade)
+                    if (ok) lines(c, if (handMode) "검지로 가리키고 까딱하면 클릭돼요" else "한쪽 눈을 감고 보면 포인터가 나와요", cy + 110 * dp, sub, 14 * dp, fade)
                 }
             }
         }
