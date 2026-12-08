@@ -11,15 +11,13 @@ import android.os.SystemClock
 import android.view.View
 import kotlin.math.cos
 import kotlin.math.hypot
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.sin
 
 /**
  * 화면 전체를 덮는(터치는 통과) 투명 뷰. 점 커서 대신 '가상의 손'을 그린다.
  * - 손바닥 + 손가락 뼈대를 빛나는 반투명 손으로
- * - 양손 검지가 가까워지면 만날 지점에 조준 링이 좁혀짐
- * - 닿아 있는 동안 파란 빛, 클릭 순간 물결 + 불꽃 효과
+ * - 검지 끝에 조준 링, 구부릴수록 링이 차오름
+ * - 구부린 동안 파란 빛, 클릭 순간 물결 + 불꽃 효과
  */
 class HandOverlayView(ctx: Context) : View(ctx) {
 
@@ -40,9 +38,8 @@ class HandOverlayView(ctx: Context) : View(ctx) {
     // 손마다 부드럽게 보정된 관절 위치
     private val smooth = HashMap<String, FloatArray>()
     private var hands: List<FloatArray> = emptyList()
-    private var twoHands = false
     private var touching = false
-    private var ratio = Float.MAX_VALUE
+    private var bend = 0f
     private var cx = 0f
     private var cy = 0f
     private var lastUpdate = 0L
@@ -91,9 +88,8 @@ class HandOverlayView(ctx: Context) : View(ctx) {
             cur
         }
         smooth.keys.retainAll(seen)
-        twoHands = out.twoHands
-        touching = out.touching
-        ratio = out.ratio
+        touching = out.pressed
+        bend = out.bend
         cx = out.cursorX
         cy = out.cursorY
         lastUpdate = SystemClock.uptimeMillis()
@@ -127,7 +123,7 @@ class HandOverlayView(ctx: Context) : View(ctx) {
     private fun drawHand(c: Canvas, p: FloatArray) {
         val size = hypot(p[0] - p[18], p[1] - p[19]) // 손목(0) ~ 중지 뿌리(9)
         val w = (size * 0.17f).coerceIn(5 * dp, 22 * dp)
-        val a = if (twoHands) 1f else 0.55f
+        val a = 0.9f
 
         // 손바닥
         path.reset()
@@ -172,21 +168,25 @@ class HandOverlayView(ctx: Context) : View(ctx) {
 
     private fun drawAim(c: Canvas, now: Long) {
         if (touching) {
-            // 닿아 있는 동안: 맥박치듯 퍼지는 파란 빛
+            // 구부린(누른) 동안: 맥박치듯 퍼지는 파란 빛
             val pulse = 0.5f + 0.5f * sin(now / 90.0).toFloat()
             softCircle(c, cx, cy, (30 + 10 * pulse) * dp, Color.argb(200, 30, 136, 229))
             fill.color = Color.WHITE
             c.drawCircle(cx, cy, 4 * dp, fill)
             return
         }
-        if (!twoHands || ratio > 1.2f) return
-        // 가까워질수록 조준 링이 좁혀지고 진해짐
-        val closeness = ((1.2f - ratio) / (1.2f - GestureEngine.TOUCH_ON)).coerceIn(0f, 1f)
-        val r = (46 - 32 * closeness) * dp
-        ring.strokeWidth = 2.5f * dp
-        ring.color = Color.argb((60 + 180 * closeness).toInt(), 255, 255, 255)
+        // 평소: 작은 조준 링. 검지를 구부릴수록 좁혀지고 진해짐
+        val k = bend
+        val r = (24 - 12 * k) * dp
+        ring.strokeWidth = (1.8f + 1.4f * k) * dp
+        ring.color = Color.argb((110 + 145 * k).toInt(), 255, 255, 255)
         c.drawCircle(cx, cy, r, ring)
-        fill.color = Color.argb((80 + 160 * closeness).toInt(), 255, 255, 255)
+        if (k > 0f) {
+            // 구부린 만큼 차오르는 호
+            ring.color = Color.argb(255, 90, 180, 255)
+            c.drawArc(cx - r, cy - r, cx + r, cy + r, -90f, 360f * k, false, ring)
+        }
+        fill.color = Color.argb(230, 255, 255, 255)
         c.drawCircle(cx, cy, 2.5f * dp, fill)
     }
 
@@ -231,7 +231,4 @@ class HandOverlayView(ctx: Context) : View(ctx) {
             }
         }
     }
-
-    @Suppress("unused")
-    private fun clamp(v: Float, lo: Float, hi: Float) = max(lo, min(hi, v))
 }

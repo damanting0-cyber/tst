@@ -2,19 +2,20 @@ package com.handmouse
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.acos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
 /**
- * 양손 검지 끝을 추적해 커서와 클릭으로 바꾸는 두뇌. (안드로이드 의존 없음)
+ * 한 손 검지 '까딱'으로 클릭하는 두뇌. (안드로이드 의존 없음)
  *
- * - 양손이 보이면: 커서 = 왼손 검지 끝과 오른손 검지 끝의 가운데 (= 두 손가락이 만날 지점)
- * - 한 손만 보이면: 커서 = 그 손 검지 끝 (클릭은 안 됨, 위치 잡기용)
- * - 두 검지 끝이 닿으면 '누름', 떨어지면 '뗌' → 닿았던 그 자리를 클릭
- *   닿은 채로 크게 움직였다 떼면 스와이프(스크롤). 길게 누르기 판정은 없음.
- * - 떨림 제거: One Euro 필터 (천천히 움직일 땐 강하게 걸러 떨림 없음, 빠르게 움직일 땐 바로 따라감)
- * - 잠깐 손이 안 잡히거나 거리가 경계에서 흔들려도 바로 떼지 않도록 몇 프레임 여유를 둠
+ * - 커서 = 검지 끝
+ * - 검지를 폈다가 빠르게 구부렸다 펴면 → 클릭
+ *   클릭 위치는 '구부리기 직전' 검지 끝 자리 (구부리는 동안 끝이 내려가도 엉뚱한 곳이 눌리지 않게)
+ * - 구부린 채로 크게 움직였다 펴면 → 스와이프(스크롤)
+ * - 구부린 채 오래 가만히 있으면 → 아무것도 안 함 (원치 않는 홀드 없음)
+ * - 구부림 정도 = 검지 뿌리(5)→가운데 마디(6) 방향과 가운데 마디(6)→끝(8) 방향 사이 각도
  */
 class GestureEngine(
     var screenW: Int,
@@ -31,124 +32,149 @@ class GestureEngine(
         val cursorX: Float,
         val cursorY: Float,
         val visible: Boolean,
-        val twoHands: Boolean,
-        val touching: Boolean,
+        /** 검지가 구부러진 상태(누름) */
+        val pressed: Boolean,
+        /** 구부림 정도 0(쭉 폄)~1(클릭될 만큼 구부림) — 화면 링 표시용 */
+        val bend: Float,
         val action: Action?,
-        /** 두 검지 끝 거리 ÷ 손 크기 (양손 아닐 땐 큰 값). 작을수록 가까움 */
-        val ratio: Float = Float.MAX_VALUE,
     )
 
     companion object {
-        const val INDEX_TIP = 8
+        const val TIP = 8
+        const val BEND_ON_DEG = 62f    // 이 각도 넘게 구부리면 '누름'
+        const val BEND_OFF_DEG = 38f   // 이 아래로 펴면 '뗌'
+        const val STRAIGHT_DEG = 25f   // 링 표시 시작 각도
+        const val ON_FRAMES = 2
+        const val OFF_FRAMES = 2
+        const val TAP_MAX_MS = 650L    // 이보다 오래 구부리고 있으면 클릭 아님
+        const val SWIPE_MIN_PX = 170f
+        const val LOOKBACK_MS = 140L   // 클릭 위치 = 이만큼 전 커서 자리
 
-        // 검지 끝 사이 거리 ÷ 손 크기 (손목~중지 뿌리)
-        const val TOUCH_ON = 0.20f
-        const val TOUCH_OFF = 0.34f
-        const val ON_FRAMES = 2      // 연속 이만큼 닿아야 누름
-        const val OFF_FRAMES = 3     // 연속 이만큼 떨어져야 뗌
-        const val LOST_GRACE_MS = 250L
-
-        const val SWIPE_MIN_PX = 160f
-
-        // 카메라 화면 중 이 범위를 화면 전체에 대응
         const val REGION_X0 = 0.15f
         const val REGION_X1 = 0.85f
-        const val REGION_Y0 = 0.12f
-        const val REGION_Y1 = 0.72f
+        const val REGION_Y0 = 0.10f
+        const val REGION_Y1 = 0.70f
     }
 
-    private val fx = OneEuro(minCutoff = 0.8f, beta = 0.004f)
-    private val fy = OneEuro(minCutoff = 0.8f, beta = 0.004f)
+    private val fx = OneEuro(minCutoff = 0.9f, beta = 0.004f)
+    private val fy = OneEuro(minCutoff = 0.9f, beta = 0.004f)
 
     private var cx = 0f
     private var cy = 0f
-    private var touching = false
+    private var pressed = false
     private var onCount = 0
     private var offCount = 0
     private var downX = 0f
     private var downY = 0f
     private var downT = 0L
     private var maxMove = 0f
-    private var lastTwoHandsT = 0L
-    private var wasTwoHands = false
+    private var lastSeen = 0L
+
+    // 최근 커서 위치 기록 (클릭 위치를 '구부리기 직전'으로 되돌리기 위해)
+    private val histT = LongArray(32)
+    private val histX = FloatArray(32)
+    private val histY = FloatArray(32)
+    private var histN = 0
+    private var histI = 0
 
     fun update(hands: List<Hand>, aspect: Float, tMs: Long): Output {
         if (hands.isEmpty()) {
-            // 손이 사라지면 누른 상태는 취소 (클릭 안 함)
-            if (tMs - lastTwoHandsT > LOST_GRACE_MS) {
-                touching = false; onCount = 0; offCount = 0
-                fx.reset(); fy.reset()
+            if (tMs - lastSeen > 300) {
+                pressed = false; onCount = 0; offCount = 0
+                fx.reset(); fy.reset(); histN = 0
             }
-            return Output(cx, cy, false, false, touching, null)
+            return Output(cx, cy, false, pressed, 0f, null)
         }
+        lastSeen = tMs
+        val h = hands[0]
 
-        val two = hands.size >= 2
-        val tx: Float
-        val ty: Float
-        var ratio = Float.MAX_VALUE
-
-        if (two) {
-            val a = hands[0]
-            val b = hands[1]
-            tx = (a.xs[INDEX_TIP] + b.xs[INDEX_TIP]) / 2f
-            ty = (a.ys[INDEX_TIP] + b.ys[INDEX_TIP]) / 2f
-            val gap = hypot((a.xs[INDEX_TIP] - b.xs[INDEX_TIP]) * aspect, a.ys[INDEX_TIP] - b.ys[INDEX_TIP])
-            val size = (handSize(a, aspect) + handSize(b, aspect)) / 2f
-            ratio = gap / max(size, 1e-4f)
-            lastTwoHandsT = tMs
-        } else {
-            val h = hands[0]
-            tx = h.xs[INDEX_TIP]
-            ty = h.ys[INDEX_TIP]
-        }
-
-        // 한 손 ↔ 양손 전환 때는 커서가 튀므로 필터를 새로 시작
-        if (two != wasTwoHands && !touching) { fx.reset(); fy.reset() }
-        wasTwoHands = two
-
-        val px = map(tx, REGION_X0, REGION_X1) * screenW
-        val py = map(ty, REGION_Y0, REGION_Y1) * screenH
-        cx = fx.filter(px, tMs)
-        cy = fy.filter(py, tMs)
+        val px = map(h.xs[TIP], REGION_X0, REGION_X1) * screenW
+        val py = map(h.ys[TIP], REGION_Y0, REGION_Y1) * screenH
+        val deg = bendDeg(h, aspect)
 
         var action: Action? = null
 
-        if (!touching) {
-            onCount = if (two && ratio < TOUCH_ON) onCount + 1 else 0
+        if (!pressed) {
+            // 구부리기 시작하면 커서를 멈춰서 끝이 내려가는 걸 따라가지 않음
+            if (deg < BEND_OFF_DEG) {
+                cx = fx.filter(px, tMs)
+                cy = fy.filter(py, tMs)
+                push(tMs, cx, cy)
+            }
+            onCount = if (deg > BEND_ON_DEG) onCount + 1 else 0
             if (onCount >= ON_FRAMES) {
-                touching = true
+                pressed = true
                 offCount = 0
-                downX = cx; downY = cy; downT = tMs
+                val (bx, by) = lookback(tMs - LOOKBACK_MS)
+                downX = bx; downY = by; downT = tMs
+                cx = bx; cy = by
                 maxMove = 0f
+                fx.reset(); fy.reset()
             }
         } else {
+            // 구부린 채로 움직이면 스와이프: 구부린 손가락 끝을 따라감
+            val nx = fx.filter(px, tMs)
+            val ny = fy.filter(py, tMs)
+            if (!startedDrag) { dragOffX = downX - nx; dragOffY = downY - ny; startedDrag = true }
+            cx = nx + dragOffX
+            cy = ny + dragOffY
             maxMove = max(maxMove, hypot(cx - downX, cy - downY))
-            // 한 손이 잠깐 안 잡히는 건 '떨어짐'으로 치지 않음 (여유 시간 안에서)
-            val apart = if (two) ratio > TOUCH_OFF else tMs - lastTwoHandsT > LOST_GRACE_MS
-            offCount = if (apart) offCount + 1 else 0
+            offCount = if (deg < BEND_OFF_DEG) offCount + 1 else 0
             if (offCount >= OFF_FRAMES) {
-                touching = false
+                pressed = false
+                startedDrag = false
                 onCount = 0
-                action = if (maxMove < SWIPE_MIN_PX) {
-                    Action.Tap(downX, downY)
-                } else {
-                    Action.Swipe(downX, downY, cx, cy, (tMs - downT).coerceIn(150L, 600L))
+                val held = tMs - downT
+                action = when {
+                    maxMove >= SWIPE_MIN_PX -> Action.Swipe(downX, downY, cx, cy, held.coerceIn(150L, 600L))
+                    held <= TAP_MAX_MS -> Action.Tap(downX, downY)
+                    else -> null
                 }
+                fx.reset(); fy.reset(); histN = 0
             }
         }
 
-        // 누르고 있는 동안은 커서를 누른 자리에 고정해서 보여 줌 (스와이프 중이면 따라감)
-        val showX = if (touching && maxMove < SWIPE_MIN_PX) downX else cx
-        val showY = if (touching && maxMove < SWIPE_MIN_PX) downY else cy
-        return Output(showX, showY, true, two, touching, action, ratio)
+        val showX = if (pressed && maxMove < SWIPE_MIN_PX) downX else cx
+        val showY = if (pressed && maxMove < SWIPE_MIN_PX) downY else cy
+        val bend = ((deg - STRAIGHT_DEG) / (BEND_ON_DEG - STRAIGHT_DEG)).coerceIn(0f, 1f)
+        return Output(showX, showY, true, pressed, if (pressed) 1f else bend, action)
+    }
+
+    private var startedDrag = false
+    private var dragOffX = 0f
+    private var dragOffY = 0f
+
+    /** 검지 가운데 마디에서 꺾인 각도(도). 쭉 펴면 0에 가까움 */
+    private fun bendDeg(h: Hand, aspect: Float): Float {
+        val ax = (h.xs[6] - h.xs[5]) * aspect; val ay = h.ys[6] - h.ys[5]
+        val bx = (h.xs[8] - h.xs[6]) * aspect; val by = h.ys[8] - h.ys[6]
+        val la = hypot(ax, ay); val lb = hypot(bx, by)
+        if (la < 1e-5f || lb < 1e-5f) return 0f
+        val cos = ((ax * bx + ay * by) / (la * lb)).coerceIn(-1f, 1f)
+        return (acos(cos) * 180.0 / PI).toFloat()
+    }
+
+    private fun push(t: Long, x: Float, y: Float) {
+        histT[histI] = t; histX[histI] = x; histY[histI] = y
+        histI = (histI + 1) % histT.size
+        histN = min(histN + 1, histT.size)
+    }
+
+    private fun lookback(t: Long): Pair<Float, Float> {
+        if (histN == 0) return cx to cy
+        // 가장 최근부터 거슬러 올라가 t 이전 기록을 찾음
+        var best = (histI - 1 + histT.size) % histT.size
+        for (k in 1..histN) {
+            val i = (histI - k + histT.size) % histT.size
+            best = i
+            if (histT[i] <= t) break
+        }
+        return histX[best] to histY[best]
     }
 
     /** 카메라 좌표(0~1) → 화면 좌표. 가상 손 그리기용이라 화면 밖으로 넘쳐도 자르지 않음 */
     fun toScreenX(x: Float) = (x - REGION_X0) / (REGION_X1 - REGION_X0) * screenW
     fun toScreenY(y: Float) = (y - REGION_Y0) / (REGION_Y1 - REGION_Y0) * screenH
-
-    private fun handSize(h: Hand, aspect: Float): Float =
-        hypot((h.xs[0] - h.xs[9]) * aspect, h.ys[0] - h.ys[9])
 
     private fun map(v: Float, lo: Float, hi: Float): Float =
         min(1f, max(0f, (v - lo) / (hi - lo)))
