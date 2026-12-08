@@ -103,6 +103,15 @@ class CursorService : AccessibilityService() {
         main.postDelayed(hideRunnable, 600)
     }
 
+    /** 눈 모드 포인터 그리기 */
+    fun showGaze(out: GestureEngine.Output) = main.post {
+        val v = overlay ?: return@post
+        v.visibility = View.VISIBLE
+        v.update(emptyList(), out, gazeMode = true)
+        main.removeCallbacks(hideRunnable)
+        main.postDelayed(hideRunnable, 600)
+    }
+
     fun hideCursor() = main.post { overlay?.clear(); overlay?.visibility = View.GONE }
 
     fun perform(action: GestureEngine.Action) = main.post {

@@ -34,6 +34,12 @@ class MainActivity : Activity() {
     private lateinit var statusSub: TextView
     private lateinit var pill: TextView
     private val steps = mutableListOf<StepRow>()
+    private lateinit var segHand: TextView
+    private lateinit var segEye: TextView
+    private lateinit var segThumb: View
+    private lateinit var handGuide: View
+    private lateinit var eyeGuide: View
+    private var shownMode: String? = null
     private val ticker = object : Runnable {
         override fun run() { refresh(); orb.postDelayed(this, 700) }
     }
@@ -144,6 +150,7 @@ class MainActivity : Activity() {
             setPadding(dpi(12f), dpi(6f), dpi(12f), dpi(6f))
         }
         addView(pill, lp(w = -2))
+        addView(modeSwitch(), lp(top = 16f, w = dpi(220f), h = dpi(44f)))
 
         orb = PowerOrb(context).apply {
             isClickable = true
@@ -173,7 +180,10 @@ class MainActivity : Activity() {
         val s3 = StepRow(3, "접근성에서 켜기", "설치된 앱 → 손마우스 → 사용") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
-        steps += listOf(s1, s2, s3)
+        val s4 = StepRow(4, "눈 학습 (눈 모드)", "움직이는 점을 눈으로 22초 따라가기") {
+            startActivity(Intent(this@MainActivity, CalibrationActivity::class.java))
+        }
+        steps += listOf(s1, s2, s3, s4)
         steps.forEachIndexed { i, s ->
             addView(s.view)
             if (i < steps.size - 1) addView(View(context).apply {
@@ -182,44 +192,129 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun guideCard() = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
+    private fun guideRow(key: String, desc: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(text(13f, Ui.TEXT, true).apply {
+            text = key
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10f)
+                setColor(Color.argb(0x1F, 255, 255, 255))
+            }
+            setPadding(dpi(10f), dpi(7f), dpi(10f), dpi(7f))
+        }, LinearLayout.LayoutParams(dpi(96f), -2))
+        addView(text(14f, Ui.SUB).apply { text = desc }, LinearLayout.LayoutParams(0, -2, 1f).apply {
+            marginStart = dpi(12f)
+        })
+    }
+
+    private fun tip(s: String) = text(12f, Ui.SUB).apply {
+        text = s
+        setLineSpacing(0f, 1.3f)
+        alpha = 0.8f
+    }
+
+    private fun guideCard() = FrameLayout(this).apply {
         background = Ui.glass(context, 26f)
         setPadding(dpi(20f), dpi(18f), dpi(20f), dpi(20f))
 
-        val demoBox = FrameLayout(context).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = dp(20f)
-                setColor(Color.argb(0x30, 0, 0, 0))
-            }
-            addView(FlickDemo(context), FrameLayout.LayoutParams(-1, -1))
-        }
-        addView(demoBox, lp(h = dpi(150f)))
-
-        fun row(key: String, desc: String) = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(text(13f, Ui.TEXT, true).apply {
-                text = key
-                gravity = Gravity.CENTER
+        handGuide = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            val demoBox = FrameLayout(context).apply {
                 background = GradientDrawable().apply {
-                    cornerRadius = dp(10f)
-                    setColor(Color.argb(0x1F, 255, 255, 255))
+                    cornerRadius = dp(20f)
+                    setColor(Color.argb(0x30, 0, 0, 0))
                 }
-                setPadding(dpi(10f), dpi(7f), dpi(10f), dpi(7f))
-            }, LinearLayout.LayoutParams(dpi(92f), -2))
-            addView(text(14f, Ui.SUB).apply { text = desc }, LinearLayout.LayoutParams(0, -2, 1f).apply {
-                marginStart = dpi(12f)
-            })
+                addView(FlickDemo(context), FrameLayout.LayoutParams(-1, -1))
+            }
+            addView(demoBox, lp(h = dpi(150f)))
+            addView(guideRow("가리키기", "검지 끝을 따라 조준 링이 움직여요"), lp(top = 16f))
+            addView(guideRow("까딱", "검지를 구부렸다 펴면 그 자리를 클릭"), lp(top = 10f))
+            addView(guideRow("구부린 채 이동", "움직였다 펴면 스크롤(스와이프)"), lp(top = 10f))
+            addView(tip("손은 카메라에서 30~50cm, 손바닥 쪽이 보이게 들면 가장 잘 잡혀요."), lp(top = 16f))
         }
-        addView(row("가리키기", "검지 끝을 따라 조준 링이 움직여요"), lp(top = 16f))
-        addView(row("까딱", "검지를 구부렸다 펴면 그 자리를 클릭"), lp(top = 10f))
-        addView(row("구부린 채 이동", "움직였다 펴면 스크롤(스와이프)"), lp(top = 10f))
-        addView(text(12f, Ui.SUB).apply {
-            text = "손은 카메라에서 30~50cm, 손등이 아닌 손바닥 쪽이 보이게 들면 가장 잘 잡혀요."
-            setLineSpacing(0f, 1.3f)
-            alpha = 0.8f
-        }, lp(top = 16f))
+        eyeGuide = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            val demoBox = FrameLayout(context).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(20f)
+                    setColor(Color.argb(0x30, 0, 0, 0))
+                }
+                addView(WinkDemo(context), FrameLayout.LayoutParams(-1, -1))
+            }
+            addView(demoBox, lp(h = dpi(150f)))
+            addView(guideRow("한쪽 눈 감기", "뜬 눈이 보는 곳에 포인터가 나와요"), lp(top = 16f))
+            addView(guideRow("뜬 눈 깜빡", "그 눈마저 감았다 뜨면 클릭"), lp(top = 10f))
+            addView(guideRow("두 눈 뜨기", "포인터가 사라져요 (평소 깜빡임은 무시)"), lp(top = 10f))
+            addView(tip("학습할 때와 비슷한 거리·자세에서 가장 정확해요. 버튼처럼 큰 목표를 노리기 좋아요."), lp(top = 16f))
+        }
+        addView(handGuide, FrameLayout.LayoutParams(-1, -2))
+        addView(eyeGuide, FrameLayout.LayoutParams(-1, -2))
+    }
+
+    /** 손 / 눈 모드 고르는 알약 모양 스위치 (선택 표시가 미끄러지듯 이동) */
+    private fun modeSwitch() = FrameLayout(this).apply {
+        background = GradientDrawable().apply {
+            cornerRadius = dp(100f)
+            setColor(Color.argb(0x26, 0, 0, 0))
+            setStroke(dpi(1f), Color.argb(0x22, 255, 255, 255))
+        }
+        setPadding(dpi(4f), dpi(4f), dpi(4f), dpi(4f))
+        segThumb = View(context).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Ui.BLUE, Ui.VIOLET)).apply {
+                cornerRadius = dp(100f)
+            }
+            elevation = dp(4f)
+        }
+        addView(segThumb, FrameLayout.LayoutParams(dpi(106f), -1))
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        segHand = text(14f, Ui.TEXT, true).apply { text = "✋  손"; gravity = Gravity.CENTER }
+        segEye = text(14f, Ui.TEXT, true).apply { text = "👁  눈"; gravity = Gravity.CENTER }
+        segHand.setOnClickListener { chooseMode(HandTrackService.MODE_HAND) }
+        segEye.setOnClickListener { chooseMode(HandTrackService.MODE_EYE) }
+        segHand.elevation = dp(5f); segEye.elevation = dp(5f)
+        row.addView(segHand, LinearLayout.LayoutParams(0, -1, 1f))
+        row.addView(segEye, LinearLayout.LayoutParams(0, -1, 1f))
+        addView(row, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    private fun chooseMode(m: String) {
+        if (m == HandTrackService.mode(this) && (m != HandTrackService.MODE_EYE || GazeModel.exists(this))) return
+        if (m == HandTrackService.MODE_EYE && !GazeModel.exists(this)) {
+            // 눈은 학습부터 (학습이 끝나면 자동으로 눈 모드로 시작됨)
+            startActivity(Intent(this, CalibrationActivity::class.java))
+            return
+        }
+        HandTrackService.setMode(this, m)
+        if (HandTrackService.running) {
+            HandTrackService.stop(this)
+            orb.postDelayed({ tryStart() }, 700)
+        }
+        refresh()
+    }
+
+    private fun showMode(m: String) {
+        if (shownMode == m) return
+        val first = shownMode == null
+        shownMode = m
+        val eye = m == HandTrackService.MODE_EYE
+        segThumb.post {
+            val target = if (eye) (segThumb.parent as View).width - segThumb.width - dp(8f) else 0f
+            if (first) segThumb.translationX = target
+            else segThumb.animate().translationX(target).setDuration(450).setInterpolator(Ui.SPRING).start()
+        }
+        segHand.alpha = if (eye) 0.55f else 1f
+        segEye.alpha = if (eye) 1f else 0.55f
+        val (show, hide) = if (eye) eyeGuide to handGuide else handGuide to eyeGuide
+        if (first) {
+            show.visibility = View.VISIBLE; hide.visibility = View.INVISIBLE; show.alpha = 1f
+        } else {
+            hide.animate().alpha(0f).setDuration(160).withEndAction { hide.visibility = View.INVISIBLE }.start()
+            show.alpha = 0f; show.visibility = View.VISIBLE
+            show.translationY = dp(10f)
+            show.animate().alpha(1f).translationY(0f).setStartDelay(120).setDuration(420).setInterpolator(Ui.EASE).start()
+        }
     }
 
     /** 준비 단계 한 줄: 번호/체크 동그라미 + 제목 + 설명 + 화살표 */
@@ -306,9 +401,18 @@ class MainActivity : Activity() {
         steps.getOrNull(0)?.set(cam)
         steps.getOrNull(1)?.set(if (acc) true else null) // 확인할 방법이 없어 접근성 켜지면 완료로 표시
         steps.getOrNull(2)?.set(acc)
+        val trained = GazeModel.exists(this)
+        steps.getOrNull(3)?.let {
+            it.set(trained)
+            it.subView.text = if (trained) "다시 학습하려면 누르세요 (자세·거리 바뀌면 추천)" else "움직이는 점을 눈으로 22초 따라가기"
+        }
+        val mode = if (HandTrackService.mode(this) == HandTrackService.MODE_EYE && trained) HandTrackService.MODE_EYE else HandTrackService.MODE_HAND
+        showMode(mode)
+        val eyeOn = HandTrackService.runningMode == HandTrackService.MODE_EYE
 
         val (title, sub, pillText, pillColor) = when {
-            running && acc -> Quad("켜져 있어요", "검지로 가리키고, 까딱하면 클릭돼요.\n구슬을 누르면 꺼져요.", "● 작동 중", Ui.GREEN)
+            running && acc && eyeOn -> Quad("눈 모드 켜짐", "한쪽 눈을 감고 보면 포인터가 나와요.\n뜬 눈을 깜빡하면 클릭돼요.", "● 작동 중", Ui.GREEN)
+            running && acc -> Quad("손 모드 켜짐", "검지로 가리키고, 까딱하면 클릭돼요.\n구슬을 누르면 꺼져요.", "● 작동 중", Ui.GREEN)
             running -> Quad("카메라만 켜져 있어요", "접근성에서 손마우스를 켜야\n화면을 누를 수 있어요.", "● 설정 필요", 0xFFFFB648.toInt())
             !cam || !acc -> Quad("준비가 필요해요", "아래 준비 단계를 마치면\n바로 시작돼요.", "○ 준비 중", Ui.SUB)
             else -> Quad("꺼져 있어요", "구슬을 누르면 손 인식을 시작해요.", "○ 대기", Ui.SUB)

@@ -73,7 +73,12 @@ class HandOverlayView(ctx: Context) : View(ctx) {
         c.drawCircle(x, y, r, softPaint)
     }
 
-    fun update(newHands: List<HandPts>, out: GestureEngine.Output) {
+    private var gaze = false
+    private var gazeVisible = false
+
+    fun update(newHands: List<HandPts>, out: GestureEngine.Output, gazeMode: Boolean = false) {
+        gaze = gazeMode
+        gazeVisible = gazeMode && out.visible
         val seen = HashSet<String>()
         hands = newHands.map { h ->
             seen += h.key
@@ -114,7 +119,12 @@ class HandOverlayView(ctx: Context) : View(ctx) {
         if (now - lastUpdate > 400) hands = emptyList()
 
         for (h in hands) drawHand(c, h)
-        if (hands.isNotEmpty()) drawAim(c, now)
+        if (now - lastUpdate > 400) gazeVisible = false
+        if (gazeVisible) {
+            // 눈 포인터: 넓게 번지는 빛 (시선은 손보다 덜 정확하니 범위를 보여 줌)
+            softCircle(c, cx, cy, 46 * dp, Color.argb(if (touching) 150 else 90, 90, 170, 255))
+        }
+        if (hands.isNotEmpty() || gazeVisible) drawAim(c, now)
         drawBursts(c, now)
 
         if (bursts.isNotEmpty() || touching) postInvalidateOnAnimation()

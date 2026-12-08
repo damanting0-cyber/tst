@@ -24,6 +24,13 @@
             </intent-filter>
         </activity>
 
+        <!-- 눈 학습 화면 (터치 없이 자동 진행) -->
+        <activity
+            android:name=".CalibrationActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:excludeFromRecents="true" />
+
         <!-- 카메라로 손을 추적하는 서비스 -->
         <service
             android:name=".HandTrackService"

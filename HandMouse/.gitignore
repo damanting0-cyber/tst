@@ -6,3 +6,4 @@ local.properties
 core/target/
 app/src/main/jniLibs/
 app/src/main/assets/hand_landmarker.task
+app/src/main/assets/face_landmarker.task

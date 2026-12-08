@@ -243,3 +243,73 @@ class FlickDemo(ctx: Context) : View(ctx) {
         c.drawCircle(tx, ty, s * 0.028f, f)
     }
 }
+
+/** 눈 모드 사용법 애니메이션: 왼눈 감기 → 오른눈으로 둘러보기 → 오른눈 깜빡 → 클릭 */
+class WinkDemo(ctx: Context) : View(ctx) {
+    private var t = 0f
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val f = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val anim = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 3600; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
+        addUpdateListener { t = it.animatedValue as Float; invalidate() }
+    }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); anim.start() }
+    override fun onDetachedFromWindow() { anim.cancel(); super.onDetachedFromWindow() }
+
+    private fun ramp(a: Float, b: Float) = Ui.EASE.getInterpolation(((t - a) / (b - a)).coerceIn(0f, 1f))
+
+    /** open: 0(감음)~1(뜸), look: 홍채 좌우 위치 -1~1 */
+    private fun eye(c: Canvas, x: Float, y: Float, w: Float, open: Float, look: Float) {
+        val h = w * 0.42f * open
+        p.strokeWidth = w * 0.06f
+        p.color = 0xE6EAF2FF.toInt()
+        if (open < 0.08f) {
+            c.drawArc(x - w / 2, y - w * 0.12f, x + w / 2, y + w * 0.12f, 20f, 140f, false, p)
+            return
+        }
+        c.drawOval(x - w / 2, y - h / 2, x + w / 2, y + h / 2, p)
+        c.save()
+        c.clipRect(x - w / 2, y - h / 2, x + w / 2, y + h / 2)
+        f.shader = null
+        f.color = Ui.BLUE
+        c.drawCircle(x + look * w * 0.22f, y, w * 0.18f, f)
+        f.color = Color.WHITE
+        c.drawCircle(x + look * w * 0.22f - w * 0.05f, y - w * 0.05f, w * 0.045f, f)
+        c.restore()
+    }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val ew = min(w * 0.22f, h * 0.5f)
+        val cy = h * 0.38f
+        // 0.08~0.18 왼눈 감기, 0.2~0.55 둘러보기, 0.6~0.7 오른눈 깜빡, 0.9~ 왼눈 뜨기
+        val leftOpen = 1f - ramp(0.08f, 0.16f) + ramp(0.88f, 0.96f)
+        val look = when {
+            t < 0.2f -> 0f
+            t < 0.55f -> sin((t - 0.2f) / 0.35f * 2 * Math.PI).toFloat() * 0.9f
+            else -> 0f
+        }
+        val blink = if (t in 0.6f..0.72f) 1f - sin(((t - 0.6f) / 0.12f) * Math.PI).toFloat() else 1f
+        eye(c, w * 0.5f - ew * 0.75f, cy, ew, leftOpen, look)
+        eye(c, w * 0.5f + ew * 0.75f, cy, ew, blink, look)
+
+        // 화면 위 포인터
+        val active = t in 0.18f..0.9f
+        if (active) {
+            val px = w * 0.5f + look * w * 0.28f
+            val py = h * 0.78f
+            f.shader = RadialGradient(px, py, h * 0.16f, Color.argb(120, 90, 170, 255), 0x005AAAFF, Shader.TileMode.CLAMP)
+            c.drawCircle(px, py, h * 0.16f, f)
+            p.strokeWidth = h * 0.012f
+            p.color = Color.WHITE
+            c.drawCircle(px, py, h * 0.07f, p)
+            if (t in 0.66f..0.88f) {
+                val k = (t - 0.66f) / 0.22f
+                val e = 1f - (1f - k) * (1f - k)
+                p.color = Color.argb((255 * (1 - k)).toInt(), 255, 220, 90)
+                c.drawCircle(px, py, h * (0.06f + 0.18f * e), p)
+            }
+        }
+    }
+}
