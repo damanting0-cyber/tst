@@ -1,0 +1,55 @@
+name: HandMouse APK
+
+on:
+  push:
+    paths:
+      - "HandMouse/**"
+      - ".github/workflows/handmouse.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: HandMouse
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: 손 인식 모델 받기 (MediaPipe hand_landmarker)
+        run: |
+          mkdir -p app/src/main/assets
+          curl -fsSL -o app/src/main/assets/hand_landmarker.task \
+            https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task
+          ls -la app/src/main/assets
+
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk ../HandMouse.apk
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HandMouse-apk
+          path: HandMouse.apk
+
+      - name: Publish release (폰에서 바로 다운로드용)
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete handmouse-latest --yes --cleanup-tag || true
+          gh release create handmouse-latest HandMouse.apk \
+            --target "$GITHUB_SHA" \
+            --title "손마우스 (최신 빌드)" \
+            --notes "HandMouse.apk — 카메라 손 인식 마우스. 빌드: ${GITHUB_SHA::7}"

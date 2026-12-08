@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">손마우스</string>
+    <string name="a11y_desc">카메라로 손을 인식해 화면 위에 커서를 띄우고, 엄지와 검지를 맞대면 그 자리를 눌러 줍니다.</string>
+</resources>
