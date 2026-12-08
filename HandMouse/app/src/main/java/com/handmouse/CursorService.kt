@@ -97,12 +97,13 @@ class CursorService : AccessibilityService() {
     }
 
     /** 손 추적 스레드에서 불러도 됨 */
-    fun showCursor(x: Float, y: Float, pinching: Boolean) = main.post {
+    fun showCursor(x: Float, y: Float, twoHands: Boolean, touching: Boolean) = main.post {
         val v = cursor ?: return@post
         val p = lp ?: return@post
         p.x = (x - p.width / 2f).toInt()
         p.y = (y - p.height / 2f).toInt()
-        v.pinching = pinching
+        v.twoHands = twoHands
+        v.pinching = touching
         v.visibility = View.VISIBLE
         runCatching { wm.updateViewLayout(v, p) }
         v.invalidate()
@@ -117,10 +118,6 @@ class CursorService : AccessibilityService() {
             is GestureEngine.Action.Tap -> {
                 cursor?.flash()
                 stroke(action.x, action.y, action.x, action.y, 60)
-            }
-            is GestureEngine.Action.LongPress -> {
-                cursor?.flash()
-                stroke(action.x, action.y, action.x, action.y, 800)
             }
             is GestureEngine.Action.Swipe ->
                 stroke(action.x1, action.y1, action.x2, action.y2, action.durationMs)
@@ -139,9 +136,10 @@ class CursorService : AccessibilityService() {
         dispatchGesture(g, null, null)
     }
 
-    /** 동그란 커서: 평소엔 흰 테두리, 집게를 오므리면 파랗게 채워짐 */
+    /** 동그란 커서: 한 손이면 흐리게, 양손이면 진하게, 검지끼리 닿으면 파랗게, 클릭 순간 노랗게 */
     private class CursorView(ctx: Context) : View(ctx) {
         var pinching = false
+        var twoHands = false
         private var flashUntil = 0L
         private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -168,9 +166,11 @@ class CursorService : AccessibilityService() {
             fill.color = when {
                 flashing -> Color.argb(230, 255, 200, 0)
                 pinching -> Color.argb(200, 30, 136, 229)
-                else -> Color.argb(70, 0, 0, 0)
+                twoHands -> Color.argb(90, 0, 0, 0)
+                else -> Color.argb(30, 0, 0, 0)
             }
             c.drawCircle(cx, cy, r, fill)
+            ring.alpha = if (twoHands || pinching) 255 else 110
             c.drawCircle(cx, cy, r, ring)
             c.drawCircle(cx, cy, ring.strokeWidth, dot)
         }

@@ -34,10 +34,10 @@ class MainActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
         })
         root.addView(TextView(this).apply {
-            text = "카메라 앞에 손을 보여 주면 커서가 따라옵니다.\n" +
-                "• 엄지·검지 살짝 맞댔다 떼기 → 클릭\n" +
-                "• 맞댄 채로 가만히 → 길게 누르기\n" +
-                "• 맞댄 채로 움직이고 떼기 → 스와이프(스크롤)"
+            text = "카메라 앞에 양손을 보여 주면 두 검지 끝 사이에 커서가 생깁니다.\n" +
+                "• 두 검지 끝을 톡 맞댔다 떼기 → 그 자리 클릭\n" +
+                "• 맞댄 채로 크게 움직이고 떼기 → 스와이프(스크롤)\n" +
+                "• 한 손만 보이면 커서가 흐리게 따라오기만 함"
             textSize = 15f
             setPadding(0, pad / 2, 0, pad)
         })

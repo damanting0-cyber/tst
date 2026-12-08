@@ -125,7 +125,7 @@ class HandTrackService : LifecycleService() {
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CH) else Notification.Builder(this)
         return b.setSmallIcon(R.drawable.ic_stat_hand)
             .setContentTitle("손마우스 켜짐")
-            .setContentText("엄지·검지를 맞대면 클릭, 맞댄 채 움직이면 스크롤")
+            .setContentText("양손 검지 끝을 맞대면 그 자리 클릭")
             .setContentIntent(openPi)
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "끄기", stopPi).build())
@@ -140,7 +140,7 @@ class HandTrackService : LifecycleService() {
         val opts = HandLandmarker.HandLandmarkerOptions.builder()
             .setBaseOptions(base)
             .setRunningMode(RunningMode.LIVE_STREAM)
-            .setNumHands(1)
+            .setNumHands(2)
             .setMinHandDetectionConfidence(0.5f)
             .setMinHandPresenceConfidence(0.5f)
             .setMinTrackingConfidence(0.5f)
@@ -201,19 +201,17 @@ class HandTrackService : LifecycleService() {
 
     private fun onResult(result: HandLandmarkerResult) {
         val cs = CursorService.instance ?: return
-        val hands = result.landmarks()
-        if (hands.isEmpty()) {
-            engine.reset()
-            return
+        val hands = result.landmarks().map { pts ->
+            GestureEngine.Hand(
+                FloatArray(21) { pts[it].x() },
+                FloatArray(21) { pts[it].y() },
+            )
         }
-        val pts = hands[0]
-        val xs = FloatArray(21) { pts[it].x() }
-        val ys = FloatArray(21) { pts[it].y() }
         val (w, h) = cs.screenSize()
         engine.screenW = w
         engine.screenH = h
-        val out = engine.update(xs, ys, lastAspect, result.timestampMs())
-        cs.showCursor(out.cursorX, out.cursorY, out.pinching)
+        val out = engine.update(hands, lastAspect, result.timestampMs())
+        if (out.visible) cs.showCursor(out.cursorX, out.cursorY, out.twoHands, out.touching)
         out.action?.let { cs.perform(it) }
     }
 }
