@@ -89,7 +89,7 @@ class CursorService : AccessibilityService() {
 
     /** 사용자가 켜 둔 상태인데 손 인식 서비스가 꺼져 있으면, 투명 화면을 잠깐 띄워 다시 시작 */
     fun ensureRunning() {
-        if (!HandTrackService.wanted(this) || HandTrackService.running) return
+        if (!HandTrackService.wanted(this) || HandTrackService.running || CalibrationActivity.active) return
         if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
         runCatching {
             startActivity(Intent(this, StartActivity::class.java).addFlags(

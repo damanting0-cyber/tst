@@ -11,8 +11,8 @@ android {
         applicationId = "com.handmouse"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "4.5"
+        versionCode = 13
+        versionName = "4.6"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 

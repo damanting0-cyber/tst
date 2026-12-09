@@ -152,6 +152,9 @@ class HandTrackService : LifecycleService() {
             stopSelf()
             return START_NOT_STICKY
         }
+        // 학습 화면이 카메라를 쓰는 중이면 켜지 않음 (끝나면 학습 화면이 다시 켬)
+        // (포그라운드 시작을 먼저 해야 시스템이 앱을 강제 종료하지 않음)
+        if (CalibrationActivity.active) { stopSelf(); return START_NOT_STICKY }
         running = true
         try {
             engine = GestureEngine(1080, 2640, HandModel.load(this), GestureEngine.Tuning.load(this))

@@ -45,6 +45,18 @@ class CameraFrames(
     private val main = Handler(Looper.getMainLooper())
     private var provider: ProcessCameraProvider? = null
     private var camera: Camera? = null
+    private var useCase: ImageAnalysis? = null
+
+    /** 내 것만 연결 해제 (unbindAll은 같은 앱의 다른 화면 카메라까지 끊어 버림) */
+    private fun unbindMine() {
+        val u = useCase ?: return
+        runCatching { provider?.unbind(u) }
+        useCase = null
+    }
+
+    /** 미리보기용 작은 이미지 (학습 화면에서 손이 카메라에 어떻게 보이는지 보여 줌) */
+    @Volatile var preview: Bitmap? = null
+    var wantPreview = false
     @Volatile var aspect = 0.75f
         private set
     @Volatile var lastFrameT = 0L
@@ -69,7 +81,7 @@ class CameraFrames(
     fun pause() {
         wanted = false
         main.removeCallbacks(rebindRunnable)
-        runCatching { provider?.unbindAll() }
+        unbindMine()
         camera = null
     }
 
@@ -103,7 +115,7 @@ class CameraFrames(
     private fun bind() {
         val p = provider ?: return
         try {
-            p.unbindAll()
+            unbindMine()
             val analysis = ImageAnalysis.Builder()
                 .setResolutionSelector(
                     ResolutionSelector.Builder().setResolutionStrategy(
@@ -126,6 +138,7 @@ class CameraFrames(
                     }
                     val bmp = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, false)
                     aspect = bmp.width.toFloat() / bmp.height
+                    if (wantPreview) preview = Bitmap.createScaledBitmap(bmp, 150, (150 / aspect).toInt(), true)
                     var ts = SystemClock.uptimeMillis()
                     if (ts <= lastTs) ts = lastTs + 1
                     lastTs = ts
@@ -138,6 +151,7 @@ class CameraFrames(
                 }
             }
             lastFrameT = SystemClock.uptimeMillis()
+            useCase = analysis
             val cam = p.bindToLifecycle(owner, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
             camera = cam
             // 카메라가 오류로 닫히면 잠시 뒤 다시 연결
@@ -166,7 +180,7 @@ class CameraFrames(
         wanted = false
         main.removeCallbacks(rebindRunnable)
         main.removeCallbacks(watchdog)
-        runCatching { provider?.unbindAll() }
+        unbindMine()
         camera = null
         runCatching { exec.execute { runCatching(after) } }
         exec.shutdown()

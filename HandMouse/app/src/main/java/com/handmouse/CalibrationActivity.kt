@@ -38,6 +38,8 @@ import kotlin.math.sin
 class CalibrationActivity : ComponentActivity() {
 
     companion object {
+        /** 학습 중에는 손마우스 서비스가 카메라를 쓰지 않게 */
+        @Volatile var active = false
         const val RUN_MS = 18000L
         const val INTRO_MS = 3200L
         const val LAG_MS = 90L
@@ -90,6 +92,7 @@ class CalibrationActivity : ComponentActivity() {
             }
         }
         // 손 인식 서비스가 카메라를 쓰고 있으면 잠시 멈춤 (켜 둔 상태는 유지)
+        active = true
         if (HandTrackService.running) HandTrackService.pause(this)
 
         view = CalibView(this)
@@ -99,7 +102,7 @@ class CalibrationActivity : ComponentActivity() {
         setContentView(root)
         hideBars()
 
-        view.postDelayed({ startTracking() }, 600)
+        waitThenStart(0)
     }
 
     private fun hideBars() {
@@ -117,18 +120,27 @@ class CalibrationActivity : ComponentActivity() {
         }
     }
 
+    /** 서비스가 카메라를 완전히 놓을 때까지 기다렸다가 시작 */
+    private fun waitThenStart(tries: Int) {
+        view.postDelayed({
+            if (HandTrackService.running && tries < 20) waitThenStart(tries + 1)
+            else startTracking()
+        }, if (tries == 0) 400 else 150)
+    }
+
     private fun startTracking() {
         if (isFinishing) return
         tracker = HandTracker(this) { hs, _, ts -> onHand(hs.firstOrNull(), ts) }
         frames = CameraFrames(this, this, Size(640, 480)) { bmp, ts ->
             tracker?.feed(bmp, ts)
-        }.also { it.start() }
+        }.also { it.wantPreview = true; it.start() }
     }
 
     override fun onDestroy() {
         val t = tracker; tracker = null
         val f = frames; frames = null
         if (f != null) f.stop { t?.close() } else t?.close()
+        active = false
         // 켜 둔 상태였다면 다시 켬 (학습 중 나간 경우 포함)
         if (!finishing && HandTrackService.wanted(this)) HandTrackService.start(applicationContext)
         super.onDestroy()
@@ -152,7 +164,10 @@ class CalibrationActivity : ComponentActivity() {
 
     @Volatile private var edgeT = 0L
 
+    @Volatile private var lastHand: GestureEngine.Hand? = null
+
     private fun onHand(h: GestureEngine.Hand?, ts: Long) {
+        lastHand = h
         if (h != null) {
             seenT = ts
             // 손가락이 카메라 위쪽 끝에 걸리면 곧 인식이 끊기니 미리 알려 줌
@@ -287,6 +302,7 @@ class CalibrationActivity : ComponentActivity() {
         val t = tracker; tracker = null
         val f = frames; frames = null
         f?.stop { t?.close() }
+        active = false
         view.postDelayed({
             if (checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED)
                 HandTrackService.start(applicationContext)
@@ -330,9 +346,39 @@ class CalibrationActivity : ComponentActivity() {
             p.shader = null
         }
 
+        /** 오른쪽 위 작은 카메라 미리보기 + 손 뼈대 (손이 화면 안에 잘 들어와 있는지 확인용) */
+        private fun drawPreview(c: Canvas) {
+            if (phase == Phase.FITTING || phase == Phase.DONE || phase == Phase.FAIL) return
+            val bmp = frames?.preview ?: return
+            val w = 110 * dp
+            val h = w * bmp.height / bmp.width
+            val l = width - w - 16 * dp; val t = 48 * dp
+            val dst = android.graphics.RectF(l, t, l + w, t + h)
+            c.save()
+            val clip = android.graphics.Path().apply { addRoundRect(dst, 14 * dp, 14 * dp, android.graphics.Path.Direction.CW) }
+            c.clipPath(clip)
+            p.alpha = 220
+            c.drawBitmap(bmp, null, dst, p)
+            p.alpha = 255
+            // 손 관절
+            lastHand?.let { hd ->
+                p.color = Color.argb(230, 90, 200, 255)
+                for (i in 0 until 21) c.drawCircle(l + hd.xs[i] * w, t + hd.ys[i] * h, 2.2f * dp, p)
+                p.color = Color.WHITE
+                c.drawCircle(l + hd.xs[4] * w, t + hd.ys[4] * h, 3.5f * dp, p)
+                c.drawCircle(l + hd.xs[8] * w, t + hd.ys[8] * h, 3.5f * dp, p)
+            }
+            c.restore()
+            p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f * dp
+            p.color = if (lastHand != null) Color.argb(200, 61, 220, 132) else Color.argb(200, 255, 120, 90)
+            c.drawRoundRect(dst, 14 * dp, 14 * dp, p)
+            p.style = Paint.Style.FILL
+        }
+
         override fun onDraw(c: Canvas) {
             val now = SystemClock.uptimeMillis()
             tick(now)
+            drawPreview(c)
             val cx = width / 2f; val cy = height / 2f
             val el = now - phaseT
             val fade = min(1f, el / 400f)
