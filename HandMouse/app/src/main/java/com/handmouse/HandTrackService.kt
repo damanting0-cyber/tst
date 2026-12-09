@@ -19,6 +19,7 @@ import android.util.Log
 import android.util.Size
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
+import kotlin.math.max
 
 /**
  * 전면 카메라로 손을 추적하는 포그라운드 서비스.
@@ -37,6 +38,11 @@ class HandTrackService : LifecycleService() {
 
         @Volatile
         var running = false
+            private set
+
+        /** 접혀 있거나 화면이 꺼져서 카메라를 잠시 멈춘 상태 */
+        @Volatile
+        var paused = false
             private set
 
         /** 사용자가 켜 둔 상태인지 (재부팅·화면 켜짐 때 자동으로 다시 켤지) */
@@ -77,15 +83,26 @@ class HandTrackService : LifecycleService() {
      */
     private var active = true
 
+    /**
+     * 큰 안쪽 화면이 켜져 있나.
+     * 삼성 플립은 화면 번호(ID)로 안쪽/바깥을 구분할 수 없는 경우가 있어서(접으면 같은 번호가 바깥 화면으로 바뀜)
+     * '켜져 있는 화면 중 실제 해상도가 큰 게 있나'로 판단. (안쪽 1080x2640, 바깥 720x748)
+     */
     private fun innerOn(): Boolean {
         val dm = getSystemService(DisplayManager::class.java)
-        return dm.getDisplay(Display.DEFAULT_DISPLAY)?.state == Display.STATE_ON
+        val ds = runCatching { dm.displays }.getOrNull()
+        if (ds.isNullOrEmpty()) return true
+        return ds.any { d ->
+            val m = d.mode
+            d.state == Display.STATE_ON && max(m.physicalWidth, m.physicalHeight) >= 1600
+        }
     }
 
     private fun checkActive() {
         val on = innerOn()
         if (on == active) return
         active = on
+        paused = !on
         if (on) {
             renewTracker()
             frames?.resume()
@@ -146,7 +163,8 @@ class HandTrackService : LifecycleService() {
             frames?.start()
             getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, main)
             active = true
-            if (!innerOn()) { active = false; main.postDelayed({ if (!innerOn()) frames?.pause() }, 500) }
+            paused = false
+            if (!innerOn()) { active = false; paused = true; main.postDelayed({ if (!innerOn()) frames?.pause() }, 500) }
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_SCREEN_ON)

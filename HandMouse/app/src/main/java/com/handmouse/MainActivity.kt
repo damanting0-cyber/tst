@@ -329,6 +329,7 @@ class MainActivity : Activity() {
         }
 
         val (title, sub, pillText, pillColor) = when {
+            running && acc && HandTrackService.paused -> Quad("쉬는 중", "폰이 접혀 있거나 화면이 꺼져서\n카메라를 잠시 멈췄어요. 펴면 다시 켜져요.", "● 대기", 0xFFFFB648.toInt())
             running && acc -> Quad("켜져 있어요", "엄지·검지를 맞대면 눌려요.\n구슬을 누르면 꺼져요.", "● 작동 중", Ui.GREEN)
             running -> Quad("카메라만 켜져 있어요", "접근성에서 손마우스를 켜야\n화면을 누를 수 있어요.", "● 설정 필요", 0xFFFFB648.toInt())
             !cam || !acc -> Quad("준비가 필요해요", "아래 준비 단계를 마치면\n바로 시작돼요.", "○ 준비 중", Ui.SUB)
