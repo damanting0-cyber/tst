@@ -104,10 +104,13 @@ class GestureEngine(
         const val LOST_MS = 250L        // 누른 채 손이 이만큼 안 보이면 뗌
         const val LOOKBACK_MS = 70L
 
-        const val REGION_X0 = 0.15f
-        const val REGION_X1 = 0.85f
-        const val REGION_Y0 = 0.10f
-        const val REGION_Y1 = 0.70f
+        // 카메라 화면 중 이 범위를 화면 전체에 대응.
+        // 위쪽을 너무 높게 잡으면 화면 위를 가리킬 때 손가락이 카메라 밖으로 나가서 인식이 끊김
+        // → 카메라 화면의 가운데~아래쪽으로 내림 (손을 덜 들어도 화면 맨 위까지 닿음)
+        const val REGION_X0 = 0.18f
+        const val REGION_X1 = 0.82f
+        const val REGION_Y0 = 0.30f
+        const val REGION_Y1 = 0.80f
     }
 
 

@@ -150,8 +150,14 @@ class CalibrationActivity : ComponentActivity() {
         phaseT = SystemClock.uptimeMillis()
     }
 
+    @Volatile private var edgeT = 0L
+
     private fun onHand(h: GestureEngine.Hand?, ts: Long) {
-        if (h != null) seenT = ts
+        if (h != null) {
+            seenT = ts
+            // 손가락이 카메라 위쪽 끝에 걸리면 곧 인식이 끊기니 미리 알려 줌
+            if (h.ys.minOrNull() ?: 1f < 0.05f) edgeT = ts
+        }
         val aspect = frames?.aspect ?: 0.75f
         when (phase) {
             Phase.WAIT -> if (h != null) runOnUiThread {
@@ -338,7 +344,7 @@ class CalibrationActivity : ComponentActivity() {
                 }
                 Phase.INTRO -> {
                     lines(c, "점을 엄지·검지 사이로\n가리키며 따라가 주세요", cy - 140 * dp, text, 24 * dp, fade)
-                    lines(c, "손가락은 벌린 채로, 편한 거리에서", cy - 50 * dp, sub, 15 * dp, fade)
+                    lines(c, "손을 크게 들 필요 없어요 · 가슴 앞에서 조금씩만", cy - 50 * dp, sub, 15 * dp, fade)
                     val left = INTRO_MS - el
                     val n = ((left + 999) / 1000).coerceAtLeast(1)
                     val k = 1f - (left % 1000) / 1000f
@@ -370,6 +376,7 @@ class CalibrationActivity : ComponentActivity() {
                     p.style = Paint.Style.FILL
 
                     if (now - seenT > 600) lines(c, "손이 안 보여요", height - 60 * dp, sub, 14 * dp)
+                    else if (now - edgeT < 700) lines(c, "손이 카메라 위로 벗어나요 · 손을 조금 내려 주세요", height - 60 * dp, text, 15 * dp)
                 }
                 Phase.NEAR, Phase.HOLD -> {
                     val near = phase == Phase.NEAR

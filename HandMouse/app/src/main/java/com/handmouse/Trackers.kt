@@ -186,9 +186,9 @@ class HandTracker(ctx: Context, private val onHands: (List<GestureEngine.Hand>, 
             )
             .setRunningMode(RunningMode.LIVE_STREAM)
             .setNumHands(1)
-            .setMinHandDetectionConfidence(0.6f)   // 처음 찾을 땐 확실할 때만 (헛것 방지)
-            .setMinHandPresenceConfidence(0.4f)    // 한 번 잡으면 놓치지 않게
-            .setMinTrackingConfidence(0.4f)
+            .setMinHandDetectionConfidence(0.5f)   // 처음 찾기
+            .setMinHandPresenceConfidence(0.3f)    // 한 번 잡으면 손이 화면 끝에 걸쳐도 놓치지 않게
+            .setMinTrackingConfidence(0.3f)
             .setResultListener { r: HandLandmarkerResult, _ -> handle(r) }
             .setErrorListener { e -> Log.e("HandMouse", "손 추적 오류", e) }
             .build()
