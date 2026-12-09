@@ -3,13 +3,14 @@ package com.handmouse
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.sqrt
 
 /**
  * 손 학습 결과.
- * - 위치: 카메라 속 손가락 위치(x,y) + 손 크기(=카메라와의 거리) → 화면 좌표 (2차 다항식 릿지 회귀)
- * - 집게: 이 사람이 엄지·검지를 '맞댔을 때'와 '벌렸을 때'의 거리로 누름 판정 기준을 맞춤 (bendOn/bendOff = 누름/뗌 거리)
+ * - 위치: 카메라 속 손 위치(x,y) + 손 크기(=카메라와의 거리) → 화면 좌표 (2차 다항식 릿지 회귀)
+ * - 집게 판정: 이 사람이 '붙였을 때'와 '안 붙였을 때(살짝 뗀 것 포함)' 손 모양을 보고 구분하는 분류기 (로지스틱 회귀)
  */
 class HandModel(
     private val mean: FloatArray,
@@ -18,9 +19,12 @@ class HandModel(
     private val wy: DoubleArray,
     val screenW: Int,
     val screenH: Int,
-    val bendOn: Float,
-    val bendOff: Float,
+    private val pMean: FloatArray,
+    private val pStd: FloatArray,
+    private val pW: FloatArray,   // [편향, 특징별 가중치...]
     val errorPx: Float,
+    /** 학습 데이터에서 집게 판정 정확도 (0~1) */
+    val pinchAcc: Float,
 ) {
     class Sample(val x: Float, val y: Float, val size: Float, val tx: Float, val ty: Float)
 
@@ -34,17 +38,21 @@ class HandModel(
         return (px.toFloat() / screenW * w) to (py.toFloat() / screenH * h)
     }
 
+    /** 붙였을 확률 0~1 */
+    fun pinchProb(f: FloatArray): Float = logistic(f, pMean, pStd, pW)
+
     fun save(ctx: Context) {
         val o = JSONObject()
         o.put("mean", JSONArray(mean.toList())); o.put("std", JSONArray(std.toList()))
         o.put("wx", JSONArray(wx.toList())); o.put("wy", JSONArray(wy.toList()))
         o.put("w", screenW); o.put("h", screenH)
-        o.put("on", bendOn.toDouble()); o.put("off", bendOff.toDouble()); o.put("err", errorPx.toDouble())
+        o.put("pm", JSONArray(pMean.toList())); o.put("ps", JSONArray(pStd.toList())); o.put("pw", JSONArray(pW.toList()))
+        o.put("err", errorPx.toDouble()); o.put("acc", pinchAcc.toDouble())
         Regression.prefs(ctx).edit().putString(KEY, o.toString()).apply()
     }
 
     companion object {
-        private const val KEY = "hand_model_v2" // 집게 방식으로 바뀌면서 새로 학습
+        private const val KEY = "hand_model_v3" // 집게 분류기 추가로 새로 학습
 
         fun exists(ctx: Context) = Regression.prefs(ctx).contains(KEY)
 
@@ -55,10 +63,11 @@ class HandModel(
             HandModel(fa(o.getJSONArray("mean")), fa(o.getJSONArray("std")),
                 da(o.getJSONArray("wx")), da(o.getJSONArray("wy")),
                 o.getInt("w"), o.getInt("h"),
-                o.getDouble("on").toFloat(), o.getDouble("off").toFloat(), o.getDouble("err").toFloat())
+                fa(o.getJSONArray("pm")), fa(o.getJSONArray("ps")), fa(o.getJSONArray("pw")),
+                o.getDouble("err").toFloat(), o.getDouble("acc").toFloat())
         }.getOrNull()
 
-        /** 손 크기: 손목(0) ~ 중지 뿌리(9) */
+        /** 손 크기: 손목(0) ~ 중지 뿌리(9) (이미지 기준) */
         fun handSize(h: GestureEngine.Hand, aspect: Float) =
             hypot((h.xs[0] - h.xs[9]) * aspect, h.ys[0] - h.ys[9])
 
@@ -66,10 +75,18 @@ class HandModel(
             1f, x, y, x * x, y * y, x * y, s, x * s, y * s, x * x * x, y * y * y,
         )
 
+        private fun logistic(f: FloatArray, m: FloatArray, s: FloatArray, w: FloatArray): Float {
+            var z = w[0]
+            for (i in f.indices) z += w[i + 1] * (f[i] - m[i]) / s[i]
+            return (1f / (1f + exp(-z))).coerceIn(0f, 1f)
+        }
+
         /**
-         * @param angles 집게 연습 동안 기록한 엄지 끝~검지 끝 거리(미터)들
+         * @param pos 엄지·검지를 붙였을 때의 손 모양 특징들
+         * @param neg 안 붙였을 때(살짝 뗀 것 포함)의 특징들
          */
-        fun fit(samples: List<Sample>, angles: List<Float>, w: Int, h: Int): HandModel {
+        fun fit(samples: List<Sample>, pos: List<FloatArray>, neg: List<FloatArray>, w: Int, h: Int): HandModel {
+            // ── 위치 대응 ──
             val rows = samples.map { terms(it.x, it.y, it.size) }
             val n = rows[0].size
             val mean = FloatArray(n); val std = FloatArray(n) { 1f }
@@ -88,19 +105,41 @@ class HandModel(
                 sum += hypot(px - samples[k].tx, py - samples[k].ty)
             }
 
-            // 집게 기준: 맞댄 거리 = 하위 10%, 벌린 거리 = 상위 30%
-            var on = GestureEngine.PINCH_ON_M
-            var off = GestureEngine.PINCH_OFF_M
-            if (angles.size > 30) {
-                val sorted = angles.sorted()
-                val closed = sorted[(sorted.size * 0.10f).toInt()]
-                val open = sorted[(sorted.size * 0.70f).toInt().coerceAtMost(sorted.size - 1)]
-                if (open - closed > 0.015f) {
-                    on = (closed + (open - closed) * 0.30f).coerceIn(0.012f, 0.06f)
-                    off = (closed + (open - closed) * 0.50f).coerceIn(on + 0.006f, 0.09f)
+            // ── 집게 분류기 (로지스틱 회귀, 경사하강) ──
+            val all = pos + neg
+            val y = FloatArray(all.size) { if (it < pos.size) 1f else 0f }
+            val d = all[0].size
+            val pm = FloatArray(d) { i -> all.map { it[i] }.average().toFloat() }
+            val ps = FloatArray(d) { i ->
+                val sd = sqrt(all.map { (it[i] - pm[i]) * (it[i] - pm[i]) }.average()).toFloat()
+                if (sd < 1e-6f) 1f else sd
+            }
+            val X = all.map { f -> FloatArray(d) { i -> (f[i] - pm[i]) / ps[i] } }
+            // 두 쪽 개수가 달라도 공평하게
+            val wPos = all.size / (2f * pos.size.coerceAtLeast(1))
+            val wNeg = all.size / (2f * neg.size.coerceAtLeast(1))
+            val pw = FloatArray(d + 1)
+            val lr = 0.3f; val l2 = 0.01f
+            repeat(600) {
+                val g = FloatArray(d + 1)
+                for (k in X.indices) {
+                    var z = pw[0]
+                    for (i in 0 until d) z += pw[i + 1] * X[k][i]
+                    val p = 1f / (1f + exp(-z))
+                    val e = (p - y[k]) * (if (y[k] > 0.5f) wPos else wNeg)
+                    g[0] += e
+                    for (i in 0 until d) g[i + 1] += e * X[k][i]
+                }
+                for (i in 0..d) {
+                    val reg = if (i == 0) 0f else l2 * pw[i]
+                    pw[i] -= lr * (g[i] / X.size + reg)
                 }
             }
-            return HandModel(mean, std, wx, wy, w, h, on, off, (sum / Z.size).toFloat())
+            var correct = 0
+            all.forEachIndexed { k, f -> if ((logistic(f, pm, ps, pw) > 0.5f) == (y[k] > 0.5f)) correct++ }
+
+            return HandModel(mean, std, wx, wy, w, h, pm, ps, pw,
+                (sum / Z.size).toFloat(), correct.toFloat() / all.size)
         }
     }
 }

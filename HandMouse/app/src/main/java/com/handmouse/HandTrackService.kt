@@ -213,7 +213,7 @@ class HandTrackService : LifecycleService() {
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CH) else Notification.Builder(this)
         return b.setSmallIcon(R.drawable.ic_stat_hand)
             .setContentTitle("손마우스 켜짐")
-            .setContentText("엄지·검지를 맞대면 누르기, 붙인 채로 있으면 길게 누르기·끌기")
+            .setContentText("톡 맞대면 클릭, 붙이고 있으면 길게 누르기·끌기")
             .setContentIntent(openPi)
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "끄기", stopPi).build())

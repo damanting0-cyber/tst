@@ -162,8 +162,16 @@ class CursorService : AccessibilityService() {
 
     private fun handle(a: GestureEngine.Action) {
         when (a) {
-            is GestureEngine.Action.Down -> {
+            is GestureEngine.Action.Tap -> {
+                // 짧은 클릭: 누르고 있는 중이 아니면 60ms짜리 탭 한 번
                 overlay?.burst(a.x, a.y, big = true)
+                if (stroke != null || inFlight) return
+                val path = Path().apply { moveTo(clampX(a.x), clampY(a.y)); lineTo(clampX(a.x), clampY(a.y)) }
+                dispatchGesture(GestureDescription.Builder()
+                    .addStroke(GestureDescription.StrokeDescription(path, 0, 60)).build(), null, null)
+            }
+            is GestureEngine.Action.Down -> {
+                overlay?.burst(a.x, a.y, big = false)
                 if (stroke != null || inFlight) { pendingUp = true; return }
                 lastX = clampX(a.x); lastY = clampY(a.y)
                 tgtX = lastX; tgtY = lastY

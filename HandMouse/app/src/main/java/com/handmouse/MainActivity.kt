@@ -175,7 +175,7 @@ class MainActivity : Activity() {
         val s3 = StepRow(3, "접근성에서 켜기", "설치된 앱 → 손마우스 → 사용") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
-        val s4 = StepRow(4, "손 학습 (추천)", "점을 따라가고 엄지·검지 5번 맞대기 — 내 손에 맞춤") {
+        val s4 = StepRow(4, "손 학습 (추천)", "점 따라가기 + 붙임·뗌 보여주기 — 오인식이 줄어요") {
             startActivity(Intent(this@MainActivity, CalibrationActivity::class.java))
         }
         steps += listOf(s1, s2, s3, s4)
@@ -217,8 +217,8 @@ class MainActivity : Activity() {
         }
         addView(demoBox, lp(h = dpi(150f)))
         addView(guideRow("가리키기", "엄지·검지 사이를 따라 조준 링이 움직여요"), lp(top = 16f))
-        addView(guideRow("톡 맞대기", "닿는 순간 눌리고, 떼면 클릭"), lp(top = 10f))
-        addView(guideRow("붙인 채 유지", "계속 누르고 있음 → 길게 누르기"), lp(top = 10f))
+        addView(guideRow("톡 맞대기", "짧게 맞댔다 떼면 클릭"), lp(top = 10f))
+        addView(guideRow("붙인 채 유지", "0.3초 넘게 붙이면 누르고 있기 → 길게 누르기"), lp(top = 10f))
         addView(guideRow("붙인 채 이동", "끌기·스크롤, 떼면 놓기"), lp(top = 10f))
         addView(text(12f, Ui.SUB).apply {
             text = "손은 카메라에서 30~50cm, 손바닥 쪽이 보이게 들면 가장 잘 잡혀요. 화면을 껐다 켜도, 폰을 재부팅해도 켜 둔 상태면 자동으로 다시 켜져요."
@@ -314,7 +314,7 @@ class MainActivity : Activity() {
         val handTrained = HandModel.exists(this)
         steps.getOrNull(3)?.let {
             it.set(if (handTrained) true else null)
-            it.subView.text = if (handTrained) "다시 학습하려면 누르세요" else "점을 따라가고 엄지·검지 5번 맞대기 — 내 손에 맞춤"
+            it.subView.text = if (handTrained) "다시 학습하려면 누르세요" else "점 따라가기 + 붙임·뗌 보여주기 — 오인식이 줄어요"
         }
 
         val (title, sub, pillText, pillColor) = when {

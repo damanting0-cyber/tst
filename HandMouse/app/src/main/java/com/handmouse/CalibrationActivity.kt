@@ -28,8 +28,10 @@ import kotlin.math.sin
  * 손 학습 화면. 터치 없이 자동으로 진행된다.
  * 1) 손이 보이면 3초 카운트다운
  * 2) 떠다니는 점을 엄지·검지 사이(집게 끝)로 따라가는 동안 손 위치·거리 ↔ 화면 위치를 모음
- * 3) 엄지·검지를 5번 맞대며 '닿았을 때'와 '벌렸을 때' 거리를 잼
- * 4) 학습해 저장하고 손마우스 시작
+ * 3) 엄지·검지를 '살짝 뗀 채'로 유지 → 안 붙음 예시
+ * 4) '꼭 붙인 채'로 유지 → 붙음 예시
+ * 5) 붙음 판정 분류기를 학습하고, 3번 맞대 보며 바로 확인
+ * 6) 저장하고 손마우스 시작
  */
 class CalibrationActivity : ComponentActivity() {
 
@@ -40,17 +42,18 @@ class CalibrationActivity : ComponentActivity() {
         const val MIN_SAMPLES = 150
     }
 
-    private enum class Phase { WAIT, INTRO, RUN, PINCH, FITTING, DONE, FAIL }
+    private enum class Phase { WAIT, INTRO, RUN, NEAR, HOLD, FITTING, TEST, DONE, FAIL }
 
     @Volatile private var phase = Phase.WAIT
     @Volatile private var phaseT = 0L
     private var frames: CameraFrames? = null
     private var tracker: HandTracker? = null
     private val samples = ArrayList<HandModel.Sample>()
-    private val dists = ArrayList<Float>()
-    private val tool = GestureEngine(1, 1)
+    private val pos = ArrayList<FloatArray>()
+    private val neg = ArrayList<FloatArray>()
+    @Volatile private var testEngine: GestureEngine? = null
+    @Volatile private var lamp = 0f
     @Volatile private var seenT = 0L
-    @Volatile private var closeNow = 0f
     @Volatile private var pinches = 0
     private var closedState = false
     private lateinit var view: CalibView
@@ -134,23 +137,32 @@ class CalibrationActivity : ComponentActivity() {
             Phase.WAIT -> if (h != null) runOnUiThread { if (phase == Phase.WAIT) setPhase(Phase.INTRO) }
             Phase.RUN -> {
                 if (h == null || ts - phaseT < 1200) return
-                // 집게를 벌린 상태에서만 (맞대면 손 모양이 달라짐)
-                if (tool.pinchDistance(h, aspect) < GestureEngine.PINCH_OFF_M) return
+                val f = GestureEngine.pinchFeatures(h, aspect)
+                // 확실히 벌린 상태만 (맞대면 손 모양이 달라짐)
+                if (GestureEngine.defaultProb(f) > 0.3f) return
                 val (x, y) = dotAt(ts - LAG_MS)
                 val mx = (h.xs[4] + h.xs[8]) / 2f
                 val my = (h.ys[4] + h.ys[8]) / 2f
                 synchronized(samples) {
                     samples += HandModel.Sample(mx, my, HandModel.handSize(h, aspect), x + loc[0], y + loc[1])
+                    neg += f
                 }
             }
-            Phase.PINCH -> {
-                if (h == null) return
-                val d = tool.pinchDistance(h, aspect)
-                synchronized(dists) { dists += d }
-                closeNow = ((0.07f - d) / 0.05f).coerceIn(0f, 1f)
-                // 화면 표시용 횟수 세기 (기본 기준)
-                if (!closedState && d < GestureEngine.PINCH_ON_M * 1.15f) closedState = true
-                else if (closedState && d > GestureEngine.PINCH_OFF_M) { closedState = false; pinches++ }
+            Phase.NEAR -> {
+                if (h == null || ts - phaseT < 1000) return
+                synchronized(samples) { neg += GestureEngine.pinchFeatures(h, aspect) }
+            }
+            Phase.HOLD -> {
+                if (h == null || ts - phaseT < 1000) return
+                synchronized(samples) { pos += GestureEngine.pinchFeatures(h, aspect) }
+            }
+            Phase.TEST -> {
+                val e = testEngine ?: return
+                if (h == null) { lamp = 0f; return }
+                val p = e.pinchProb(h, aspect)
+                lamp = p
+                if (!closedState && p > GestureEngine.P_ON) closedState = true
+                else if (closedState && p < GestureEngine.P_OFF) { closedState = false; pinches++ }
             }
             else -> {}
         }
@@ -161,16 +173,14 @@ class CalibrationActivity : ComponentActivity() {
         when (phase) {
             Phase.INTRO -> if (now - phaseT > INTRO_MS) {
                 view.getLocationOnScreen(loc)
-                synchronized(samples) { samples.clear() }
-                synchronized(dists) { dists.clear() }
+                synchronized(samples) { samples.clear(); pos.clear(); neg.clear() }
                 pinches = 0
                 setPhase(Phase.RUN)
             }
-            Phase.RUN -> if (now - phaseT > RUN_MS) setPhase(Phase.PINCH)
-            Phase.PINCH -> if (now - phaseT > 12000 || (pinches >= 5 && now - phaseT > 2500)) {
-                setPhase(Phase.FITTING)
-                fit()
-            }
+            Phase.RUN -> if (now - phaseT > RUN_MS) setPhase(Phase.NEAR)
+            Phase.NEAR -> if (now - phaseT > 5000) setPhase(Phase.HOLD)
+            Phase.HOLD -> if (now - phaseT > 5000) { setPhase(Phase.FITTING); fit() }
+            Phase.TEST -> if (now - phaseT > 15000 || (pinches >= 3 && now - phaseT > 1500)) setPhase(Phase.DONE)
             Phase.DONE -> if (now - phaseT > 2800 && !finishing) { finishing = true; finishAndStart() }
             Phase.FAIL -> if (now - phaseT > 2800) setPhase(Phase.WAIT)
             else -> {}
@@ -178,19 +188,22 @@ class CalibrationActivity : ComponentActivity() {
     }
 
     private fun fit() {
-        val data = synchronized(samples) { ArrayList(samples) }
-        val ds = synchronized(dists) { ArrayList(dists) }
+        val data: List<HandModel.Sample>; val ps: List<FloatArray>; val ns: List<FloatArray>
+        synchronized(samples) { data = ArrayList(samples); ps = ArrayList(pos); ns = ArrayList(neg) }
         Thread {
-            if (data.size < MIN_SAMPLES) {
+            if (data.size < MIN_SAMPLES || ps.size < 20 || ns.size < 40) {
                 resultText = "손이 잘 안 보였어요\n다시 해 볼게요"
                 runOnUiThread { setPhase(Phase.FAIL) }
                 return@Thread
             }
-            val model = HandModel.fit(data, ds, view.width + loc[0], view.height + loc[1])
+            val model = HandModel.fit(data, ps, ns, view.width + loc[0], view.height + loc[1])
             model.save(this)
             val mm = model.errorPx / (resources.displayMetrics.ydpi / 25.4f)
-            resultText = "학습 완료\n평균 오차 약 ${"%.0f".format(mm)}mm"
-            runOnUiThread { setPhase(Phase.DONE) }
+            resultText = "학습 완료\n위치 오차 약 ${"%.0f".format(mm)}mm · 붙임 판정 ${"%.0f".format(model.pinchAcc * 100)}%"
+            testEngine = GestureEngine(1, 1, model)
+            pinches = 0
+            closedState = false
+            runOnUiThread { setPhase(Phase.TEST) }
         }.start()
     }
 
@@ -288,21 +301,44 @@ class CalibrationActivity : ComponentActivity() {
 
                     if (now - seenT > 600) lines(c, "손이 안 보여요", height - 60 * dp, sub, 14 * dp)
                 }
-                Phase.PINCH -> {
-                    lines(c, "이제 엄지와 검지를\n5번 맞대 주세요", cy - 170 * dp, text, 24 * dp, fade)
-                    lines(c, "톡 닿았다가 다시 벌리기", cy - 85 * dp, sub, 15 * dp, fade)
-                    val bw = width * 0.6f; val bx = (width - bw) / 2; val by = cy
-                    p.color = Color.argb(40, 255, 255, 255)
-                    c.drawRoundRect(bx, by, bx + bw, by + 10 * dp, 5 * dp, 5 * dp, p)
+                Phase.NEAR, Phase.HOLD -> {
+                    val near = phase == Phase.NEAR
+                    lines(c, if (near) "엄지와 검지를 살짝 떼고\n그대로 있어 주세요" else "이번엔 엄지와 검지를\n꼭 붙이고 있어 주세요",
+                        cy - 170 * dp, text, 24 * dp, fade)
+                    lines(c, if (near) "닿을 듯 말 듯, 1cm 정도 · 손은 조금씩 움직여도 돼요" else "붙인 채로 손을 천천히 이리저리 움직여 주세요",
+                        cy - 85 * dp, sub, 14 * dp, fade)
+                    // 손가락 그림: 떨어진 두 점 / 붙은 두 점
+                    val gap = if (near) 26 * dp else 0f
+                    glowDot(c, cx, cy + 10 * dp, 46 * dp, if (near) Color.argb(120, 255, 182, 72) else Color.argb(150, 30, 136, 229))
+                    p.color = Color.WHITE
+                    c.drawCircle(cx - 9 * dp - gap / 2, cy + 10 * dp, 9 * dp, p)
+                    c.drawCircle(cx + 9 * dp + gap / 2, cy + 10 * dp, 9 * dp, p)
+                    // 남은 시간 원호
+                    val k = ((now - phaseT) / 5000f).coerceIn(0f, 1f)
+                    p.style = Paint.Style.STROKE; p.strokeWidth = 3 * dp; p.strokeCap = Paint.Cap.ROUND
+                    p.color = Color.argb(60, 255, 255, 255)
+                    c.drawCircle(cx, cy + 10 * dp, 64 * dp, p)
                     p.color = Ui.BLUE
-                    c.drawRoundRect(bx, by, bx + bw * closeNow, by + 10 * dp, 5 * dp, 5 * dp, p)
-                    for (i in 0 until 5) {
-                        val dx = cx + (i - 2) * 34 * dp
-                        val on = i < pinches
-                        if (on) glowDot(c, dx, cy + 70 * dp, 18 * dp, Color.argb(200, 61, 220, 132))
-                        p.color = if (on) Color.WHITE else Color.argb(70, 255, 255, 255)
-                        c.drawCircle(dx, cy + 70 * dp, 7 * dp, p)
+                    c.drawArc(cx - 64 * dp, cy - 54 * dp, cx + 64 * dp, cy + 74 * dp, -90f, 360f * k, false, p)
+                    p.style = Paint.Style.FILL
+                    if (now - seenT > 600) lines(c, "손이 안 보여요", height - 60 * dp, sub, 14 * dp)
+                }
+                Phase.TEST -> {
+                    lines(c, "확인해 볼게요\n엄지·검지를 3번 맞대 보세요", cy - 170 * dp, text, 22 * dp, fade)
+                    lines(c, "붙이면 불이 켜지고, 떼면 꺼져야 해요", cy - 95 * dp, sub, 14 * dp, fade)
+                    val on = lamp > GestureEngine.P_ON
+                    glowDot(c, cx, cy + 10 * dp, (40 + 20 * lamp) * dp,
+                        if (on) Color.argb(220, 61, 220, 132) else Color.argb((60 + 100 * lamp).toInt(), 120, 180, 255))
+                    p.color = if (on) Color.WHITE else Color.argb(120, 255, 255, 255)
+                    c.drawCircle(cx, cy + 10 * dp, 12 * dp, p)
+                    for (i in 0 until 3) {
+                        val dx = cx + (i - 1) * 34 * dp
+                        val ok = i < pinches
+                        if (ok) glowDot(c, dx, cy + 100 * dp, 18 * dp, Color.argb(200, 61, 220, 132))
+                        p.color = if (ok) Color.WHITE else Color.argb(70, 255, 255, 255)
+                        c.drawCircle(dx, cy + 100 * dp, 7 * dp, p)
                     }
+                    lines(c, resultText.substringAfter("\n"), height - 70 * dp, sub, 13 * dp)
                 }
                 Phase.FITTING -> lines(c, "학습 중…", cy, text, 22 * dp)
                 Phase.DONE, Phase.FAIL -> {
@@ -312,7 +348,7 @@ class CalibrationActivity : ComponentActivity() {
                         if (ok) Color.argb(180, 61, 220, 132) else Color.argb(160, 255, 182, 72))
                     lines(c, if (ok) "✓" else "!", cy - 52 * dp, text, 48 * dp * max(0.01f, k))
                     lines(c, resultText, cy + 40 * dp, text, 20 * dp, fade)
-                    if (ok) lines(c, "엄지·검지를 맞대면 눌러져요", cy + 110 * dp, sub, 14 * dp, fade)
+                    if (ok) lines(c, "톡 맞대면 클릭, 붙이고 있으면 길게 누르기", cy + 110 * dp, sub, 14 * dp, fade)
                 }
             }
         }

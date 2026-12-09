@@ -11,9 +11,10 @@ import kotlin.math.sqrt
  * 엄지·검지 '집게'로 실제 터치를 만드는 두뇌. (안드로이드 의존 없음)
  *
  * - 커서 = 엄지 끝(4)과 검지 끝(8)의 가운데 → 집게를 오므려도 커서가 거의 안 움직임
- * - 두 손가락 끝이 닿는 순간 → 화면 누름(Down)
- * - 붙인 채로 있으면 → 계속 누르고 있음 (그대로 두면 길게 누르기, 움직이면 끌기/스크롤)
- * - 떼면 → 손 뗌(Up). 짧게 맞댔다 떼면 그냥 클릭
+ * - 짧게 맞댔다 떼면 → 확실한 클릭 한 번 (Tap)
+ * - 0.3초 넘게 붙이고 있으면 → 그때부터 '누르고 있는' 상태 (그대로 두면 길게 누르기, 움직이면 끌기/스크롤)
+ * - 붙인 채 바로 움직이면 → 바로 끌기 시작
+ * - 붙임 판정: 학습했으면 내 손으로 학습한 분류기, 아니면 기본 거리 기준 (연속 2장 이상일 때만 인정해 오인식 방지)
  * - 닿을 때 손이 살짝 흔들려도 끌기가 되지 않게, 일정 거리 이상 움직이기 전까진 누른 자리에 고정
  *
  * 거리 판정은 MediaPipe 3D 월드 좌표(미터)를 써서 손 방향·카메라 거리와 상관없이 일정하게 잼.
@@ -31,6 +32,7 @@ class GestureEngine(
     class Hand(val xs: FloatArray, val ys: FloatArray, val w: FloatArray? = null)
 
     sealed class Action {
+        data class Tap(val x: Float, val y: Float) : Action()
         data class Down(val x: Float, val y: Float) : Action()
         data class Move(val x: Float, val y: Float) : Action()
         data class Up(val x: Float, val y: Float) : Action()
@@ -51,14 +53,31 @@ class GestureEngine(
         const val THUMB = 4
         const val INDEX = 8
 
-        // 3D 거리 기준 (미터)
-        const val PINCH_ON_M = 0.028f
-        const val PINCH_OFF_M = 0.042f
-        // 3D 좌표가 없을 때: 거리 ÷ 손 크기
-        const val PINCH_ON_R = 0.22f
-        const val PINCH_OFF_R = 0.33f
-
+        const val P_ON = 0.75f          // 붙었을 확률이 이 위면 붙음
+        const val P_OFF = 0.35f         // 이 아래면 뗌
+        const val ON_FRAMES = 2         // 연속 이만큼 붙어야 붙음 (오인식 방지)
         const val OFF_FRAMES = 2        // 연속 이만큼 떨어져야 뗌 (순간 튐 방지)
+        const val HOLD_MS = 300L        // 이보다 오래 붙이면 '누르고 있기'
+
+        /**
+         * 집게 판정용 손 모양 특징. 3D 월드 좌표(미터)를 손바닥 크기로 나눠 손 크기·거리와 무관하게.
+         * [엄지끝-검지끝, 엄지끝-검지끝마디, 엄지마디-검지끝, 엄지끝-검지가운데마디, 이미지상 엄지끝-검지끝 비율]
+         */
+        fun pinchFeatures(h: Hand, aspect: Float): FloatArray {
+            val img = hypot((h.xs[THUMB] - h.xs[INDEX]) * aspect, h.ys[THUMB] - h.ys[INDEX]) /
+                max(HandModel.handSize(h, aspect), 1e-4f)
+            val w = h.w ?: return floatArrayOf(img, img, img, img, img)
+            fun d(a: Int, b: Int): Float {
+                val dx = w[a * 3] - w[b * 3]; val dy = w[a * 3 + 1] - w[b * 3 + 1]; val dz = w[a * 3 + 2] - w[b * 3 + 2]
+                return sqrt(dx * dx + dy * dy + dz * dz)
+            }
+            val palm = max(d(0, 9), 1e-4f)
+            return floatArrayOf(d(4, 8) / palm, d(4, 7) / palm, d(3, 8) / palm, d(4, 6) / palm, img)
+        }
+
+        /** 학습 전 기본 판정: 엄지끝-검지끝 거리 ÷ 손바닥 → 확률처럼 */
+        fun defaultProb(f: FloatArray): Float = ((0.36f - f[0]) / 0.14f).coerceIn(0f, 1f)
+
         const val SLOP_PX = 42f         // 누른 뒤 이만큼 움직이기 전엔 누른 자리 고정
         const val LOST_MS = 250L        // 누른 채 손이 이만큼 안 보이면 뗌
         const val LOOKBACK_MS = 70L
@@ -69,16 +88,17 @@ class GestureEngine(
         const val REGION_Y1 = 0.70f
     }
 
-    private val onM = model?.bendOn ?: PINCH_ON_M
-    private val offM = model?.bendOff ?: PINCH_OFF_M
 
     private val fx = OneEuro(minCutoff = 0.9f, beta = 0.004f)
     private val fy = OneEuro(minCutoff = 0.9f, beta = 0.004f)
 
     private var cx = 0f
     private var cy = 0f
-    private var pressed = false
+    private var pressed = false     // 실제로 누르고 있음 (Down 보냄)
+    private var pinched = false     // 손가락이 붙어 있음 (아직 Down 전일 수 있음)
+    private var pinchT = 0L
     private var dragging = false
+    private var onCount = 0
     private var offCount = 0
     private var downX = 0f
     private var downY = 0f
@@ -95,7 +115,8 @@ class GestureEngine(
         val acts = ArrayList<Action>(2)
         if (hands.isEmpty()) {
             if (tMs - lastSeen > LOST_MS) {
-                if (pressed) { acts += Action.Up(touchX(), touchY()); pressed = false; dragging = false }
+                if (pressed) acts += Action.Up(touchX(), touchY())
+                pressed = false; pinched = false; dragging = false; onCount = 0
                 fx.reset(); fy.reset(); histN = 0
             }
             return Output(cx, cy, false, pressed, 0f, acts)
@@ -112,54 +133,49 @@ class GestureEngine(
         cy = fy.filter(ry.coerceIn(0f, screenH - 1f), tMs)
         push(tMs, cx, cy)
 
-        // 집게 거리 → 닫힘 정도
-        val (d, on, off) = pinch(h, aspect)
-        val closeness = ((off * 1.8f - d) / (off * 1.8f - on)).coerceIn(0f, 1f)
+        // 붙었을 확률
+        val prob = pinchProb(h, aspect)
 
-        if (!pressed) {
-            if (d < on) {
-                // 닿는 순간 바로 누름 (손가락이 오므려지며 생긴 흔들림 전 위치로)
-                pressed = true
+        if (!pinched) {
+            onCount = if (prob > P_ON) onCount + 1 else 0
+            if (onCount >= ON_FRAMES) {
+                pinched = true
+                pinchT = tMs
                 dragging = false
                 offCount = 0
+                // 손가락이 오므려지며 생긴 흔들림 전 위치
                 val (bx, by) = lookback(tMs - LOOKBACK_MS)
                 downX = bx; downY = by
-                acts += Action.Down(downX, downY)
             }
         } else {
-            if (!dragging && hypot(cx - downX, cy - downY) > SLOP_PX) dragging = true
-            offCount = if (d > off) offCount + 1 else 0
+            val moved = hypot(cx - downX, cy - downY) > SLOP_PX
+            offCount = if (prob < P_OFF) offCount + 1 else 0
             if (offCount >= OFF_FRAMES) {
-                acts += Action.Up(touchX(), touchY())
-                pressed = false
-                dragging = false
-            } else if (dragging) {
-                acts += Action.Move(cx, cy)
+                // 뗌
+                if (pressed) acts += Action.Up(touchX(), touchY())
+                else acts += Action.Tap(downX, downY)   // 짧게 맞댔다 뗌 → 클릭
+                pinched = false; pressed = false; dragging = false; onCount = 0
+            } else {
+                if (!pressed && (tMs - pinchT >= HOLD_MS || moved)) {
+                    // 오래 붙이고 있거나 붙인 채 움직임 → 누르기 시작
+                    pressed = true
+                    acts += Action.Down(downX, downY)
+                }
+                if (pressed && !dragging && moved) dragging = true
+                if (pressed && dragging) acts += Action.Move(cx, cy)
             }
         }
 
-        return Output(touchX(), touchY(), true, pressed, if (pressed) 1f else closeness, acts)
+        return Output(touchX(), touchY(), true, pinched, if (pinched) 1f else prob, acts)
     }
 
-    private fun touchX() = if (pressed && !dragging) downX else cx
-    private fun touchY() = if (pressed && !dragging) downY else cy
+    private fun touchX() = if (pinched && !dragging) downX else cx
+    private fun touchY() = if (pinched && !dragging) downY else cy
 
-    /** (현재 거리, 누름 기준, 뗌 기준) */
-    private fun pinch(h: Hand, aspect: Float): Triple<Float, Float, Float> {
-        h.w?.let { w ->
-            val dx = w[THUMB * 3] - w[INDEX * 3]
-            val dy = w[THUMB * 3 + 1] - w[INDEX * 3 + 1]
-            val dz = w[THUMB * 3 + 2] - w[INDEX * 3 + 2]
-            return Triple(sqrt(dx * dx + dy * dy + dz * dz), onM, offM)
-        }
-        val d = hypot((h.xs[THUMB] - h.xs[INDEX]) * aspect, h.ys[THUMB] - h.ys[INDEX]) / max(lastSize, 1e-4f)
-        return Triple(d, PINCH_ON_R, PINCH_OFF_R)
-    }
-
-    /** 학습 화면용: 집게 거리(미터, 3D 없으면 비율) */
-    fun pinchDistance(h: Hand, aspect: Float): Float {
-        lastSize = HandModel.handSize(h, aspect)
-        return pinch(h, aspect).first
+    /** 엄지·검지가 붙었을 확률 0~1 (학습 화면에서도 씀) */
+    fun pinchProb(h: Hand, aspect: Float): Float {
+        val f = pinchFeatures(h, aspect)
+        return model?.pinchProb(f) ?: defaultProb(f)
     }
 
     private fun push(t: Long, x: Float, y: Float) {
