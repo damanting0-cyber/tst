@@ -137,7 +137,7 @@ class HandTrackService : LifecycleService() {
         }
         running = true
         try {
-            engine = GestureEngine(1080, 2640, HandModel.load(this))
+            engine = GestureEngine(1080, 2640, HandModel.load(this), GestureEngine.Tuning.load(this))
             hands = HandTracker(this) { hs, keys, ts -> onHands(hs, keys, ts) }
             lastResultT = SystemClock.uptimeMillis()
             frames = CameraFrames(this, this, Size(640, 480)) { bmp, ts ->

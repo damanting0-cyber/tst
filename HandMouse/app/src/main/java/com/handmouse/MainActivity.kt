@@ -178,7 +178,10 @@ class MainActivity : Activity() {
         val s4 = StepRow(4, "손 학습 (추천)", "점 따라가기 + 붙임·뗌 보여주기 — 오인식이 줄어요") {
             startActivity(Intent(this@MainActivity, CalibrationActivity::class.java))
         }
-        steps += listOf(s1, s2, s3, s4)
+        val s5 = StepRow(5, "맞댐 학습 (클릭이 홀드로 될 때)", "과녁 5개 톡 맞대기 — 클릭 판정·위치 보정") {
+            startActivity(Intent(this@MainActivity, CalibrationActivity::class.java).putExtra("mode", "tap"))
+        }
+        steps += listOf(s1, s2, s3, s4, s5)
         steps.forEachIndexed { i, s ->
             addView(s.view)
             if (i < steps.size - 1) addView(View(context).apply {
@@ -218,7 +221,7 @@ class MainActivity : Activity() {
         addView(demoBox, lp(h = dpi(150f)))
         addView(guideRow("가리키기", "엄지·검지 사이를 따라 조준 링이 움직여요"), lp(top = 16f))
         addView(guideRow("톡 맞대기", "짧게 맞댔다 떼면 클릭"), lp(top = 10f))
-        addView(guideRow("붙인 채 유지", "0.3초 넘게 붙이면 누르고 있기 → 길게 누르기"), lp(top = 10f))
+        addView(guideRow("붙인 채 유지", "0.6초 넘게 붙이면 누르고 있기 → 길게 누르기"), lp(top = 10f))
         addView(guideRow("붙인 채 이동", "끌기·스크롤, 떼면 놓기"), lp(top = 10f))
         addView(text(12f, Ui.SUB).apply {
             text = "손은 카메라에서 30~50cm, 손바닥 쪽이 보이게 들면 가장 잘 잡혀요. 화면을 껐다 켜도, 폰을 재부팅해도 켜 둔 상태면 자동으로 다시 켜져요."
@@ -314,7 +317,15 @@ class MainActivity : Activity() {
         val handTrained = HandModel.exists(this)
         steps.getOrNull(3)?.let {
             it.set(if (handTrained) true else null)
-            it.subView.text = if (handTrained) "다시 학습하려면 누르세요" else "점 따라가기 + 붙임·뗌 보여주기 — 오인식이 줄어요"
+            it.subView.text = if (handTrained) "다시 학습하려면 누르세요 (맞댐 학습 포함)" else "점 따라가기 + 붙임·뗌 + 맞댐 — 오인식이 줄어요"
+        }
+        val tuned = GestureEngine.Tuning.exists(this)
+        steps.getOrNull(4)?.let {
+            it.set(if (tuned) true else null)
+            it.subView.text = if (tuned) {
+                val t = GestureEngine.Tuning.load(this)
+                "클릭 판정 ${"%.1f".format(t.holdMs / 1000f)}초 · 다시 하려면 누르세요"
+            } else "과녁 5개 톡 맞대기 — 클릭 판정·위치 보정"
         }
 
         val (title, sub, pillText, pillColor) = when {

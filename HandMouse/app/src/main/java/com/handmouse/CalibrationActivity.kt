@@ -30,8 +30,10 @@ import kotlin.math.sin
  * 2) 떠다니는 점을 엄지·검지 사이(집게 끝)로 따라가는 동안 손 위치·거리 ↔ 화면 위치를 모음
  * 3) 엄지·검지를 '살짝 뗀 채'로 유지 → 안 붙음 예시
  * 4) '꼭 붙인 채'로 유지 → 붙음 예시
- * 5) 붙음 판정 분류기를 학습하고, 3번 맞대 보며 바로 확인
- * 6) 저장하고 손마우스 시작
+ * 5) 붙음 판정 분류기를 학습
+ * 6) 맞댐 학습: 과녁 5개를 '톡' 맞대서 클릭 → 내 맞대기 시간·흔들림·클릭 위치 차이를 재서 보정
+ * 7) 저장하고 손마우스 시작
+ * ("mode"="tap"으로 열면 6번 맞댐 학습만)
  */
 class CalibrationActivity : ComponentActivity() {
 
@@ -42,7 +44,7 @@ class CalibrationActivity : ComponentActivity() {
         const val MIN_SAMPLES = 150
     }
 
-    private enum class Phase { WAIT, INTRO, RUN, NEAR, HOLD, FITTING, TEST, DONE, FAIL }
+    private enum class Phase { WAIT, INTRO, RUN, NEAR, HOLD, FITTING, TAPS, DONE, FAIL }
 
     @Volatile private var phase = Phase.WAIT
     @Volatile private var phaseT = 0L
@@ -53,6 +55,24 @@ class CalibrationActivity : ComponentActivity() {
     private val neg = ArrayList<FloatArray>()
     @Volatile private var testEngine: GestureEngine? = null
     @Volatile private var lamp = 0f
+    private val tapOnly by lazy { intent.getStringExtra("mode") == "tap" }
+
+    // ── 맞댐 학습 ──
+    private val targets = listOf(0.25f to 0.3f, 0.75f to 0.3f, 0.5f to 0.5f, 0.25f to 0.72f, 0.75f to 0.72f)
+    @Volatile private var targetI = 0
+    @Volatile private var curX = -1f
+    @Volatile private var curY = -1f
+    @Volatile private var curPinched = false
+    @Volatile private var missT = 0L
+    @Volatile private var hitT = 0L
+    private var wasPinched = false
+    private var pinchStartT = 0L
+    private var pDownX = 0f
+    private var pDownY = 0f
+    private var pMaxMove = 0f
+    private val durs = ArrayList<Float>()
+    private val moves = ArrayList<Float>()
+    private val offs = ArrayList<Pair<Float, Float>>()
     @Volatile private var seenT = 0L
     @Volatile private var pinches = 0
     private var closedState = false
@@ -134,7 +154,11 @@ class CalibrationActivity : ComponentActivity() {
         if (h != null) seenT = ts
         val aspect = frames?.aspect ?: 0.75f
         when (phase) {
-            Phase.WAIT -> if (h != null) runOnUiThread { if (phase == Phase.WAIT) setPhase(Phase.INTRO) }
+            Phase.WAIT -> if (h != null) runOnUiThread {
+                if (phase == Phase.WAIT) {
+                    if (tapOnly) startTaps(HandModel.load(this)) else setPhase(Phase.INTRO)
+                }
+            }
             Phase.RUN -> {
                 if (h == null || ts - phaseT < 1200) return
                 val f = GestureEngine.pinchFeatures(h, aspect)
@@ -156,13 +180,29 @@ class CalibrationActivity : ComponentActivity() {
                 if (h == null || ts - phaseT < 1000) return
                 synchronized(samples) { pos += GestureEngine.pinchFeatures(h, aspect) }
             }
-            Phase.TEST -> {
+            Phase.TAPS -> {
                 val e = testEngine ?: return
-                if (h == null) { lamp = 0f; return }
-                val p = e.pinchProb(h, aspect)
-                lamp = p
-                if (!closedState && p > GestureEngine.P_ON) closedState = true
-                else if (closedState && p < GestureEngine.P_OFF) { closedState = false; pinches++ }
+                val out = e.update(listOfNotNull(h), aspect, ts)
+                curX = out.cursorX - loc[0]; curY = out.cursorY - loc[1]
+                curPinched = out.pressed
+                lamp = out.bend
+                if (out.pressed && !wasPinched) {
+                    pinchStartT = ts; pDownX = out.cursorX; pDownY = out.cursorY; pMaxMove = 0f
+                }
+                if (out.pressed) pMaxMove = max(pMaxMove, kotlin.math.hypot(out.rawX - pDownX, out.rawY - pDownY))
+                wasPinched = out.pressed
+                for (a in out.actions) if (a is GestureEngine.Action.Tap) {
+                    val dur = (ts - pinchStartT).toFloat()
+                    synchronized(durs) { durs += dur; moves += pMaxMove }
+                    val (fx, fy) = targets[targetI.coerceAtMost(targets.size - 1)]
+                    val tx = fx * view.width + loc[0]; val ty = fy * view.height + loc[1]
+                    val dist = kotlin.math.hypot(tx - a.x, ty - a.y)
+                    if (dist < view.height * 0.12f) {
+                        synchronized(durs) { offs += (tx - a.x) to (ty - a.y) }
+                        hitT = SystemClock.uptimeMillis()
+                        targetI++
+                    } else missT = SystemClock.uptimeMillis()
+                }
             }
             else -> {}
         }
@@ -180,7 +220,7 @@ class CalibrationActivity : ComponentActivity() {
             Phase.RUN -> if (now - phaseT > RUN_MS) setPhase(Phase.NEAR)
             Phase.NEAR -> if (now - phaseT > 5000) setPhase(Phase.HOLD)
             Phase.HOLD -> if (now - phaseT > 5000) { setPhase(Phase.FITTING); fit() }
-            Phase.TEST -> if (now - phaseT > 15000 || (pinches >= 3 && now - phaseT > 1500)) setPhase(Phase.DONE)
+            Phase.TAPS -> if ((targetI >= targets.size && now - hitT > 500) || now - phaseT > 45000) finishTaps()
             Phase.DONE -> if (now - phaseT > 2800 && !finishing) { finishing = true; finishAndStart() }
             Phase.FAIL -> if (now - phaseT > 2800) setPhase(Phase.WAIT)
             else -> {}
@@ -200,11 +240,41 @@ class CalibrationActivity : ComponentActivity() {
             model.save(this)
             val mm = model.errorPx / (resources.displayMetrics.ydpi / 25.4f)
             resultText = "학습 완료\n위치 오차 약 ${"%.0f".format(mm)}mm · 붙임 판정 ${"%.0f".format(model.pinchAcc * 100)}%"
-            testEngine = GestureEngine(1, 1, model)
-            pinches = 0
-            closedState = false
-            runOnUiThread { setPhase(Phase.TEST) }
+            runOnUiThread { startTaps(model) }
         }.start()
+    }
+
+    /** 맞댐 학습 시작: 길게 누르기로 안 넘어가게(시간 측정용) 아주 긴 홀드 시간으로 */
+    private fun startTaps(model: HandModel?) {
+        view.getLocationOnScreen(loc)
+        testEngine = GestureEngine(view.width + loc[0], view.height + loc[1], model,
+            GestureEngine.Tuning(holdMs = 60_000L, slopPx = 1e9f))
+        targetI = 0
+        wasPinched = false
+        synchronized(durs) { durs.clear(); moves.clear(); offs.clear() }
+        setPhase(Phase.TAPS)
+    }
+
+    private fun pct(v: List<Float>, q: Float): Float = v.sorted()[((v.size - 1) * q).toInt()]
+
+    private fun finishTaps() {
+        val d: List<Float>; val m: List<Float>; val o: List<Pair<Float, Float>>
+        synchronized(durs) { d = ArrayList(durs); m = ArrayList(moves); o = ArrayList(offs) }
+        if (d.size < 3) {
+            resultText = "맞댐이 잘 안 잡혔어요\n다시 해 볼게요"
+            setPhase(Phase.FAIL)
+            return
+        }
+        // 내 '톡' 맞대기가 걸리는 시간의 넉넉한 위쪽 + 여유 → 이보다 길면 홀드
+        val hold = (pct(d, 0.9f) * 1.4f + 120f).coerceIn(400f, 1200f).toLong()
+        // 맞대는 동안 커서가 흔들린 정도 + 여유 → 이보다 크게 움직여야 끌기
+        val slop = (pct(m, 0.9f) * 1.5f + 40f).coerceIn(80f, 350f)
+        val dx = if (o.size >= 2) pct(o.map { it.first }, 0.5f).coerceIn(-250f, 250f) else 0f
+        val dy = if (o.size >= 2) pct(o.map { it.second }, 0.5f).coerceIn(-250f, 250f) else 0f
+        GestureEngine.Tuning(hold, slop, dx, dy).save(this)
+        val head = if (tapOnly) "맞댐 학습 완료" else resultText.substringBefore("\n").ifBlank { "학습 완료" }
+        resultText = "$head\n클릭 판정 ${"%.1f".format(hold / 1000f)}초 · 흔들림 허용 ${slop.toInt()}px"
+        setPhase(Phase.DONE)
     }
 
     private fun finishAndStart() {
@@ -323,22 +393,35 @@ class CalibrationActivity : ComponentActivity() {
                     p.style = Paint.Style.FILL
                     if (now - seenT > 600) lines(c, "손이 안 보여요", height - 60 * dp, sub, 14 * dp)
                 }
-                Phase.TEST -> {
-                    lines(c, "확인해 볼게요\n엄지·검지를 3번 맞대 보세요", cy - 170 * dp, text, 22 * dp, fade)
-                    lines(c, "붙이면 불이 켜지고, 떼면 꺼져야 해요", cy - 95 * dp, sub, 14 * dp, fade)
-                    val on = lamp > GestureEngine.P_ON
-                    glowDot(c, cx, cy + 10 * dp, (40 + 20 * lamp) * dp,
-                        if (on) Color.argb(220, 61, 220, 132) else Color.argb((60 + 100 * lamp).toInt(), 120, 180, 255))
-                    p.color = if (on) Color.WHITE else Color.argb(120, 255, 255, 255)
-                    c.drawCircle(cx, cy + 10 * dp, 12 * dp, p)
-                    for (i in 0 until 3) {
-                        val dx = cx + (i - 1) * 34 * dp
-                        val ok = i < pinches
-                        if (ok) glowDot(c, dx, cy + 100 * dp, 18 * dp, Color.argb(200, 61, 220, 132))
-                        p.color = if (ok) Color.WHITE else Color.argb(70, 255, 255, 255)
-                        c.drawCircle(dx, cy + 100 * dp, 7 * dp, p)
+                Phase.TAPS -> {
+                    val done = targetI.coerceAtMost(targets.size)
+                    lines(c, "과녁을 겨누고\n엄지·검지를 '톡' 맞대 주세요", 70 * dp, text, 20 * dp, fade)
+                    lines(c, "평소 클릭하듯 짧게 · ${done}/${targets.size}", 70 * dp + 64 * dp, sub, 14 * dp, fade)
+                    if (targetI < targets.size) {
+                        val (fx, fy) = targets[targetI]
+                        val tx = fx * width; val ty = fy * height
+                        val pulse = 0.5f + 0.5f * sin(now / 200.0).toFloat()
+                        glowDot(c, tx, ty, (54 + 8 * pulse) * dp, Color.argb(120, 255, 182, 72))
+                        p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f * dp
+                        p.color = Color.WHITE
+                        c.drawCircle(tx, ty, 30 * dp, p)
+                        c.drawCircle(tx, ty, 14 * dp, p)
+                        p.style = Paint.Style.FILL
                     }
-                    lines(c, resultText.substringAfter("\n"), height - 70 * dp, sub, 13 * dp)
+                    if (now - hitT < 500) {
+                        val k = (now - hitT) / 500f
+                        val (fx, fy) = targets[(targetI - 1).coerceIn(0, targets.size - 1)]
+                        glowDot(c, fx * width, fy * height, (30 + 70 * k) * dp, Color.argb((220 * (1 - k)).toInt(), 61, 220, 132))
+                    }
+                    if (now - missT < 900) lines(c, "조금 빗나갔어요, 다시 한 번", height - 90 * dp, text, 16 * dp)
+                    // 내 커서
+                    if (curX >= 0) {
+                        glowDot(c, curX, curY, 30 * dp,
+                            if (curPinched) Color.argb(220, 30, 136, 229) else Color.argb((80 + 120 * lamp).toInt(), 160, 210, 255))
+                        p.color = Color.WHITE
+                        c.drawCircle(curX, curY, 5 * dp, p)
+                    }
+                    if (now - seenT > 600) lines(c, "손이 안 보여요", height - 60 * dp, sub, 14 * dp)
                 }
                 Phase.FITTING -> lines(c, "학습 중…", cy, text, 22 * dp)
                 Phase.DONE, Phase.FAIL -> {

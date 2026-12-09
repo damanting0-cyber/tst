@@ -12,7 +12,7 @@ import kotlin.math.sqrt
  *
  * - 커서 = 엄지 끝(4)과 검지 끝(8)의 가운데 → 집게를 오므려도 커서가 거의 안 움직임
  * - 짧게 맞댔다 떼면 → 확실한 클릭 한 번 (Tap)
- * - 0.3초 넘게 붙이고 있으면 → 그때부터 '누르고 있는' 상태 (그대로 두면 길게 누르기, 움직이면 끌기/스크롤)
+ * - 0.6초(맞댐 학습으로 조정) 넘게 붙이고 있으면 → 그때부터 '누르고 있는' 상태 (그대로 두면 길게 누르기, 움직이면 끌기/스크롤)
  * - 붙인 채 바로 움직이면 → 바로 끌기 시작
  * - 붙임 판정: 학습했으면 내 손으로 학습한 분류기, 아니면 기본 거리 기준 (연속 2장 이상일 때만 인정해 오인식 방지)
  * - 닿을 때 손이 살짝 흔들려도 끌기가 되지 않게, 일정 거리 이상 움직이기 전까진 누른 자리에 고정
@@ -22,9 +22,30 @@ import kotlin.math.sqrt
 class GestureEngine(
     var screenW: Int,
     var screenH: Int,
-    /** 손 학습 결과 (없으면 기본 범위 대응·기본 거리 사용) */
+    /** 손 학습 결과 (없으면 기본 범위 대응·기본 판정 사용) */
     private val model: HandModel? = null,
+    /** 맞댐 학습 결과 (클릭/홀드 구분 시간, 흔들림 허용 거리, 클릭 위치 보정) */
+    private val tuning: Tuning = Tuning(),
 ) {
+    /**
+     * @param holdMs 이보다 오래 붙이면 '누르고 있기' (짧으면 클릭)
+     * @param slopPx 붙인 동안 이만큼 넘게 움직여야 끌기 (맞대는 동작의 흔들림은 무시)
+     * @param dx, dy 클릭 위치 보정 (조준한 곳과 실제 눌린 곳의 차이)
+     */
+    data class Tuning(val holdMs: Long = 600L, val slopPx: Float = 130f, val dx: Float = 0f, val dy: Float = 0f) {
+        fun save(ctx: android.content.Context) = Regression.prefs(ctx).edit()
+            .putLong("t_hold", holdMs).putFloat("t_slop", slopPx).putFloat("t_dx", dx).putFloat("t_dy", dy).apply()
+
+        companion object {
+            fun exists(ctx: android.content.Context) = Regression.prefs(ctx).contains("t_hold")
+            fun load(ctx: android.content.Context): Tuning {
+                val p = Regression.prefs(ctx)
+                if (!p.contains("t_hold")) return Tuning()
+                return Tuning(p.getLong("t_hold", 600L), p.getFloat("t_slop", 130f), p.getFloat("t_dx", 0f), p.getFloat("t_dy", 0f))
+            }
+        }
+    }
+
     /**
      * xs, ys: 이미지 위 좌표(0~1).
      * w: MediaPipe '월드 좌표'(손 중심 기준 실제 3D, 미터) x,y,z 번갈아 63개.
@@ -47,6 +68,9 @@ class GestureEngine(
         /** 집게가 닫히는 정도 0(벌림)~1(닿음) — 화면 링 표시용 */
         val bend: Float,
         val actions: List<Action>,
+        /** 보정 전 커서 위치 (맞댐 학습에서 흔들림 측정용) */
+        val rawX: Float = cursorX,
+        val rawY: Float = cursorY,
     )
 
     companion object {
@@ -57,7 +81,6 @@ class GestureEngine(
         const val P_OFF = 0.35f         // 이 아래면 뗌
         const val ON_FRAMES = 2         // 연속 이만큼 붙어야 붙음 (오인식 방지)
         const val OFF_FRAMES = 2        // 연속 이만큼 떨어져야 뗌 (순간 튐 방지)
-        const val HOLD_MS = 300L        // 이보다 오래 붙이면 '누르고 있기'
 
         /**
          * 집게 판정용 손 모양 특징. 3D 월드 좌표(미터)를 손바닥 크기로 나눠 손 크기·거리와 무관하게.
@@ -78,7 +101,6 @@ class GestureEngine(
         /** 학습 전 기본 판정: 엄지끝-검지끝 거리 ÷ 손바닥 → 확률처럼 */
         fun defaultProb(f: FloatArray): Float = ((0.36f - f[0]) / 0.14f).coerceIn(0f, 1f)
 
-        const val SLOP_PX = 42f         // 누른 뒤 이만큼 움직이기 전엔 누른 자리 고정
         const val LOST_MS = 250L        // 누른 채 손이 이만큼 안 보이면 뗌
         const val LOOKBACK_MS = 70L
 
@@ -148,17 +170,18 @@ class GestureEngine(
                 downX = bx; downY = by
             }
         } else {
-            val moved = hypot(cx - downX, cy - downY) > SLOP_PX
+            val moved = hypot(cx - downX, cy - downY) > tuning.slopPx
             offCount = if (prob < P_OFF) offCount + 1 else 0
             if (offCount >= OFF_FRAMES) {
                 // 뗌
                 if (pressed) acts += Action.Up(touchX(), touchY())
-                else acts += Action.Tap(downX, downY)   // 짧게 맞댔다 뗌 → 클릭
+                else acts += Action.Tap(downX + tuning.dx, downY + tuning.dy)   // 짧게 맞댔다 뗌 → 클릭
                 pinched = false; pressed = false; dragging = false; onCount = 0
             } else {
-                if (!pressed && (tMs - pinchT >= HOLD_MS || moved)) {
-                    // 오래 붙이고 있거나 붙인 채 움직임 → 누르기 시작
+                if (!pressed && (tMs - pinchT >= tuning.holdMs || moved)) {
+                    // 오래 붙이고 있거나 붙인 채 크게 움직임 → 누르기 시작
                     pressed = true
+                    downX += tuning.dx; downY += tuning.dy
                     acts += Action.Down(downX, downY)
                 }
                 if (pressed && !dragging && moved) dragging = true
@@ -166,7 +189,7 @@ class GestureEngine(
             }
         }
 
-        return Output(touchX(), touchY(), true, pinched, if (pinched) 1f else prob, acts)
+        return Output(touchX(), touchY(), true, pinched, if (pinched) 1f else prob, acts, cx, cy)
     }
 
     private fun touchX() = if (pinched && !dragging) downX else cx

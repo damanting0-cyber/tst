@@ -11,6 +11,7 @@ import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.View
@@ -155,6 +156,7 @@ class CursorService : AccessibilityService() {
     private var stroke: GestureDescription.StrokeDescription? = null
     private var inFlight = false
     private var pendingUp = false
+    private var lastSendT = 0L
     private var lastX = 0f
     private var lastY = 0f
     private var tgtX = 0f
@@ -165,14 +167,21 @@ class CursorService : AccessibilityService() {
             is GestureEngine.Action.Tap -> {
                 // 짧은 클릭: 누르고 있는 중이 아니면 60ms짜리 탭 한 번
                 overlay?.burst(a.x, a.y, big = true)
-                if (stroke != null || inFlight) return
+                // 이전 누르기가 끝나지 않고 걸려 있으면 정리하고 탭 (클릭이 막히지 않게)
+                if (stroke != null || inFlight) {
+                    if (SystemClock.uptimeMillis() - lastSendT < 400) return
+                    stroke = null; inFlight = false; pendingUp = false
+                }
                 val path = Path().apply { moveTo(clampX(a.x), clampY(a.y)); lineTo(clampX(a.x), clampY(a.y)) }
                 dispatchGesture(GestureDescription.Builder()
                     .addStroke(GestureDescription.StrokeDescription(path, 0, 60)).build(), null, null)
             }
             is GestureEngine.Action.Down -> {
                 overlay?.burst(a.x, a.y, big = false)
-                if (stroke != null || inFlight) { pendingUp = true; return }
+                if (stroke != null || inFlight) {
+                    if (SystemClock.uptimeMillis() - lastSendT < 400) { pendingUp = true; return }
+                    stroke = null; inFlight = false
+                }
                 lastX = clampX(a.x); lastY = clampY(a.y)
                 tgtX = lastX; tgtY = lastY
                 pendingUp = false
@@ -210,6 +219,7 @@ class CursorService : AccessibilityService() {
         stroke = if (keep) sd else null
         lastX = tgtX; lastY = tgtY
         inFlight = true
+        lastSendT = SystemClock.uptimeMillis()
         val ok = dispatchGesture(GestureDescription.Builder().addStroke(sd).build(),
             object : GestureResultCallback() {
                 override fun onCompleted(g: GestureDescription?) {
