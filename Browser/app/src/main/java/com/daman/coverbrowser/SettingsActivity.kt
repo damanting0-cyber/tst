@@ -106,6 +106,9 @@ class SettingsActivity : Activity() {
 
     private fun buildGlobal() {
         section("바 · 손잡이")
+        choice("바 모양", "barStyle", listOf("독 (가장자리에 붙은 얇은 바)", "떠 있는 바"), listOf("dock", "float"),
+            "독: 사이트 정보·새로고침·메뉴만. 뒤로가기는 시스템 제스처, 뒤로/탭은 메뉴에도 있음")
+        slider("독 높이", "dockHeight", 0, 64, "dp", 2, "자동")
         choice("바 동작", "barMode", listOf("스크롤하면 자동 숨김", "손잡이로만 열기 (몇 초 뒤 숨김)", "항상 표시"), listOf("auto", "grip", "always"),
             "페이지를 위로 밀면 숨고 아래로 밀면 나타남. 손잡이 모드는 페이지를 탭하면 숨김")
         choice("바 위치", "barPos", listOf("아래", "위"), listOf("bottom", "top"))
@@ -122,7 +125,7 @@ class SettingsActivity : Activity() {
         section("화면")
         sw("전체화면 (상태바·내비게이션 바 숨김)", "immersive", "가장자리를 쓸어서 잠깐 꺼낼 수 있음")
         choice("카메라 컷아웃", "cutout", listOf("피해서 표시", "무시하고 꽉 채우기"), listOf("avoid", "ignore"),
-            "커버화면 모서리의 카메라 부분. 가려지면 '피해서 표시'")
+            "카메라 구멍 부분만 비켜서 그림 (독 바는 구멍 옆으로 줄어듦)")
         sw("화면 계속 켜두기", "keepScreen")
         sw("볼륨 키로 페이지 넘기기", "volScroll", "볼륨 위 = 위로 한 화면, 볼륨 아래 = 아래로 한 화면")
         choice("테마", "theme", listOf("어둡게", "밝게", "시스템 따라가기"), listOf("dark", "light", "system"))

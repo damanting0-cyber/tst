@@ -9,7 +9,7 @@ pub fn defaults() -> Map<String, Value> {
         "engine": "google", "customEngine": "https://www.google.com/search?q=%s",
         "home": "https://www.google.com", "restoreTabs": true,
         // 바(주소창)
-        "barMode": "auto", "barPos": "bottom", "barOpacity": 92, "barScale": 100,
+        "barMode": "always", "barStyle": "dock", "dockHeight": 0, "barPos": "bottom", "barOpacity": 92, "barScale": 100,
         "barTimeout": 4, "barReserve": false,
         // 그립(바를 여는 작은 손잡이)
         "grip": true, "gripSide": "right", "gripSize": 44, "gripOpacity": 40, "gripY": 55,
@@ -276,7 +276,8 @@ mod tests {
         assert_eq!(e["css"], "a{}\nb{}");
         let e: Value = serde_json::from_str(&resolve(cfg, "notinstagram.com")).unwrap();
         assert_eq!(e["mode"], "mobile");
-        assert_eq!(e["barMode"], "auto"); // 기본값 채움
+        assert_eq!(e["barMode"], "always"); // 기본값 채움
+        assert_eq!(e["barStyle"], "dock");
         let e: Value = serde_json::from_str(&resolve("망가진 json", "")).unwrap();
         assert_eq!(e["immersive"], true);
     }

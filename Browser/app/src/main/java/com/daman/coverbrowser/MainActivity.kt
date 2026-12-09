@@ -88,6 +88,9 @@ class MainActivity : Activity() {
     private var fileCb: ValueCallback<Array<Uri>>? = null
     private var pendingPerm: PermissionRequest? = null
     private var openedSettings = false
+    private var cutRects: List<android.graphics.Rect> = emptyList()
+    private var dockH = 0
+    private var imeB = 0
 
     // ───────── 생명주기 ─────────
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -111,7 +114,7 @@ class MainActivity : Activity() {
         root.addView(fsHost, FrameLayout.LayoutParams(MATCH, MATCH))
         setContentView(root)
         root.setOnApplyWindowInsetsListener { _, ins -> onInsets(ins); ins }
-        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> positionGrip() }
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> positionGrip(); layoutDock() }
 
         loadCfg()
         buildChrome()
@@ -176,21 +179,58 @@ class MainActivity : Activity() {
     }
 
     // ───────── 창·여백 ─────────
+    private fun isDock() = cfg.optString("barStyle", "dock") == "dock"
+
     private fun onInsets(ins: WindowInsets) {
         if (customView != null) { root.setPadding(0, 0, 0, 0); return }
         val sb = ins.getInsets(WindowInsets.Type.systemBars())
         val ime = ins.getInsets(WindowInsets.Type.ime())
         val cut = ins.getInsets(WindowInsets.Type.displayCutout())
+        cutRects = ins.displayCutout?.boundingRects ?: emptyList()
         val imm = cfg.optBoolean("immersive", true)
         var l = if (imm) 0 else sb.left
         var t = if (imm) 0 else sb.top
         var r = if (imm) 0 else sb.right
         var b = if (imm) 0 else sb.bottom
         if (cfg.optString("cutout", "avoid") == "avoid") {
-            l = max(l, cut.left); t = max(t, cut.top); r = max(r, cut.right); b = max(b, cut.bottom)
+            l = max(l, cut.left); r = max(r, cut.right)
+            // 독 바가 붙는 쪽은 통째로 비우지 않고, 바를 컷아웃 옆으로 비켜서 그림 (layoutDock)
+            val dockBottom = isDock() && !barAtTop()
+            val dockTop = isDock() && barAtTop()
+            if (!dockBottom) b = max(b, cut.bottom)
+            if (!dockTop) t = max(t, cut.top)
         }
+        imeB = ime.bottom
         b = max(b, ime.bottom)
         root.setPadding(l, t, r, b)
+        layoutDock()
+    }
+
+    /** 독 바 높이와, 컷아웃(카메라 구멍)이 걸리는 쪽 여백을 계산해서 적용 */
+    private fun layoutDock() {
+        val b = bar ?: return
+        if (!isDock()) { updateReserve(); return }
+        val base = dp(40 * (cfg.optInt("barScale", 100) / 100f))
+        val fixed = cfg.optInt("dockHeight", 0)
+        dockH = if (fixed > 0) dp(fixed) else base
+        var lm = 0
+        var rm = 0
+        if (cfg.optString("cutout", "avoid") == "avoid" && root.width > 0 && root.height > 0 && imeB == 0) {
+            val bottom = if (barAtTop()) root.paddingTop + dockH else root.height - root.paddingBottom
+            val top = bottom - dockH
+            for (rc in cutRects) {
+                if (rc.bottom > top && rc.top < bottom) {
+                    if (rc.centerX() < root.width / 2) lm = max(lm, rc.right) else rm = max(rm, root.width - rc.left)
+                }
+            }
+            lm = max(0, lm - root.paddingLeft); rm = max(0, rm - root.paddingRight)
+        }
+        val lp = b.layoutParams as FrameLayout.LayoutParams
+        if (lp.height != dockH || lp.leftMargin != lm || lp.rightMargin != rm) {
+            lp.height = dockH; lp.leftMargin = lm; lp.rightMargin = rm
+            b.layoutParams = lp
+        }
+        updateReserve()
     }
 
     private fun applyWindow() {
@@ -222,16 +262,24 @@ class MainActivity : Activity() {
         grip?.let { root.removeView(it) }
         handler.removeCallbacks(hideRunnable)
 
+        val dock = isDock()
         val sc = cfg.optInt("barScale", 100) / 100f
         val bh = dp(44 * sc)
         val ib = dp(40 * sc)
+        val opacity = cfg.optInt("barOpacity", 92)
 
         val b = LinearLayout(this)
         b.orientation = LinearLayout.HORIZONTAL
         b.gravity = Gravity.CENTER_VERTICAL
-        b.background = roundBg(withAlpha(pal.surface, cfg.optInt("barOpacity", 92)), bh / 2f, pal.line, 1)
-        b.elevation = dp(6).toFloat()
-        b.setPadding(dp(4), 0, dp(4), 0)
+        if (dock) {
+            // 독: 화면 가장자리에 붙은 얇고 납작한 바 (옛 내비게이션 자리)
+            b.background = roundBg(alphaColor(pal.surface, opacity), 0f)
+            b.setPadding(dp(4), 0, dp(2), 0)
+        } else {
+            b.background = roundBg(alphaColor(pal.surface, opacity), bh / 2f, pal.line, 1)
+            b.elevation = dp(6).toFloat()
+            b.setPadding(dp(4), 0, dp(4), 0)
+        }
 
         val back = IconView(this, IconView.BACK, pal)
         back.setOnClickListener { goBack() }
@@ -255,7 +303,7 @@ class MainActivity : Activity() {
         et.setSelectAllOnFocus(true)
         et.hint = "검색 또는 주소 입력"
         et.gravity = Gravity.CENTER_VERTICAL
-        et.setPadding(dp(8), 0, dp(8), 0)
+        et.setPadding(dp(if (dock) 12 else 8), 0, dp(8), 0)
         et.setOnFocusChangeListener { _, has ->
             if (has) {
                 handler.removeCallbacks(hideRunnable)
@@ -272,15 +320,15 @@ class MainActivity : Activity() {
         }
         addr = et
 
-        b.addView(back, LinearLayout.LayoutParams(ib, ib))
+        if (!dock) b.addView(back, LinearLayout.LayoutParams(ib, ib))
         b.addView(et, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         b.addView(reloadIcon, LinearLayout.LayoutParams(ib, ib))
-        b.addView(tabsIcon, LinearLayout.LayoutParams(ib, ib))
+        if (!dock) b.addView(tabsIcon, LinearLayout.LayoutParams(ib, ib))
         b.addView(menu, LinearLayout.LayoutParams(ib, ib))
 
-        val lp = FrameLayout.LayoutParams(MATCH, bh)
+        val lp = FrameLayout.LayoutParams(MATCH, if (dock) dp(40 * sc) else bh)
         lp.gravity = (if (barAtTop()) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL
-        lp.setMargins(dp(8), dp(8), dp(8), dp(8))
+        if (!dock) lp.setMargins(dp(8), dp(8), dp(8), dp(8))
         root.addView(b, lp)
         bar = b
 
@@ -298,12 +346,14 @@ class MainActivity : Activity() {
         val glp = FrameLayout.LayoutParams(dp(28), max(gs + dp(24), dp(64)), Gravity.TOP or (if (left) Gravity.LEFT else Gravity.RIGHT))
         root.addView(g, glp)
         grip = g
+
         fsHost.bringToFront()
         barShown = true
         b.visibility = View.VISIBLE; b.alpha = 1f; b.translationY = 0f
         updateGripVisibility()
         updateTabsIcon()
-        b.post { updateReserve() }
+        layoutDock()
+        b.post { layoutDock() }
         scheduleHide()
     }
 
@@ -322,8 +372,9 @@ class MainActivity : Activity() {
 
     private fun updateReserve() {
         val lp = holder.layoutParams as FrameLayout.LayoutParams
-        val h = (bar?.height ?: 0) + dp(16)
-        val reserve = cfg.optBoolean("barReserve", false) && barMode() == "always"
+        val dock = isDock()
+        val h = if (dock) dockH else (bar?.height ?: 0) + dp(16)
+        val reserve = barMode() == "always" && (dock || cfg.optBoolean("barReserve", false))
         lp.topMargin = if (reserve && barAtTop()) h else 0
         lp.bottomMargin = if (reserve && !barAtTop()) h else 0
         holder.layoutParams = lp
@@ -365,7 +416,9 @@ class MainActivity : Activity() {
         val u = t.url
         if (u.isEmpty() || u == "about:blank") return ""
         val h = Core.host(u)
-        return if (h.isNotEmpty()) h.removePrefix("www.") else u
+        val base = if (h.isNotEmpty()) h.removePrefix("www.") else u
+        val warn = if (u.startsWith("http://")) "안전하지 않음 · " else ""
+        return if (isDock() && t.title.isNotEmpty() && t.title != base) "$warn$base  ·  ${t.title}" else warn + base
     }
 
     private fun updateTabsIcon() { tabsIcon?.badge = tabs.size.toString() }
@@ -637,7 +690,9 @@ class MainActivity : Activity() {
         }
 
         override fun onReceivedTitle(view: WebView, title: String?) {
-            (view.tag as? Tab)?.title = title ?: ""
+            val t = view.tag as? Tab ?: return
+            t.title = title ?: ""
+            if (t === tabs.getOrNull(cur)) refreshAddress()
         }
 
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
@@ -760,6 +815,10 @@ class MainActivity : Activity() {
         val labels = ArrayList<String>(); val acts = ArrayList<() -> Unit>()
         fun item(label: String, a: () -> Unit) { labels.add(label); acts.add(a) }
 
+        if (isDock()) {
+            item("뒤로 가기") { goBack() }
+            item("탭 ${tabs.size}개 보기") { showTabs() }
+        }
         item("새 탭") { openTab("about:blank"); focusAddress() }
         item("앞으로") { if (tab().web.canGoForward()) tab().web.goForward() }
         if (host.isNotEmpty()) {
