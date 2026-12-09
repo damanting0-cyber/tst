@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.hardware.display.DisplayManager
+import android.view.Display
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -65,18 +67,38 @@ class HandTrackService : LifecycleService() {
     private var receiverOn = false
 
     private val screenReceiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) {
-            when (i.action) {
-                Intent.ACTION_SCREEN_OFF -> {
-                    frames?.pause()
-                    CursorService.instance?.hideCursor()
-                }
-                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
-                    renewTracker()
-                    frames?.resume()
-                }
-            }
+        override fun onReceive(c: Context, i: Intent) = checkActive()
+    }
+
+    /**
+     * 안쪽 화면이 켜져 있을 때만 카메라를 돌림.
+     * 접으면(안쪽 화면 꺼짐) 또는 화면을 끄면 카메라·손 인식을 멈춰서 발열·배터리 소모를 막음.
+     * (플립은 접어도 바깥 화면이 켜져 있어서 '화면 꺼짐' 신호만으로는 알 수 없음 → 안쪽 화면 상태를 직접 봄)
+     */
+    private var active = true
+
+    private fun innerOn(): Boolean {
+        val dm = getSystemService(DisplayManager::class.java)
+        return dm.getDisplay(Display.DEFAULT_DISPLAY)?.state == Display.STATE_ON
+    }
+
+    private fun checkActive() {
+        val on = innerOn()
+        if (on == active) return
+        active = on
+        if (on) {
+            renewTracker()
+            frames?.resume()
+        } else {
+            frames?.pause()
+            CursorService.instance?.hideCursor()
         }
+    }
+
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) {}
+        override fun onDisplayRemoved(id: Int) {}
+        override fun onDisplayChanged(id: Int) { main.post { checkActive() } }
     }
 
     /** 카메라 프레임은 오는데 인식 결과가 3초 넘게 없으면 인식기를 새로 만듦 */
@@ -84,7 +106,7 @@ class HandTrackService : LifecycleService() {
         override fun run() {
             val f = frames
             val now = SystemClock.uptimeMillis()
-            if (f != null && now - f.lastFrameT < 1000 && now - lastResultT > 3000) {
+            if (active && f != null && now - f.lastFrameT < 1000 && now - lastResultT > 3000) {
                 Log.w(TAG, "인식 결과가 멈춰서 인식기 새로 만듦")
                 renewTracker()
             }
@@ -122,6 +144,9 @@ class HandTrackService : LifecycleService() {
                 hands?.feed(bmp, ts)
             }
             frames?.start()
+            getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, main)
+            active = true
+            if (!innerOn()) { active = false; main.postDelayed({ if (!innerOn()) frames?.pause() }, 500) }
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_SCREEN_ON)
@@ -154,6 +179,7 @@ class HandTrackService : LifecycleService() {
 
     override fun onDestroy() {
         main.removeCallbacks(resultWatch)
+        runCatching { getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener) }
         if (receiverOn) runCatching { unregisterReceiver(screenReceiver) }
         receiverOn = false
         running = false

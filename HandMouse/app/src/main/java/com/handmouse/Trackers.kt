@@ -50,6 +50,8 @@ class CameraFrames(
     @Volatile var lastFrameT = 0L
         private set
     private var lastTs = 0L
+    private var lastProcT = 0L
+    private val MIN_GAP_MS = 45L
     private var wanted = false
     private var stopped = false
 
@@ -113,6 +115,9 @@ class CameraFrames(
                 .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                 .build()
             analysis.setAnalyzer(exec) { img ->
+                // 초당 약 20장만 처리 (30장 다 처리하면 발열이 커짐, 손 추적엔 20장이면 충분)
+                if (SystemClock.uptimeMillis() - lastProcT < MIN_GAP_MS) { img.close(); lastFrameT = SystemClock.uptimeMillis(); return@setAnalyzer }
+                lastProcT = SystemClock.uptimeMillis()
                 try {
                     val raw = img.toBitmap()
                     val m = Matrix().apply {
