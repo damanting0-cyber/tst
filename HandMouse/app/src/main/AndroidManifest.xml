@@ -24,7 +24,16 @@
             </intent-filter>
         </activity>
 
-        <!-- 눈 학습 화면 (터치 없이 자동 진행) -->
+        <!-- 보이지 않는 시작/끄기 화면 (재부팅·화면 켜짐 뒤 자동 재시작용) -->
+        <activity
+            android:name=".StartActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Invisible" />
+
+        <!-- 손 학습 화면 (터치 없이 자동 진행) -->
         <activity
             android:name=".CalibrationActivity"
             android:exported="false"

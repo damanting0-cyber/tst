@@ -24,13 +24,11 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: 손·얼굴 인식 모델 받기 (MediaPipe)
+      - name: 손 인식 모델 받기 (MediaPipe)
         run: |
           mkdir -p app/src/main/assets
           curl -fsSL -o app/src/main/assets/hand_landmarker.task \
             https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task
-          curl -fsSL -o app/src/main/assets/face_landmarker.task \
-            https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task
           ls -la app/src/main/assets
 
       - name: Build APK

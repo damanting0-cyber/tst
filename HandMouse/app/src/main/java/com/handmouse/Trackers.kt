@@ -23,8 +23,6 @@ import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
-import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
-import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarkerResult
 import java.util.concurrent.ExecutorService
@@ -32,7 +30,7 @@ import java.util.concurrent.Executors
 
 /**
  * 전면 카메라 프레임을 '화면 방향 + 좌우 반전' 비트맵으로 넘겨 주는 도우미.
- * 손 모드·눈 모드·학습 화면이 모두 같은 방식으로 이미지를 받아야 학습한 모델이 그대로 맞는다.
+ * 손 인식 서비스와 학습 화면이 모두 같은 방식으로 이미지를 받아야 학습한 모델이 그대로 맞는다.
  *
  * 화면을 껐다 켜거나 다른 앱이 카메라를 잠깐 가져가면 카메라가 닫히는데,
  * [pause]/[resume]과 카메라 상태 감시(+프레임 멈춤 감시)로 자동으로 다시 연결한다.
@@ -168,43 +166,6 @@ class CameraFrames(
         runCatching { exec.execute { runCatching(after) } }
         exec.shutdown()
     }
-}
-
-/** 얼굴(홍채 포함 478점) 추적기 */
-class FaceTracker(ctx: Context, private val onFace: (FaceFeatures.Face?, Long) -> Unit) {
-    @Volatile var aspect = 0.75f
-    private val lm: FaceLandmarker = FaceLandmarker.createFromOptions(
-        ctx,
-        FaceLandmarker.FaceLandmarkerOptions.builder()
-            .setBaseOptions(
-                BaseOptions.builder().setModelAssetPath("face_landmarker.task").setDelegate(Delegate.CPU).build()
-            )
-            .setRunningMode(RunningMode.LIVE_STREAM)
-            .setNumFaces(1)
-            .setMinFaceDetectionConfidence(0.5f)
-            .setMinFacePresenceConfidence(0.5f)
-            .setMinTrackingConfidence(0.5f)
-            .setOutputFaceBlendshapes(false)
-            .setResultListener { r: FaceLandmarkerResult, _ -> handle(r) }
-            .setErrorListener { e -> Log.e("HandMouse", "얼굴 추적 오류", e) }
-            .build()
-    )
-
-    fun feed(bmp: Bitmap, ts: Long, aspect: Float) {
-        this.aspect = aspect
-        lm.detectAsync(BitmapImageBuilder(bmp).build(), ts)
-    }
-
-    private fun handle(r: FaceLandmarkerResult) {
-        val faces = r.faceLandmarks()
-        if (faces.isEmpty()) { onFace(null, r.timestampMs()); return }
-        val pts = faces[0]
-        val xs = FloatArray(pts.size) { pts[it].x() }
-        val ys = FloatArray(pts.size) { pts[it].y() }
-        onFace(FaceFeatures.extract(xs, ys, aspect), r.timestampMs())
-    }
-
-    fun close() = runCatching { lm.close() }
 }
 
 /** 손(21점) 추적기. 손마다 (관절 좌표, 왼손/오른손 이름)을 넘겨줌 */

@@ -9,7 +9,7 @@ import kotlin.math.sqrt
 /**
  * 손 학습 결과.
  * - 위치: 카메라 속 손가락 위치(x,y) + 손 크기(=카메라와의 거리) → 화면 좌표 (2차 다항식 릿지 회귀)
- * - 까딱: 이 사람이 '편 검지'와 '구부린 검지'일 때의 각도로 클릭 판정 기준을 맞춤
+ * - 집게: 이 사람이 엄지·검지를 '맞댔을 때'와 '벌렸을 때'의 거리로 누름 판정 기준을 맞춤 (bendOn/bendOff = 누름/뗌 거리)
  */
 class HandModel(
     private val mean: FloatArray,
@@ -40,16 +40,16 @@ class HandModel(
         o.put("wx", JSONArray(wx.toList())); o.put("wy", JSONArray(wy.toList()))
         o.put("w", screenW); o.put("h", screenH)
         o.put("on", bendOn.toDouble()); o.put("off", bendOff.toDouble()); o.put("err", errorPx.toDouble())
-        GazeModel.prefs(ctx).edit().putString(KEY, o.toString()).apply()
+        Regression.prefs(ctx).edit().putString(KEY, o.toString()).apply()
     }
 
     companion object {
-        private const val KEY = "hand_model"
+        private const val KEY = "hand_model_v2" // 집게 방식으로 바뀌면서 새로 학습
 
-        fun exists(ctx: Context) = GazeModel.prefs(ctx).contains(KEY)
+        fun exists(ctx: Context) = Regression.prefs(ctx).contains(KEY)
 
         fun load(ctx: Context): HandModel? = runCatching {
-            val o = JSONObject(GazeModel.prefs(ctx).getString(KEY, null) ?: return null)
+            val o = JSONObject(Regression.prefs(ctx).getString(KEY, null) ?: return null)
             fun fa(a: JSONArray) = FloatArray(a.length()) { a.getDouble(it).toFloat() }
             fun da(a: JSONArray) = DoubleArray(a.length()) { a.getDouble(it) }
             HandModel(fa(o.getJSONArray("mean")), fa(o.getJSONArray("std")),
@@ -67,7 +67,7 @@ class HandModel(
         )
 
         /**
-         * @param angles 까딱 연습 동안 기록한 검지 꺾임 각도들
+         * @param angles 집게 연습 동안 기록한 엄지 끝~검지 끝 거리(미터)들
          */
         fun fit(samples: List<Sample>, angles: List<Float>, w: Int, h: Int): HandModel {
             val rows = samples.map { terms(it.x, it.y, it.size) }
@@ -79,8 +79,8 @@ class HandModel(
                 std[i] = if (sd < 1e-6f) 1f else sd
             }
             val Z = rows.map { r -> DoubleArray(n) { i -> if (i == 0) 1.0 else ((r[i] - mean[i]) / std[i]).toDouble() } }
-            val wx = GazeModel.ridge(Z, samples.map { it.tx.toDouble() })
-            val wy = GazeModel.ridge(Z, samples.map { it.ty.toDouble() })
+            val wx = Regression.ridge(Z, samples.map { it.tx.toDouble() })
+            val wy = Regression.ridge(Z, samples.map { it.ty.toDouble() })
             var sum = 0.0
             Z.forEachIndexed { k, z ->
                 var px = 0.0; var py = 0.0
@@ -88,16 +88,16 @@ class HandModel(
                 sum += hypot(px - samples[k].tx, py - samples[k].ty)
             }
 
-            // 까딱 기준: 평소(편) 각도 = 하위 25%, 구부린 각도 = 상위 5%
-            var on = GestureEngine.BEND_ON_DEG
-            var off = GestureEngine.BEND_OFF_DEG
+            // 집게 기준: 맞댄 거리 = 하위 10%, 벌린 거리 = 상위 30%
+            var on = GestureEngine.PINCH_ON_M
+            var off = GestureEngine.PINCH_OFF_M
             if (angles.size > 30) {
                 val sorted = angles.sorted()
-                val straight = sorted[(sorted.size * 0.25f).toInt()]
-                val bent = sorted[(sorted.size * 0.95f).toInt().coerceAtMost(sorted.size - 1)]
-                if (bent - straight > 20f) {
-                    on = (straight + (bent - straight) * 0.55f).coerceIn(30f, 95f)
-                    off = (straight + (bent - straight) * 0.3f).coerceIn(15f, on - 10f)
+                val closed = sorted[(sorted.size * 0.10f).toInt()]
+                val open = sorted[(sorted.size * 0.70f).toInt().coerceAtMost(sorted.size - 1)]
+                if (open - closed > 0.015f) {
+                    on = (closed + (open - closed) * 0.30f).coerceIn(0.012f, 0.06f)
+                    off = (closed + (open - closed) * 0.50f).coerceIn(on + 0.006f, 0.09f)
                 }
             }
             return HandModel(mean, std, wx, wy, w, h, on, off, (sum / Z.size).toFloat())

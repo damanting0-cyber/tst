@@ -16,8 +16,8 @@ import kotlin.math.sin
 /**
  * 화면 전체를 덮는(터치는 통과) 투명 뷰. 점 커서 대신 '가상의 손'을 그린다.
  * - 손바닥 + 손가락 뼈대를 빛나는 반투명 손으로
- * - 검지 끝에 조준 링, 구부릴수록 링이 차오름
- * - 구부린 동안 파란 빛, 클릭 순간 물결 + 불꽃 효과
+ * - 엄지·검지 사이에 조준 링, 가까워질수록 링이 차오름
+ * - 누르고 있는 동안 파란 빛, 클릭 순간 물결 + 불꽃 효과
  */
 class HandOverlayView(ctx: Context) : View(ctx) {
 
@@ -73,12 +73,7 @@ class HandOverlayView(ctx: Context) : View(ctx) {
         c.drawCircle(x, y, r, softPaint)
     }
 
-    private var gaze = false
-    private var gazeVisible = false
-
-    fun update(newHands: List<HandPts>, out: GestureEngine.Output, gazeMode: Boolean = false) {
-        gaze = gazeMode
-        gazeVisible = gazeMode && out.visible
+    fun update(newHands: List<HandPts>, out: GestureEngine.Output) {
         val seen = HashSet<String>()
         hands = newHands.map { h ->
             seen += h.key
@@ -119,12 +114,7 @@ class HandOverlayView(ctx: Context) : View(ctx) {
         if (now - lastUpdate > 400) hands = emptyList()
 
         for (h in hands) drawHand(c, h)
-        if (now - lastUpdate > 400) gazeVisible = false
-        if (gazeVisible) {
-            // 눈 포인터: 넓게 번지는 빛 (시선은 손보다 덜 정확하니 범위를 보여 줌)
-            softCircle(c, cx, cy, 46 * dp, Color.argb(if (touching) 150 else 90, 90, 170, 255))
-        }
-        if (hands.isNotEmpty() || gazeVisible) drawAim(c, now)
+        if (hands.isNotEmpty()) drawAim(c, now)
         drawBursts(c, now)
 
         if (bursts.isNotEmpty() || touching) postInvalidateOnAnimation()
@@ -168,31 +158,33 @@ class HandOverlayView(ctx: Context) : View(ctx) {
         bone.strokeWidth = w * 0.55f
         c.drawPath(path, bone)
 
-        // 검지 끝은 더 밝게
-        val tx = p[16]; val ty = p[17]
+        // 엄지 끝·검지 끝은 더 밝게
+        for (tip in intArrayOf(4, 8)) {
+        val tx = p[tip * 2]; val ty = p[tip * 2 + 1]
         softCircle(c, tx, ty, w * 2.2f,
             if (touching) Color.argb(230, 40, 140, 255) else Color.argb((170 * a).toInt(), 120, 210, 255))
         fill.color = Color.argb((255 * a).toInt(), 255, 255, 255)
         c.drawCircle(tx, ty, w * 0.55f, fill)
+        }
     }
 
     private fun drawAim(c: Canvas, now: Long) {
         if (touching) {
-            // 구부린(누른) 동안: 맥박치듯 퍼지는 파란 빛
+            // 누르고 있는 동안: 맥박치듯 퍼지는 파란 빛
             val pulse = 0.5f + 0.5f * sin(now / 90.0).toFloat()
             softCircle(c, cx, cy, (30 + 10 * pulse) * dp, Color.argb(200, 30, 136, 229))
             fill.color = Color.WHITE
             c.drawCircle(cx, cy, 4 * dp, fill)
             return
         }
-        // 평소: 작은 조준 링. 검지를 구부릴수록 좁혀지고 진해짐
+        // 평소: 작은 조준 링. 엄지·검지가 가까워질수록 좁혀지고 진해짐
         val k = bend
         val r = (24 - 12 * k) * dp
         ring.strokeWidth = (1.8f + 1.4f * k) * dp
         ring.color = Color.argb((110 + 145 * k).toInt(), 255, 255, 255)
         c.drawCircle(cx, cy, r, ring)
         if (k > 0f) {
-            // 구부린 만큼 차오르는 호
+            // 가까워진 만큼 차오르는 호
             ring.color = Color.argb(255, 90, 180, 255)
             c.drawArc(cx - r, cy - r, cx + r, cy + r, -90f, 360f * k, false, ring)
         }
