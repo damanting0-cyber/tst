@@ -1,0 +1,5 @@
+Browser/app/src/main/jniLibs/
+Browser/core/target/
+Browser/.gradle/
+Browser/build/
+Browser/app/build/

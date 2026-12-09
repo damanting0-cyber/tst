@@ -1,0 +1,17 @@
+[package]
+name = "cover_core"
+version = "0.1.0"
+edition = "2021"
+
+# 커버 브라우저의 두뇌: 주소·검색 해석, 사이트별 설정 병합, 페이지 주입 스크립트, UA, 광고 차단
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+panic = "abort"

@@ -1,0 +1,60 @@
+name: Build CoverBrowser APK
+
+on:
+  push:
+    paths:
+      - "Browser/**"
+      - ".github/workflows/coverbrowser.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: Browser
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Rust 코어 시험
+        working-directory: Browser/core
+        run: cargo test
+      - name: Rust 코어 빌드 (arm64 휴대폰)
+        working-directory: Browser/core
+        run: |
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_ROOT}"
+          echo "NDK: $ANDROID_NDK_HOME"
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --locked
+          cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release
+          ls -R ../app/src/main/jniLibs
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Build release APK
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CoverBrowser-apk
+          path: Browser/app/build/outputs/apk/release/*.apk
+      - name: Publish to release (폰에서 바로 다운로드용)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: .
+        run: |
+          cp Browser/app/build/outputs/apk/release/*.apk CoverBrowser.apk
+          for i in 1 2 3; do
+            if gh release view coverbrowser-latest >/dev/null 2>&1; then
+              gh release upload coverbrowser-latest CoverBrowser.apk --clobber && break
+            else
+              gh release create coverbrowser-latest CoverBrowser.apk \
+                --title "커버 브라우저 (최신 빌드)" \
+                --notes "CoverBrowser.apk — Z Flip 5 커버화면용 전체화면 브라우저. 최신 빌드." && break
+            fi
+            sleep 10
+          done
