@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no, date=no">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef1f6">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#07080c">
 <title>내 재산 변화</title>
-<meta name="build" content="20261211002417">
+<meta name="build" content="20261211004655">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="내 재산">
@@ -86,14 +86,14 @@ button:focus:not(:focus-visible){outline:none}
 
 /* 기간 알약: 흰 알약이 '차이' 혼합으로 겹친 곳을 뒤집음 → 지나가는 글자가 알약 가장자리에서 정확히 반전됨 */
 .seg{
-  position:relative; flex:none; display:grid; grid-template-columns:repeat(3,46px); height:30px;
+  position:relative; flex:none; display:grid; grid-template-columns:repeat(4,44px); height:30px;
   isolation:isolate; background:var(--paper); touch-action:none; cursor:pointer;
 }
-.seg button{position:relative; height:100%; font-size:14px; color:var(--ink2); text-align:center; transition:color .2s}
+.seg button{position:relative; height:100%; font-size:14px; white-space:nowrap; color:var(--ink2); text-align:center; transition:color .2s}
 .seg button::before{content:""; position:absolute; inset:-8px 0}
 .seg button.on{color:var(--ink)}
 .seg-thumb{
-  position:absolute; left:0; top:0; width:46px; height:30px; border-radius:15px; z-index:2;
+  position:absolute; left:0; top:0; width:44px; height:30px; border-radius:15px; z-index:2;
   background:#fff; mix-blend-mode:difference; pointer-events:none; will-change:transform;
   transition:transform .5s var(--spring);
 }
@@ -322,17 +322,201 @@ textarea:focus-visible{outline:none; box-shadow:inset 0 0 0 1px var(--ink)}
 }
 @media (max-width:350px){
   :root{--pad:18px}
-  .seg{grid-template-columns:repeat(3,40px)}
-  .seg-thumb{width:40px}
+  .seg{grid-template-columns:repeat(4,38px)}
+  .seg-thumb{width:38px}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms !important; transition-duration:.01ms !important}
 }
+
+/* =====================================================================
+   리퀴드 글래스
+   바탕: 은은한 빛 번짐 위에 유리판들이 떠 있음. 유리 = 뒤를 흐리고 채도를 올림 + 가장자리 빛 테두리 + 위쪽 반사광
+   크롬 계열은 SVG 굴절(뒤가 휘어 보임)까지, 사파리(아이폰)는 흐림·반사광까지만 지원됨
+   ===================================================================== */
+:root{
+  --bg:#eef1f6;
+  --glass:rgba(255,255,255,.46); --glass-hi:rgba(255,255,255,.72); --glass-lo:rgba(255,255,255,.28);
+  --rim:rgba(255,255,255,.85); --rim-lo:rgba(255,255,255,.25); --edge:rgba(20,30,60,.08);
+  --shade:0 10px 34px -12px rgba(30,40,80,.22), 0 2px 6px -2px rgba(30,40,80,.08);
+  --rule:rgba(20,30,60,.09); --wash:rgba(20,30,60,.06);
+  --ink2:#5f6470; --ink3:#a3a8b3;
+  --dim:rgba(18,22,40,.16); --raised:rgba(255,255,255,.62); --ring:rgba(255,255,255,.95);
+  --blur:blur(24px) saturate(190%);
+  --pad:20px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#07080c;
+    --glass:rgba(255,255,255,.075); --glass-hi:rgba(255,255,255,.16); --glass-lo:rgba(255,255,255,.04);
+    --rim:rgba(255,255,255,.32); --rim-lo:rgba(255,255,255,.06); --edge:rgba(0,0,0,.4);
+    --shade:0 14px 40px -14px rgba(0,0,0,.7), 0 2px 8px -2px rgba(0,0,0,.5);
+    --rule:rgba(255,255,255,.09); --wash:rgba(255,255,255,.07);
+    --ink2:#9da2ad; --ink3:#5c616b;
+    --dim:rgba(0,0,0,.42); --raised:rgba(40,42,50,.55); --ring:rgba(30,32,40,.95);
+  }
+}
+html{background:var(--bg)}
+body{background:transparent}
+/* 빛 번짐 바탕: 화면에 고정, 유리가 굴절·흐림할 거리 */
+.ambient{position:fixed; inset:-10vmax; z-index:-1; pointer-events:none;
+  background:
+    radial-gradient(38vmax 34vmax at 12% 8%, #a9c8ff 0%, transparent 62%),
+    radial-gradient(34vmax 30vmax at 92% 18%, #ffc6dc 0%, transparent 60%),
+    radial-gradient(40vmax 36vmax at 78% 70%, #b9f0dc 0%, transparent 62%),
+    radial-gradient(36vmax 32vmax at 10% 82%, #ffe2b0 0%, transparent 60%),
+    radial-gradient(30vmax 26vmax at 50% 45%, #d8ccff 0%, transparent 65%),
+    var(--bg);
+}
+@media (prefers-color-scheme: dark){
+  .ambient{background:
+    radial-gradient(38vmax 34vmax at 12% 8%, rgba(70,110,255,.55) 0%, transparent 62%),
+    radial-gradient(34vmax 30vmax at 92% 18%, rgba(230,70,150,.38) 0%, transparent 60%),
+    radial-gradient(40vmax 36vmax at 78% 72%, rgba(40,200,160,.32) 0%, transparent 62%),
+    radial-gradient(36vmax 32vmax at 8% 84%, rgba(255,160,60,.28) 0%, transparent 60%),
+    radial-gradient(30vmax 26vmax at 50% 45%, rgba(140,100,255,.3) 0%, transparent 65%),
+    var(--bg);}
+}
+
+/* 유리 재질 한 벌 */
+.glass,.sec,.foot,.sheet,.seg,.snack,.nag-in{
+  position:relative; isolation:isolate;
+  background:linear-gradient(180deg, var(--glass-hi), var(--glass) 38%, var(--glass-lo));
+  -webkit-backdrop-filter:var(--blur); backdrop-filter:var(--blur);
+  box-shadow:inset 0 1px 0 var(--rim), inset 0 -1px 0 var(--rim-lo), 0 0 0 .5px var(--edge), var(--shade);
+}
+/* 가장자리 빛: 위·왼쪽은 밝게, 아래·오른쪽은 은은하게 도는 테두리 (사파리에서도 보임) */
+.glass::before,.sec::before,.foot::before,.sheet::before,.seg::before,.snack::before,.nag-in::before{
+  content:""; position:absolute; inset:0; border-radius:inherit; padding:1px; pointer-events:none; z-index:3;
+  background:linear-gradient(135deg, rgba(255,255,255,.95) 0%, rgba(255,255,255,.18) 28%, rgba(255,255,255,0) 50%, rgba(255,255,255,.12) 72%, rgba(255,255,255,.6) 100%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor; mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+@media (prefers-color-scheme: dark){
+  .glass::before,.sec::before,.foot::before,.sheet::before,.seg::before,.snack::before,.nag-in::before{
+    background:linear-gradient(135deg, rgba(255,255,255,.5) 0%, rgba(255,255,255,.08) 30%, rgba(255,255,255,0) 50%, rgba(255,255,255,.05) 72%, rgba(255,255,255,.28) 100%);
+  }
+}
+
+/* 바탕 배치: 유리 카드가 화면 가장자리에서 조금 떨어져 뜸 */
+.page{padding-left:12px; padding-right:12px; padding-top:calc(env(safe-area-inset-top,0px) + 12px)}
+.sec{border-radius:30px; padding:18px var(--pad) 20px; overflow:hidden}
+.sec + .sec{margin-top:12px; padding-top:18px; border-top:0}
+
+/* 백업 알림 줄 */
+.nag{display:none; overflow:hidden}
+.nag.show{display:block}
+.nag-in{display:flex; align-items:center; gap:4px; min-height:48px; margin-bottom:12px; padding:0 6px 0 18px; border-radius:24px; font-size:14px}
+.nag-in span{flex:1; min-width:0}
+.nag-btn{flex:none; padding:8px 12px; border-radius:17px; font-size:14px; color:var(--ink2)}
+.nag-btn.strong{background:var(--ink); color:var(--paper); font-weight:600}
+.nag-btn:active{transform:scale(1.06)}
+
+/* 기간 고르기: 유리 캡슐 안에서 밝은 유리 렌즈가 미끄러짐 (잡으면 부풀어 오름) */
+.seg{height:34px; padding:2px; border-radius:17px; grid-template-columns:repeat(4,44px); box-sizing:content-box}
+.seg button{color:var(--ink2); z-index:2}
+.seg button.on{color:var(--ink); font-weight:600}
+.seg-thumb{left:2px; top:2px; height:34px; border-radius:17px; mix-blend-mode:normal; z-index:1;
+  background:linear-gradient(180deg, rgba(255,255,255,.98), rgba(255,255,255,.78));
+  box-shadow:inset 0 1px 0 #fff, inset 0 -1px 1px rgba(0,0,0,.05), 0 0 0 .5px rgba(0,0,0,.06), 0 4px 14px -4px rgba(30,40,80,.3);
+}
+@media (prefers-color-scheme: dark){
+  .seg-thumb{background:linear-gradient(180deg, rgba(255,255,255,.26), rgba(255,255,255,.12));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.4), 0 0 0 .5px rgba(255,255,255,.12), 0 4px 14px -4px rgba(0,0,0,.6)}
+}
+
+/* 그래프 위 글자: 종이 바탕 대신 유리에 그대로 */
+.amt-lbl{background:none; text-shadow:0 0 6px var(--glass-hi), 0 0 2px var(--glass-hi)}
+.cur-dot{box-shadow:0 0 0 2.5px var(--ring), 0 2px 8px rgba(0,0,0,.18)}
+.base{stroke:var(--rule)}
+
+/* 달력: 고른 날은 진한 유리 구슬 위의 흰 숫자 */
+.cal-page{background:none; isolation:auto}
+.day .num{z-index:1; transition:color .25s}
+.day.sel .num{color:var(--paper)}
+.day.sel.today .num::after{border-color:transparent}
+.mark{mix-blend-mode:normal; z-index:0;
+  background:radial-gradient(120% 120% at 30% 20%, color-mix(in srgb, var(--ink) 78%, #fff) 0%, var(--ink) 60%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35), 0 4px 12px -3px rgba(0,0,0,.35)}
+@media (prefers-color-scheme: dark){
+  .mark{background:radial-gradient(120% 120% at 30% 20%, #fff 0%, #dfe2ea 70%); box-shadow:inset 0 -1px 1px rgba(0,0,0,.15), 0 4px 14px -3px rgba(0,0,0,.6)}
+}
+.ico-btn:active{transform:scale(1.12); color:var(--ink); background:var(--wash)}
+
+/* 고른 날의 기록 */
+.day-tools{display:flex; align-items:center; margin:-6px -9px 0 0}
+.day-tools .more{margin:0}
+.edit-btn{padding:8px 10px}
+.items::before{margin:0 var(--pad)}
+.item-fg{background:transparent}
+.act-del{background:#ff3b30; color:#fff; left:0; border-radius:0}
+.item.lifted .item-fg{background:var(--ink); color:var(--paper); box-shadow:0 10px 26px -8px rgba(0,0,0,.45); clip-path:inset(4px 10px round 18px)}
+.only-edit{display:none}
+#editSheet .only-edit{display:block}
+#editSheet .only-view,.page .adder{display:none}
+
+/* 버튼 */
+.btn.solid{background:var(--ink); color:var(--paper); box-shadow:inset 0 1px 0 rgba(255,255,255,.22), 0 6px 16px -8px rgba(0,0,0,.45)}
+.btn.line{background:var(--glass-hi); box-shadow:inset 0 1px 0 var(--rim), 0 0 0 .5px var(--edge)}
+.btn:active{transform:scale(1.04)}   /* 유리 버튼은 누르면 살짝 부풀어 오름 */
+.btn.solid:disabled{background:var(--wash); box-shadow:none}
+.foot{border-top:0; margin-top:12px; padding:6px 10px; border-radius:26px; justify-content:space-between}
+.foot .txt-btn:first-child{margin-left:0}
+
+/* 판: 떠 있는 두꺼운 유리. 뒤가 비치도록 어둡게 덮는 정도를 줄임 */
+.sheet{background:linear-gradient(180deg, var(--glass-hi), var(--raised)); border-radius:36px;
+  -webkit-backdrop-filter:blur(34px) saturate(200%); backdrop-filter:blur(34px) saturate(200%)}
+.opt:active{background:var(--wash)}
+textarea{background:var(--wash)}
+.sheet.edit{padding-left:var(--pad); padding-right:var(--pad)}
+.edit-body{flex:0 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
+  margin:0 calc(var(--pad) * -1); padding:6px var(--pad) 8px}
+#editSheet .sec{background:none; -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:none; border-radius:0; padding:0; margin:0; overflow:visible}
+#editSheet .sec::before{display:none}
+#editSheet .sheet-actions{margin-top:12px}
+
+/* 알림: 진한 유리 캡슐 */
+.snack{background:linear-gradient(180deg, rgba(40,42,50,.78), rgba(20,22,28,.72)); color:#fff;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22), 0 0 0 .5px rgba(0,0,0,.2), 0 12px 30px -10px rgba(0,0,0,.45)}
+.snack::before{background:linear-gradient(135deg, rgba(255,255,255,.5), rgba(255,255,255,0) 45%, rgba(255,255,255,0) 60%, rgba(255,255,255,.25))}
+@media (prefers-color-scheme: dark){
+  .snack{background:linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,.12)); color:#fff}
+}
+@media (hover:hover){
+  .day:not(.sel):hover .num{background:var(--wash)}
+}
+@media (max-width:350px){
+  :root{--pad:16px}
+  .seg{grid-template-columns:repeat(4,38px)}
+}
+/* WebGL2 유리: 바탕과 유리판을 캔버스가 직접 그림 (굴절·색 번짐·가장자리 빛). CSS 유리는 걷어 냄 */
+.gl-bg{position:fixed; inset:0; width:100vw; height:100vh; height:100lvh; z-index:-1; pointer-events:none; display:none}
+.gl .gl-bg{display:block}
+.gl .ambient{display:none}
+.glcv{position:absolute; inset:0; width:100%; height:100%; z-index:-1; pointer-events:none; border-radius:inherit; display:none}
+.gl .glcv{display:block}
+.gl .sec,.gl .foot,.gl .seg,.gl .nag-in{background:none; -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:var(--shade)}
+.gl .sec::before,.gl .foot::before,.gl .seg::before,.gl .nag-in::before{display:none}
+.sheet-bg .glcv{display:none !important}
+@media (prefers-reduced-transparency:reduce){
+  :root{--glass:rgba(255,255,255,.9); --glass-hi:#fff; --glass-lo:rgba(255,255,255,.85)}
+}
 </style>
 </head>
 <body>
+<div class="ambient" aria-hidden="true"></div>
+<canvas class="gl-bg" id="glBg" aria-hidden="true"></canvas>
 
 <main class="page">
+
+  <!-- 백업 알림 -->
+  <div class="nag" id="backupNag" role="status">
+    <div class="nag-in glass">
+      <span id="nagText"></span>
+      <button class="nag-btn" id="nagLater">나중에</button>
+      <button class="nag-btn strong" id="nagGo">지금 백업</button>
+    </div>
+  </div>
 
   <!-- 요약 + 그래프 -->
   <section class="sec">
@@ -344,6 +528,7 @@ textarea:focus-visible{outline:none; box-shadow:inset 0 0 0 1px var(--ink)}
         <i class="seg-thumb"></i>
         <button data-range="1w" role="tab">주</button>
         <button data-range="1m" role="tab">월</button>
+        <button data-range="3m" role="tab">분기</button>
         <button data-range="all" role="tab">전체</button>
       </div>
     </div>
@@ -364,8 +549,8 @@ textarea:focus-visible{outline:none; box-shadow:inset 0 0 0 1px var(--ink)}
     <div id="calClip"><div id="calPages"></div></div>
   </section>
 
-  <!-- 고른 날의 기록 -->
-  <section class="sec">
+  <!-- 고른 날의 기록 (날짜를 길게 누르면 이 구역이 통째로 편집 판으로 올라감) -->
+  <section class="sec" id="daySec">
     <div id="dayClip"></div>
     <div class="adder" id="adder">
       <button class="add-open" id="addOpen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 5.5v13M5.5 12h13"/></svg>항목 추가</button>
@@ -390,6 +575,15 @@ textarea:focus-visible{outline:none; box-shadow:inset 0 0 0 1px var(--ink)}
   </footer>
 
 </main>
+
+<!-- 그날 기록 편집 -->
+<div class="sheet-bg" id="editSheet">
+  <div class="sheet edit" role="dialog" aria-modal="true" aria-label="기록 편집">
+    <div class="grab"><i></i></div>
+    <div class="edit-body" id="editBody"></div>
+    <div class="sheet-actions"><button class="btn solid" id="editDone">완료</button></div>
+  </div>
+</div>
 
 <!-- 고르기 (백업 기간 · 그날 기록 관리) -->
 <div class="sheet-bg" id="optSheet">
@@ -700,7 +894,7 @@ function openSheet(id){
   anim(panel, [{ transform: 'translateY(calc(100% + 28px))' }, { transform: 'translateY(0)' }], { duration: 560, easing: SHEET });
 }
 // 닫힐 때 판은 흐려지지 않고 그대로 내려감. 뒤의 어두운 배경만 함께 걷힘
-function closeSheet(id){
+function closeSheet(id, after){
   const bg = $(id), panel = bg.firstElementChild;
   if(!bg.classList.contains('show') || bg._closing) return;
   const a = document.activeElement;
@@ -710,6 +904,7 @@ function closeSheet(id){
     panel.style.transition = ''; panel.style.transform = '';
     bg.getAnimations({ subtree: true }).forEach(x => x.cancel());
     liftSnacks();
+    if(after) after();
   };
   if(reduceMotion()){ done(); return; }
   bg._closing = true;
@@ -937,8 +1132,9 @@ function windowFor(anchor){
     s.setDate(d.getDate() - d.getDay());
     return { start: ymd(s), end: addDays(ymd(s), 6) };
   }
-  const s = new Date(d.getFullYear(), d.getMonth(), 1);
-  const e = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+  const m0 = view.range === '3m' ? Math.floor(d.getMonth() / 3) * 3 : d.getMonth(); // 분기: 1·4·7·10월부터 석 달
+  const s = new Date(d.getFullYear(), m0, 1);
+  const e = new Date(d.getFullYear(), m0 + (view.range === '3m' ? 3 : 1), 0);
   return { start: ymd(s), end: ymd(e) };
 }
 function periodLabel(w){
@@ -950,12 +1146,13 @@ function periodLabel(w){
     return `${yr(last)}${last.getMonth()+1}월 ${n}주차`;
   }
   const mid = parse(addDays(w.start, 3));
+  if(view.range === '3m') return `${yr(mid)}${Math.floor(mid.getMonth() / 3) + 1}분기`;
   return `${yr(mid)}${mid.getMonth()+1}월`;
 }
 function shiftAnchor(anchor, dir){
   const a = parse(anchor);
   if(view.range === '1w') a.setDate(a.getDate() + 7 * dir);
-  else { a.setDate(1); a.setMonth(a.getMonth() + dir); }
+  else { a.setDate(1); a.setMonth(a.getMonth() + dir * (view.range === '3m' ? 3 : 1)); }
   return ymd(a);
 }
 // 기록이 있는 기간까지만 넘길 수 있음 (그 너머는 고무줄처럼 버팀)
@@ -997,6 +1194,7 @@ function niceStep(range){
 // 주·월 보기: 모든 주(달)가 같은 y 간격(높이)을 쓰고, 위치(offset)만 달라짐
 function periodKeyOf(d){
   if(view.range === '1w'){ const x = parse(d); x.setDate(x.getDate() - x.getDay()); return ymd(x); }
+  if(view.range === '3m') return d.slice(0, 4) + 'Q' + Math.floor((+d.slice(5, 7) - 1) / 3);
   return d.slice(0, 7);
 }
 function rangeSpan(){
@@ -1097,6 +1295,11 @@ function axisHTML(w){
   if(view.range === 'all') return `<div class="axis ends"><span>${w.start.replace(/-/g, '.')}</span><span>${w.end.replace(/-/g, '.')}</span></div>`;
   const X = xScale(w), days = [];
   const n = dayNum(w.end) - dayNum(w.start);
+  if(view.range === '3m'){
+    // 분기: 매달 1일과 15일에 눈금 (1일은 'n월')
+    for(let i = 0; i <= n; i++){ const d = addDays(w.start, i), dd = +d.slice(8); if(dd === 1 || dd === 15) days.push(d); }
+    return `<div class="axis">${days.map(d => `<span data-d="${d}" style="left:${(X(d) / CW * 100).toFixed(2)}%">${+d.slice(8) === 1 ? +d.slice(5, 7) + '월' : 15}</span>`).join('')}</div>`;
+  }
   for(let i = 0; i <= n; i += view.range === '1w' ? 1 : 7) days.push(addDays(w.start, i));
   return `<div class="axis">${days.map(d => `<span data-d="${d}" style="left:${(X(d) / CW * 100).toFixed(2)}%">${+d.slice(8)}</span>`).join('')}</div>`;
 }
@@ -1439,10 +1642,10 @@ function buildDayPane(){
   const pk = prevRecordDate(date);
   // 빈 날: 직전 기록이 있으면 '기록 없음' 왼쪽에 이어받기 버튼을 둠
   const carry = !has && pk ? `<button class="btn solid carry" data-act="carry">${fmtDay(pk, false)} 기록 이어받기</button>` : '';
-  const blank = has || pk ? '' : '<div class="blank"><p>항목 이름과 금액을 적으면 그날의 재산으로 기록돼요.</p></div>';
+  const blank = has ? '' : `<div class="blank"><p class="only-edit">${pk ? '이어받거나, 아래에서 항목을 추가하세요.' : '항목 이름과 금액을 적으면 그날의 재산으로 기록돼요.'}</p><p class="only-view">날짜를 길게 누르거나 '편집'을 눌러 기록을 남겨요.</p></div>`;
   pane.innerHTML = `<div class="day-head">
       <div class="day-main"><div class="day-date">${fmtDay(date)}</div><div class="day-line"><div class="day-total" role="img"></div>${carry}</div></div>
-      ${has ? `<button class="ico-btn more" data-act="more" aria-label="이 날 기록 관리">${ICON_MORE}</button>` : ''}
+      <div class="day-tools"><button class="txt-btn edit-btn only-view" data-act="edit">편집</button>${has ? `<button class="ico-btn more" data-act="more" aria-label="이 날 기록 관리">${ICON_MORE}</button>` : ''}</div>
     </div>
     <div class="items">${rows.map(c => rowHTML(c, date)).join('')}</div>${blank}`;
   pane._date = date; pane._has = has;
@@ -1498,6 +1701,7 @@ function renderDay(dir = 0){
 /* ---------- 바뀐 내용을 저장하고 화면에 반영 ---------- */
 function commit(){
   save();
+  if(uiReady) renderBackupNag();
   if(view.point && !state.snapshots[view.point]) view.point = null;
   renderSummary();
   renderChart();
@@ -1683,6 +1887,49 @@ function dayMore(){
   pickOption({ title: fmtDay(date), options, onPick: v => { if(v === 'carry') carryOver(); else deleteDay(); } });
 }
 
+/* ---------- 백업 알림 ----------
+   마지막 백업 후 14일이 지나면(백업한 적이 없으면 기록이 3일 이상 쌓였을 때) 위쪽에 알림 줄. '나중에'는 3일 동안 숨김 */
+const BK_AT = 'asset-tracker-backup-at', BK_SNOOZE = 'asset-tracker-backup-snooze';
+const lsGet = k => { try{ return localStorage.getItem(k); }catch(e){ return null; } };
+const lsSet = (k, v) => { try{ localStorage.setItem(k, v); }catch(e){} };
+function markBackedUp(){ lsSet(BK_AT, String(Date.now())); renderBackupNag(); }
+function renderBackupNag(){
+  const el = $('backupNag');
+  const n = sortedDates().length;
+  const at = Number(lsGet(BK_AT)) || 0, snooze = Number(lsGet(BK_SNOOZE)) || 0;
+  const days = at ? Math.floor((Date.now() - at) / DAY_MS) : null;
+  const due = n && Date.now() > snooze && (at ? days >= 14 : n >= 3);
+  const show = !!due;
+  if(show) $('nagText').textContent = at ? `마지막 백업이 ${days}일 전이에요` : '아직 백업한 적이 없어요';
+  if(el.classList.contains('show') === show) return;
+  el.classList.toggle('show', show);
+  if(uiReady && canMove()){
+    const h = el.scrollHeight;
+    anim(el, show ? [{ height: '0px' }, { height: h + 'px' }] : [{ height: h + 'px' }, { height: '0px' }], { duration: 420, easing: SMOOTH });
+  }
+}
+$('nagGo').onclick = copyBackup;
+$('nagLater').onclick = () => { lsSet(BK_SNOOZE, String(Date.now() + 3 * DAY_MS)); renderBackupNag(); };
+
+/* ---------- 오늘 자동 이어받기 ----------
+   오늘 처음 열었는데 오늘 기록이 없으면 직전 기록을 오늘로 복사해 둠. 바뀐 항목만 고치면 됨 */
+let carriedFor = null;
+function autoCarry(){
+  const today = ymd(new Date());
+  if(carriedFor === today || state.snapshots[today]) { carriedFor = today; return false; }
+  carriedFor = today;
+  const pk = prevRecordDate(today);
+  if(!pk) return false;
+  state.snapshots[today] = { ...state.snapshots[pk] };
+  save();
+  setTimeout(() => snack(`${fmtDay(pk, false)} 기록을 오늘로 이어받았어요`, { ms: 6000, action: { label: '되돌리기', fn: () => {
+    delete state.snapshots[today];
+    if(view.point === today) view.point = null;
+    commit();
+  } } }), 700);
+  return true;
+}
+
 /* ---------- 백업 / 복원 ---------- */
 function openText(mode, payloadText = ''){
   const ta = $('textArea');
@@ -1703,7 +1950,8 @@ function openText(mode, payloadText = ''){
 function parseBackup(text){
   let data;
   try{ data = JSON.parse(text); }catch(e){ return null; }
-  if(data && data.v === 2 && Array.isArray(data.c) && data.s && typeof data.s === 'object'){
+  if(data && (data.v === 2 || data.v === 3) && Array.isArray(data.c) && data.s && typeof data.s === 'object'){
+    const v3 = data.v === 3;
     const stamp = Date.now().toString(36);
     const categories = data.c.map((name, i) => ({
       id: 'k' + i + '_' + stamp, name: String(name), color: PALETTE[i % PALETTE.length]
@@ -1712,7 +1960,10 @@ function parseBackup(text){
     Object.entries(data.s).forEach(([k, row]) => {
       const date = '20' + k.slice(0, 2) + '-' + k.slice(2, 4) + '-' + k.slice(4, 6);
       const snap = {};
-      row.forEach((v, i) => { if(v && categories[i]) snap[categories[i].id] = v; }); // 0 = 기록 없음
+      (Array.isArray(row) ? row : []).forEach((v, i) => {
+        if(!categories[i]) return;
+        if(v3 ? (v !== null && v !== undefined && !isNaN(Number(v))) : v) snap[categories[i].id] = Number(v); // v3: null = 기록 없음 / v2: 0 = 기록 없음
+      });
       snapshots[date] = snap;
     });
     data = { categories, snapshots };
@@ -1744,18 +1995,19 @@ function updatePreview(){
   else if(!info.count) el.textContent = '기록된 날짜가 없어요';
   else el.textContent = `${fmtBackupRange(info.first, info.last)}, 기록 ${info.count}일`;
 }
-// 백업 형식 v2: { v:2, c:[항목이름...], s:{ "YYMMDD":[항목 순서대로 금액 또는 0] } }
-// 뒤쪽 0은 잘라서 더 짧게. 색·ID는 저장하지 않고 복원 때 새로 만듦. ym이 비면 전체
+// 백업 형식 v3: { v:3, c:[항목이름...], s:{ "YYMMDD":[항목 순서대로 금액 또는 null] } }
+// null = 그날 기록 없음, 0 = 0원 기록. 뒤쪽 null은 잘라서 더 짧게. 색·ID는 저장하지 않고 복원 때 새로 만듦. ym이 비면 전체
+// (v2는 0을 '기록 없음'으로 썼음 — 복원은 계속 지원)
 function buildPayload(ym){
   const dates = sortedDates().filter(d => !ym || d.startsWith(ym));
   const used = state.categories.filter(c => dates.some(d => state.snapshots[d][c.id] !== undefined));
   const s = {};
   dates.forEach(d => {
-    const row = used.map(c => state.snapshots[d][c.id] ?? 0);
-    while(row.length && row[row.length - 1] === 0) row.pop();
+    const row = used.map(c => state.snapshots[d][c.id] ?? null);
+    while(row.length && row[row.length - 1] === null) row.pop();
     s[d.slice(2).replace(/-/g, '')] = row;
   });
-  return JSON.stringify({ v: 2, c: used.map(c => c.name), s });
+  return JSON.stringify({ v: 3, c: used.map(c => c.name), s });
 }
 // 백업 복사: 기간 목록 (전체 + 달별) → 누르면 바로 복사
 function copyBackup(){
@@ -1774,6 +2026,7 @@ function copyBackup(){
     try{
       await navigator.clipboard.writeText(text);
       haptic();
+      markBackedUp();
       snack('백업을 복사했어요');
     }catch(e){
       openText('copy', text);
@@ -1784,10 +2037,11 @@ async function copyTextBox(){
   const ta = $('textArea');
   try{
     await navigator.clipboard.writeText(ta.value);
+    markBackedUp();
     snack('백업을 복사했어요');
   }catch(e){
     ta.select();
-    try{ document.execCommand('copy'); snack('백업을 복사했어요'); }
+    try{ document.execCommand('copy'); markBackedUp(); snack('백업을 복사했어요'); }
     catch(err){ snack('복사하지 못했어요. 내용을 길게 눌러 직접 복사해 주세요', { ms: 3500 }); }
   }
 }
@@ -1878,10 +2132,10 @@ async function clearAll(){
 
 /* ---------- 이벤트: 기간 알약 ----------
    누르면 알약이 손가락을 따라오고(빠를수록 가로로 늘어남), 놓으면 가까운 칸에 붙음 */
-const RANGES = ['1w', '1m', 'all'];
+const RANGES = ['1w', '1m', '3m', 'all'];
 const segEl = $('rangeSeg'), segThumb = segEl.querySelector('.seg-thumb');
 let segDrag = null, segPointerAt = 0;
-const segTW = () => segEl.clientWidth / 3;
+const segTW = () => segEl.clientWidth / RANGES.length;
 function placeSeg(x, sx = 1, sy = 1){
   if(x === undefined) x = RANGES.indexOf(view.range) * segTW();
   segThumb.style.transform = `translateX(${x.toFixed(2)}px) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
@@ -1909,12 +2163,12 @@ function segTick(){
   s.cur += (s.target - s.cur) * .34; // 손가락을 반 박자 늦게 따라옴
   s.v = s.v * .7 + (s.cur - prev) * .3;
   const st = Math.min(Math.abs(s.v) * .022, .22);
-  placeSeg(s.cur, 1.06 + st, 1.06 - st * .5);
-  const hot = Math.max(0, Math.min(2, Math.round(s.cur / segTW())));
+  placeSeg(s.cur, 1.14 + st, 1.14 - st * .5); // 잡고 있는 동안 유리 렌즈가 살짝 부풀어 오름
+  const hot = Math.max(0, Math.min(RANGES.length - 1, Math.round(s.cur / segTW())));
   if(hot !== s.hot){ s.hot = hot; syncSeg(hot); haptic(); }
   s.raf = requestAnimationFrame(segTick);
 }
-const segTarget = (clientX, s) => Math.max(0, Math.min(segTW() * 2, clientX - segEl.getBoundingClientRect().left - s.grab));
+const segTarget = (clientX, s) => Math.max(0, Math.min(segTW() * (RANGES.length - 1), clientX - segEl.getBoundingClientRect().left - s.grab));
 segEl.addEventListener('pointerdown', e => {
   if(e.button > 0) return;
   const tw = segTW(), idx = RANGES.indexOf(view.range);
@@ -1938,7 +2192,7 @@ function segRelease(e, cancel){
   const tw = segTW();
   const tap = e && Math.abs(e.clientX - s.x0) < 6;
   const base = cancel ? RANGES.indexOf(view.range) * tw : tap ? s.target : s.target + s.v * 8; // 놓는 속도만큼 더 나아간 자리
-  const idx = Math.max(0, Math.min(2, Math.round(base / tw)));
+  const idx = Math.max(0, Math.min(RANGES.length - 1, Math.round(base / tw)));
   segThumb.style.transition = '';
   placeSeg(idx * tw);
   if(RANGES[idx] !== view.range && s.hot !== idx) haptic();
@@ -2163,6 +2417,60 @@ $('calPrev').onclick = () => calGo(monthShift(view.month, -1));
 $('calNext').onclick = () => calGo(monthShift(view.month, 1));
 $('todayBtn').onclick = goToday;
 
+/* ---------- 그날 기록 편집 판 ----------
+   날짜를 길게 누르면 아래 '고른 날의 기록' 구역이 통째로 판에 실려 올라옴. 화면에는 같은 모양의 사본이 자리를 지킴 */
+const daySec = $('daySec');
+const editing = () => !!daySec.closest('#editSheet');
+let daySecGhost = null;
+function openEditor(date){
+  if(editing() || $('editSheet').classList.contains('show')) return;
+  if(date !== view.selected) selectDate(date);
+  daySec.getAnimations({ subtree: true }).forEach(a => a.finish());
+  daySecGhost = daySec.cloneNode(true);
+  daySecGhost.removeAttribute('id');
+  daySecGhost.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+  daySecGhost.setAttribute('aria-hidden', 'true');
+  daySecGhost.style.pointerEvents = 'none';
+  daySec.replaceWith(daySecGhost);
+  $('editBody').appendChild(daySec);
+  $('editBody').scrollTop = 0;
+  renderDay(0);
+  Glass.refresh();
+  openSheet('editSheet');
+}
+function closeEditor(){
+  const bg = $('editSheet');
+  if(!bg.classList.contains('show') || bg._closing) return;
+  closeOpenRow();
+  setAdder(false);
+  closeSheet('editSheet', () => {
+    if(daySecGhost){ daySecGhost.replaceWith(daySec); daySecGhost = null; }
+    renderDay(0);
+    Glass.refresh();
+  });
+}
+$('editDone').onclick = closeEditor;
+// 달력 날짜를 길게 누르면 그 날의 편집 판
+let calHold = null;
+calClip.addEventListener('pointerdown', e => {
+  clearTimeout(calHold);
+  const b = e.target.closest('button[data-date]');
+  if(!b || e.button > 0) return;
+  calHold = setTimeout(() => {
+    calHold = null;
+    if(calDrag && calDrag.moved) return;
+    calDrag = null;
+    calSuppressAt = performance.now(); // 손을 뗄 때의 탭은 무시
+    haptic();
+    const n = b.querySelector('.num');
+    if(n && canMove()) anim(n, [{ transform: 'scale(1)' }, { transform: 'scale(1.28)' }, { transform: 'scale(1)' }], { duration: 380, easing: SMOOTH });
+    openEditor(b.dataset.date);
+  }, HOLD_MS);
+}, true);
+['pointerup', 'pointercancel'].forEach(t => calClip.addEventListener(t, () => { clearTimeout(calHold); calHold = null; }, true));
+calClip.addEventListener('pointermove', e => { if(calHold && calDrag && (Math.abs(e.clientX - calDrag.x) > 8 || Math.abs(e.clientY - calDrag.y) > 8)){ clearTimeout(calHold); calHold = null; } }, true);
+calClip.addEventListener('contextmenu', e => e.preventDefault());
+
 /* ---------- 이벤트: 항목 줄 ----------
    탭 = 그 자리에서 고치기 / 왼쪽으로 밀기 = 삭제 버튼 (버튼에서 멈추고, 눌러야 지워짐) / 길게 눌러 끌기 = 순서 바꾸기 */
 const ACT_W = 76, HOLD_MS = 450;
@@ -2173,6 +2481,12 @@ function setRowX(row, x, animate){
   if(!fg) return;
   fg.style.transition = animate ? `transform .46s ${SPRING}` : 'none';
   fg.style.transform = x ? `translateX(${x.toFixed(1)}px)` : '';
+  // 줄이 유리처럼 비치므로, 삭제 버튼은 밀려서 드러난 만큼만 보이게 잘라 냄
+  const del = row.querySelector('.act-del');
+  if(del){
+    del.style.transition = animate ? `clip-path .46s ${SPRING}` : 'none';
+    del.style.clipPath = `inset(0 0 0 calc(100% - ${Math.max(0, -x).toFixed(1)}px))`;
+  }
   clearTimeout(row._sw);
   if(x) row.classList.add('swiping');
   else if(animate) row._sw = setTimeout(() => row.classList.remove('swiping'), 470);
@@ -2198,6 +2512,7 @@ dayClip.addEventListener('pointerdown', e => {
     }
   }
   if(reorder || e.button > 0 || e.target.closest('input, button')) return;
+  if(!editing()) return; // 화면의 목록은 보기 전용 (밀어서 삭제·순서 바꾸기는 편집 판에서)
   const row = e.target.closest('.item[data-row]');
   if(!row) return;
   if(openRow && openRow !== row){ closeOpenRow(); rowSuppressAt = performance.now(); return; } // 다른 줄이 열려 있으면 그것만 닫음
@@ -2257,7 +2572,7 @@ dayClip.addEventListener('pointercancel', () => {
 });
 dayClip.addEventListener('click', e => {
   const act = e.target.closest('[data-act]');
-  if(act){ if(act.dataset.act === 'more') dayMore(); else carryOver(); return; }
+  if(act){ const k = act.dataset.act; if(k === 'more') dayMore(); else if(k === 'edit') openEditor(view.selected); else carryOver(); return; }
   const del = e.target.closest('.act-del');
   if(del){
     const row = del.closest('.item');
@@ -2267,10 +2582,12 @@ dayClip.addEventListener('click', e => {
   }
   if(e.target.closest('input') || performance.now() - rowSuppressAt < 400) return;
   if(openRow){ closeOpenRow(); return; }
-  const val = e.target.closest('.item-val');
-  if(val) return startValueEdit(val);
-  const nm = e.target.closest('.nm');
-  if(nm) return startNameEdit(nm);
+  if(editing()){
+    const val = e.target.closest('.item-val');
+    if(val) return startValueEdit(val);
+    const nm = e.target.closest('.nm');
+    if(nm) return startNameEdit(nm);
+  }
   const row = e.target.closest('.item[data-row]');
   if(row){ haptic(); openTrend(row.dataset.row); }
 });
@@ -2335,6 +2652,7 @@ function autoScroll(){
   let v = 0;
   const se = document.scrollingElement;
   // 줄이 목록 끝에 닿았거나 화면이 더 스크롤될 수 없으면 멈춤 (끝에서 덜컥거리지 않도록)
+  if(editing()){ r.raf = requestAnimationFrame(autoScroll); return; } // 편집 판 안에서는 뒤 화면을 스크롤하지 않음
   if(r.lastY < E && r.dy > r.minDy && scrollY > 0) v = -(E - r.lastY) / E * 14;
   else if(r.lastY > h - E && r.dy < r.maxDy && scrollY + h < se.scrollHeight - 1) v = (r.lastY - (h - E)) / E * 14;
   v = Math.round(v);
@@ -2416,6 +2734,7 @@ $('confirmText').onclick = restore;
 $('copyTextBtn').onclick = copyTextBox;
 $('textArea').addEventListener('input', updatePreview);
 sheetDrag('optSheet', () => closeSheet('optSheet'));
+sheetDrag('editSheet', closeEditor);
 sheetDrag('trendSheet', () => closeSheet('trendSheet'));
 sheetDrag('textSheet', () => closeSheet('textSheet'));
 sheetDrag('confirmSheet', () => { if(askCancel) askCancel(); });
@@ -2426,6 +2745,7 @@ document.addEventListener('keydown', e => {
   for(const id of ['textSheet', 'optSheet', 'trendSheet']){
     if($(id).classList.contains('show')){ closeSheet(id); return; }
   }
+  if($('editSheet').classList.contains('show') && !document.activeElement.classList.contains('inline-in')) closeEditor();
 });
 // :active 눌림 표시가 아이폰에서도 보이도록
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -2455,8 +2775,9 @@ function syncKeyboard(){
   const kb = typing ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
   if(kb === lastKb) return;
   document.documentElement.style.setProperty('--kb', kb + 'px');
-  if(kb > lastKb && el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && !el.closest('.sheet-bg')){
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  if(kb > lastKb && el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')){
+    if(!el.closest('.sheet-bg')) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    else setTimeout(() => el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60); // 판 안에서는 판만 스크롤
   }
   lastKb = kb;
 }
@@ -2464,6 +2785,179 @@ if(vv){
   vv.addEventListener('resize', syncKeyboard);
   vv.addEventListener('scroll', syncKeyboard);
 }
+
+
+/* ---------- 리퀴드 글래스 렌더러 (WebGL2) ----------
+   바탕의 빛 번짐과 각 유리판을 셰이더로 직접 그림.
+   - 바탕: 화면에 고정된 캔버스 한 장 (크기·테마가 바뀔 때만 다시 그림)
+   - 유리판: 카드마다 안쪽에 캔버스를 깔아 카드와 함께 스크롤됨 → 판 모양은 절대 밀리지 않고, 비치는 바탕만 스크롤에 맞춰 다시 그림
+   - 가장자리로 갈수록 뒤를 바깥쪽에서 끌어와 렌즈처럼 휘고(굴절), 빨강·파랑이 살짝 어긋나며(색 번짐), 위·왼쪽 테두리에 빛이 맺힘
+   - 움직임이 없으면 그리기를 완전히 멈춤. WebGL2가 없으면 CSS 유리 그대로 */
+const Glass = (() => {
+  const VS = `#version 300 es
+  in vec2 a; out vec2 v;
+  void main(){ v = a * .5 + .5; gl_Position = vec4(a, 0., 1.); }`;
+  const FS = `#version 300 es
+  precision highp float;
+  in vec2 v; out vec4 o;
+  uniform vec2 uVp;      // 화면 크기 (CSS px)
+  uniform vec2 uOrg;     // 이 캔버스의 화면 위치 (왼쪽 위, CSS px)
+  uniform vec2 uSize;    // 이 캔버스의 크기 (CSS px)
+  uniform float uRad;    // 모서리 반지름
+  uniform float uMode;   // 0 = 바탕, 1 = 유리판
+  uniform float uDark;
+  uniform float uBend;   // 굴절 세기 (px)
+  vec3 blob(vec3 c, vec2 p, vec2 at, vec2 r, vec3 col, float a){
+    float vm = max(uVp.x, uVp.y);
+    float d = length((p - at * uVp) / (r * vm));
+    float k = 1. - smoothstep(0., .62, d);
+    return mix(c, col, k * k * (3. - 2. * k) * a);
+  }
+  vec3 bg(vec2 p){
+    vec3 c;
+    if(uDark < .5){
+      c = vec3(.933, .945, .965);
+      c = blob(c, p, vec2(.12, .08), vec2(.38, .34), vec3(.663, .784, 1.), 1.);
+      c = blob(c, p, vec2(.92, .18), vec2(.34, .30), vec3(1., .776, .863), 1.);
+      c = blob(c, p, vec2(.78, .70), vec2(.40, .36), vec3(.725, .941, .863), 1.);
+      c = blob(c, p, vec2(.10, .82), vec2(.36, .32), vec3(1., .886, .69), 1.);
+      c = blob(c, p, vec2(.50, .45), vec2(.30, .26), vec3(.847, .8, 1.), 1.);
+    } else {
+      c = vec3(.027, .031, .047);
+      c = blob(c, p, vec2(.12, .08), vec2(.38, .34), vec3(.275, .431, 1.), .55);
+      c = blob(c, p, vec2(.92, .18), vec2(.34, .30), vec3(.902, .275, .588), .38);
+      c = blob(c, p, vec2(.78, .72), vec2(.40, .36), vec3(.157, .784, .627), .32);
+      c = blob(c, p, vec2(.08, .84), vec2(.36, .32), vec3(1., .627, .235), .28);
+      c = blob(c, p, vec2(.50, .45), vec2(.30, .26), vec3(.549, .392, 1.), .30);
+    }
+    return c;
+  }
+  float sdBox(vec2 p, vec2 b, float r){
+    vec2 q = abs(p) - b + r;
+    return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r;
+  }
+  void main(){
+    vec2 lp = vec2(v.x, 1. - v.y) * uSize;   // 캔버스 안 위치 (왼쪽 위 기준)
+    vec2 p = uOrg + lp;                      // 화면 위치
+    if(uMode < .5){ o = vec4(bg(p), 1.); return; }
+    vec2 h = uSize * .5, c = lp - h;
+    float r = min(uRad, min(h.x, h.y));
+    float d = sdBox(c, h, r);
+    float e = .5;
+    vec2 n = normalize(vec2(sdBox(c + vec2(e, 0.), h, r) - sdBox(c - vec2(e, 0.), h, r),
+                            sdBox(c + vec2(0., e), h, r) - sdBox(c - vec2(0., e), h, r)) + 1e-5);
+    // 가장자리 띠: 안쪽으로 들어갈수록 0 → 1
+    float band = min(26., min(h.x, h.y));
+    float t = clamp(-d / band, 0., 1.);
+    float lens = pow(1. - t, 2.2);
+    vec2 off = n * lens * uBend;
+    // 색 번짐: 빨강은 조금 더, 파랑은 조금 덜 휨
+    vec3 col = vec3(bg(p + off * 1.28).r, bg(p + off).g, bg(p + off * .72).b);
+    // 서리: 주변을 몇 번 더 섞어 부드럽게
+    col = (col * 2. + bg(p + off + vec2(6., 0.)) + bg(p + off - vec2(6., 0.)) + bg(p + off + vec2(0., 6.)) + bg(p + off - vec2(0., 6.))) / 6.;
+    // 유리 색: 밝은 테마는 흰 유리, 어두운 테마는 옅은 연기 유리
+    vec3 tint = uDark < .5 ? vec3(1.) : vec3(.62, .66, .78);
+    float ta = uDark < .5 ? .42 : .085;
+    col = mix(col, tint, ta);
+    // 위쪽이 살짝 더 밝은 두께감, 가장자리 프레넬
+    col += (1. - lp.y / uSize.y) * (uDark < .5 ? .035 : .03);
+    col += pow(1. - t, 4.) * (uDark < .5 ? .10 : .07);
+    // 테두리 빛: 왼쪽 위에서 오는 빛을 받는 면은 밝게, 반대쪽은 은은하게
+    vec2 L = normalize(vec2(-.6, -1.));
+    float rim = smoothstep(-2.2, -.3, d) * (1. - smoothstep(-.3, .6, d));
+    float face = max(dot(n, L), 0.), back = max(dot(n, -L), 0.);
+    col += rim * (uDark < .5 ? (.55 * face + .22 * back + .12) : (.38 * face + .14 * back + .05));
+    // 안쪽 두 번째 반사선
+    float rim2 = smoothstep(-5., -3.6, d) * (1. - smoothstep(-3.6, -2.6, d));
+    col += rim2 * face * (uDark < .5 ? .12 : .07);
+    float a = 1. - smoothstep(-.6, .6, d);
+    o = vec4(min(col, 1.) * a, a);
+  }`;
+  const probe = document.createElement('canvas').getContext('webgl2');
+  if(!probe || reduceMotion()) return { refresh(){}, pump(){}, ok: false };
+  probe.getExtension('WEBGL_lose_context')?.loseContext();
+  const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
+  const darkMq = matchMedia('(prefers-color-scheme: dark)');
+  function makeCtx(cv){
+    const gl = cv.getContext('webgl2', { premultipliedAlpha: true, alpha: true, antialias: false });
+    if(!gl) return null;
+    const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if(!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+    const pr = gl.createProgram();
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(pr); gl.useProgram(pr);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(pr, 'a');
+    gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    const U = {}; ['uVp', 'uOrg', 'uSize', 'uRad', 'uMode', 'uDark', 'uBend'].forEach(k => { U[k] = gl.getUniformLocation(pr, k); });
+    return { gl, U };
+  }
+  function draw(ctx, cv, org, size, mode, rad, bend){
+    const { gl, U } = ctx;
+    const w = Math.max(1, Math.round(size[0] * dpr())), h = Math.max(1, Math.round(size[1] * dpr()));
+    if(cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; }
+    gl.viewport(0, 0, w, h);
+    gl.uniform2f(U.uVp, innerWidth, innerHeight);
+    gl.uniform2f(U.uOrg, org[0], org[1]);
+    gl.uniform2f(U.uSize, size[0], size[1]);
+    gl.uniform1f(U.uRad, rad);
+    gl.uniform1f(U.uMode, mode);
+    gl.uniform1f(U.uDark, darkMq.matches ? 1 : 0);
+    gl.uniform1f(U.uBend, bend);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  let bgCtx;
+  try{ bgCtx = makeCtx($('glBg')); }catch(e){ bgCtx = null; }
+  if(!bgCtx) return { refresh(){}, pump(){}, ok: false };
+  document.documentElement.classList.add('gl');
+  const items = new Map(); // 요소 → { cv, ctx, rad, bend }
+  const ro = new ResizeObserver(() => schedule());
+  const SEL = '.page .sec, .page .foot, .page .nag-in, .page .seg';
+  function refresh(){
+    const want = new Set(document.querySelectorAll(SEL));
+    for(const [el, it] of items){
+      if(!want.has(el) || !el.isConnected){ ro.unobserve(el); it.ctx.gl.getExtension('WEBGL_lose_context')?.loseContext(); it.cv.remove(); items.delete(el); }
+    }
+    want.forEach(el => {
+      if(items.has(el)) return;
+      el.querySelectorAll(':scope > .glcv').forEach(x => x.remove()); // 복제된 빈 캔버스 정리
+      const cv = document.createElement('canvas');
+      cv.className = 'glcv'; cv.setAttribute('aria-hidden', 'true');
+      el.prepend(cv);
+      let ctx = null;
+      try{ ctx = makeCtx(cv); }catch(e){}
+      if(!ctx){ cv.remove(); return; }
+      const small = el.classList.contains('seg');
+      items.set(el, { cv, ctx, rad: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, bend: small ? 7 : 16 });
+      ro.observe(el);
+    });
+    schedule();
+  }
+  let bgKey = '';
+  function frame(){
+    raf = 0;
+    const key = `${innerWidth}x${innerHeight}:${darkMq.matches}:${dpr()}`;
+    if(key !== bgKey){ bgKey = key; draw(bgCtx, $('glBg'), [0, 0], [innerWidth, innerHeight], 0, 0, 0); }
+    for(const [el, it] of items){
+      const r = el.getBoundingClientRect();
+      if(r.width < 1 || r.height < 1 || r.bottom < -40 || r.top > innerHeight + 40) continue; // 화면 밖은 건너뜀
+      const k = el.offsetWidth ? r.width / el.offsetWidth : 1; // 판이 열려 뒤 화면이 작아진 경우
+      draw(it.ctx, it.cv, [r.left, r.top], [r.width, r.height], 1, it.rad * k, it.bend * k);
+    }
+    if(performance.now() < pumpUntil) raf = requestAnimationFrame(frame);
+  }
+  let raf = 0, pumpUntil = 0;
+  function schedule(){ if(!raf) raf = requestAnimationFrame(frame); }
+  function pump(ms = 700){ pumpUntil = Math.max(pumpUntil, performance.now() + ms); schedule(); }
+  addEventListener('scroll', schedule, { passive: true });
+  addEventListener('resize', () => pump(300));
+  darkMq.addEventListener('change', () => { bgKey = ''; schedule(); });
+  ['pointerdown', 'pointerup', 'transitionrun', 'touchend'].forEach(t => document.addEventListener(t, () => pump(), { passive: true, capture: true }));
+  if(window.visualViewport) visualViewport.addEventListener('resize', () => pump(300));
+  return { refresh, pump, ok: true };
+})();
 
 /* ---------- 새 버전 확인 ----------
    홈 화면 앱은 예전 페이지를 오래 붙잡고 있어서, 열 때마다 서버의 최신 페이지와 버전을 비교해 다르면 새로고침 */
@@ -2499,6 +2993,7 @@ if('serviceWorker' in navigator && location.protocol !== 'file:'){
 /* ---------- 시작 ---------- */
 let state = load();
 if(consolidate()) save();
+autoCarry();
 const now0 = new Date();
 const view = { month: new Date(now0.getFullYear(), now0.getMonth(), 1), selected: ymd(now0), range: '1w', point: null, anchor: null, flash: null };
 // 처음에는 오늘(오늘 기록이 없으면 그 전 마지막 기록)을 고른 상태로 시작
@@ -2510,7 +3005,16 @@ renderSummary();
 renderChart();
 renderCalendar();
 renderDay(0);
+renderBackupNag();
 uiReady = true;
+Glass.refresh();
+// 켜 둔 채로 날짜가 바뀐 뒤 다시 보면: 오늘 이어받기 + 오늘로 이동
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState !== 'visible') return;
+  const today = ymd(new Date());
+  if(carriedFor !== today && autoCarry()){ view.point = today; view.anchor = null; selectDate(today); commit(); }
+  renderBackupNag();
+});
 wipeChart(); // 처음 한 번, 선이 왼쪽부터 그려짐
 if(document.fonts && document.fonts.ready) document.fonts.ready.then(fitHero); // 글꼴이 늦게 오면 다시 맞춤
 </script>
