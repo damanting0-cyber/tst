@@ -7,7 +7,7 @@
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
 <title>내 재산 변화</title>
-<meta name="build" content="20261122050825">
+<meta name="build" content="20261211002417">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="내 재산">
@@ -2489,6 +2489,12 @@ if(vv){
   addEventListener('load', check);
   document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') check(); });
 })();
+
+/* ---------- 오프라인 ----------
+   한 번 열면 페이지를 기기에 저장해 두고, 인터넷이 없을 때는 저장본으로 열림 */
+if('serviceWorker' in navigator && location.protocol !== 'file:'){
+  addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+}
 
 /* ---------- 시작 ---------- */
 let state = load();

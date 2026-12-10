@@ -54,6 +54,7 @@ https://damanting0-cyber.github.io/tst/translate/
 https://damanting0-cyber.github.io/tst/asset/
 
 - 아이폰 사파리에서 열고 공유 → '홈 화면에 추가'를 누르면 앱처럼 전체 화면으로 열려요.
+- 한 번 열어 두면 인터넷이 없어도 열려요 (서비스 워커 `asset/sw.js`).
 - 기록은 그 기기 브라우저에만 저장돼요. 다른 기기나 다른 주소로 옮길 때는 '백업 복사' → '백업 복원'을 쓰면 됩니다.
 
 ## Tunebox (YouTube 음악 플레이어)
