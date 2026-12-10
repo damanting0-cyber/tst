@@ -7,7 +7,7 @@
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef1f6">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#07080c">
 <title>내 재산 변화</title>
-<meta name="build" content="20261211004655">
+<meta name="build" content="20261211085454">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="내 재산">
@@ -498,6 +498,17 @@ textarea{background:var(--wash)}
 .gl .sec,.gl .foot,.gl .seg,.gl .nag-in{background:none; -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:var(--shade)}
 .gl .sec::before,.gl .foot::before,.gl .seg::before,.gl .nag-in::before{display:none}
 .sheet-bg .glcv{display:none !important}
+.sync-dot{display:none; width:7px; height:7px; border-radius:50%; background:#34c759; margin-right:6px; vertical-align:1px; box-shadow:0 0 6px rgba(52,199,89,.7)}
+.sync-on .sync-dot{display:inline-block}
+.sync-err .sync-dot{display:inline-block; background:#ff9f0a; box-shadow:0 0 6px rgba(255,159,10,.7)}
+.sync-code{display:none; margin-top:16px; padding:16px 12px; border-radius:18px; background:var(--wash); text-align:center;
+  font-size:21px; font-weight:500; letter-spacing:.03em; white-space:nowrap; font-variant-numeric:tabular-nums; user-select:all; -webkit-user-select:all}
+.sync-in{display:none; width:100%; margin-top:16px; height:54px; padding:0 16px; border-radius:18px; background:var(--wash);
+  font-size:20px; letter-spacing:.06em; text-align:center; text-transform:uppercase}
+.sync-status{font-size:13px; color:var(--ink2); margin-top:12px; text-align:center}
+.sync-status:empty{display:none}
+#syncSheet[data-mode="on"] .sync-code,#syncSheet[data-mode="join"] .sync-in{display:block}
+.foot .txt-btn{font-size:13.5px}
 @media (prefers-reduced-transparency:reduce){
   :root{--glass:rgba(255,255,255,.9); --glass-hi:#fff; --glass-lo:rgba(255,255,255,.85)}
 }
@@ -569,6 +580,7 @@ textarea{background:var(--wash)}
   </section>
 
   <footer class="foot">
+    <button class="txt-btn" id="btnSync"><i class="sync-dot" aria-hidden="true"></i><span id="syncLabel">기기 연결</span></button>
     <button class="txt-btn" id="btnSave">백업 복사</button>
     <button class="txt-btn" id="btnRestore">백업 복원</button>
     <button class="txt-btn" id="btnReset">모두 지우기</button>
@@ -597,6 +609,19 @@ textarea{background:var(--wash)}
 </div>
 
 <!-- 백업 붙여넣기 / 직접 복사 -->
+<!-- 기기 연결 (동기화) -->
+<div class="sheet-bg" id="syncSheet">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="syncTitle">
+    <div class="grab"><i></i></div>
+    <h3 id="syncTitle">기기 연결</h3>
+    <p class="hint" id="syncHint"></p>
+    <div class="sync-code" id="syncCode"></div>
+    <input class="sync-in" id="syncInput" placeholder="XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="24">
+    <p class="sync-status" id="syncStatus"></p>
+    <div class="sheet-actions" id="syncActions"></div>
+  </div>
+</div>
+
 <div class="sheet-bg" id="textSheet">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="textTitle">
     <div class="grab"><i></i></div>
@@ -1067,7 +1092,7 @@ function load(){
   return { categories: [], snapshots: {} };
 }
 function save(){
-  try{ localStorage.setItem(KEY, JSON.stringify(state)); return true; }
+  try{ localStorage.setItem(KEY, JSON.stringify(state)); if(typeof Sync !== 'undefined') Sync.track(); return true; }
   catch(e){ snack('저장하지 못했어요. 저장 공간이 부족할 수 있어요', { ms: 3500 }); return false; }
 }
 // 같은 이름의 항목을 하나로 묶음. 같은 날짜에 겹치는 금액은 합산.
@@ -2735,6 +2760,7 @@ $('copyTextBtn').onclick = copyTextBox;
 $('textArea').addEventListener('input', updatePreview);
 sheetDrag('optSheet', () => closeSheet('optSheet'));
 sheetDrag('editSheet', closeEditor);
+sheetDrag('syncSheet', () => closeSheet('syncSheet'));
 sheetDrag('trendSheet', () => closeSheet('trendSheet'));
 sheetDrag('textSheet', () => closeSheet('textSheet'));
 sheetDrag('confirmSheet', () => { if(askCancel) askCancel(); });
@@ -2742,7 +2768,7 @@ sheetDrag('confirmSheet', () => { if(askCancel) askCancel(); });
 document.addEventListener('keydown', e => {
   if(e.key !== 'Escape') return;
   if($('confirmSheet').classList.contains('show')){ if(askCancel) askCancel(); return; }
-  for(const id of ['textSheet', 'optSheet', 'trendSheet']){
+  for(const id of ['textSheet', 'optSheet', 'trendSheet', 'syncSheet']){
     if($(id).classList.contains('show')){ closeSheet(id); return; }
   }
   if($('editSheet').classList.contains('show') && !document.activeElement.classList.contains('inline-in')) closeEditor();
@@ -2786,6 +2812,316 @@ if(vv){
   vv.addEventListener('scroll', syncKeyboard);
 }
 
+
+
+/* ---------- 기기 연결 (동기화) ----------
+   같은 연결 코드를 넣은 기기끼리 기록을 자동으로 맞춤.
+   - 서버: 다른 게임들과 같은 공용 MQTT 중계 서버 두 곳에 동시에 올림 (한 곳이 죽어도 이어지게).
+     서버에는 '마지막 상태' 한 덩어리만 보관됨(retained).
+   - 보안: 연결 코드로 만든 키(AES-GCM 256, PBKDF2 15만 번)로 기기에서 암호화한 뒤에만 올림. 서버·다른 사람은 내용을 볼 수 없음.
+     보관 위치(토픽)도 코드의 해시라서 코드를 모르면 찾을 수 없음.
+   - 합치기: 칸(날짜×항목)마다 마지막으로 고친 시각을 기억해, 두 기기가 따로 고쳐도 칸 단위로 더 최근 것이 남음.
+     같은 이름 항목은 하나로 맞춤(합산하지 않음). 지운 날·항목도 시각으로 전달됨.
+   - 각 기기는 전체 기록을 그대로 갖고 있으므로, 서버 보관본이 사라져도 기록은 남고 다음 연결 때 다시 올라감. */
+const SYNC_CFG = 'asset-tracker-sync', SYNC_META = 'asset-tracker-sync-meta';
+const Sync = (() => {
+  const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+  const LIBS = ['https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js', 'https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js'];
+  const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const jget = k => { try{ return JSON.parse(lsGet(k)); }catch(e){ return null; } };
+  let cfg = jget(SYNC_CFG);                 // { code, dev }
+  let meta = jget(SYNC_META);               // { cells:{'날짜|항목':시각}, cats:{id:시각}, del:{id:시각}, order:시각 }
+  let prev = null;                          // 마지막으로 저장된 상태 (무엇이 바뀌었는지 비교용)
+  let clients = [], key = null, topic = '', status = 'off', lastSync = 0, pubT = 0, firstT = 0, lastPub = '', pending = null;
+  const clone = o => JSON.parse(JSON.stringify(o));
+  // 키 순서와 상관없이 같은 내용이면 같은 문자열 (기기마다 키 순서가 달라 서로 계속 다시 올리는 것을 막음)
+  const canon = o => JSON.stringify(o, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).sort().reduce((r, x) => (r[x] = v[x], r), {}) : v);
+  const emptyMeta = () => ({ cells: {}, cats: {}, del: {}, order: 0 });
+
+  /* --- 연결 코드 --- */
+  function newCode(){
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    return [...b].map(x => ALPHA[x % 32]).join('').replace(/(.{4})(?=.)/g, '$1-');
+  }
+  function normCode(t){
+    const c = String(t).toUpperCase().replace(/O/g, '0').replace(/I/g, '1').replace(/[^A-Z0-9]/g, '').split('').filter(ch => ALPHA.includes(ch)).join('');
+    return c.length === 16 ? c.replace(/(.{4})(?=.)/g, '$1-') : null;
+  }
+
+  /* --- 암호화 --- */
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const b64 = u => btoa(String.fromCharCode(...new Uint8Array(u)));
+  const unb64 = t => Uint8Array.from(atob(t), ch => ch.charCodeAt(0));
+  async function prepKey(code){
+    const raw = enc.encode(code.replace(/-/g, ''));
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode('asset-topic:' + code.replace(/-/g, ''))));
+    topic = 'dtg9k2/asset/' + [...h.slice(0, 16)].map(x => x.toString(16).padStart(2, '0')).join('');
+    const base = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveKey']);
+    key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('asset-tracker-sync-v1'), iterations: 150000 },
+      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  async function seal(obj){
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(obj)));
+    return 'A1.' + b64(iv) + '.' + b64(ct);
+  }
+  async function open(text){
+    const [v, iv, ct] = text.split('.');
+    if(v !== 'A1') throw new Error('format');
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, key, unb64(ct));
+    return JSON.parse(dec.decode(pt));
+  }
+
+  /* --- 바뀐 칸 기록 --- */
+  function baseline(){
+    // 연결을 처음 켤 때: 지금 있는 기록은 아주 오래된 것(시각 1)으로 표시 → 상대 기기의 새 기록이 항상 이김, 둘 다 있으면 합쳐짐
+    meta = emptyMeta();
+    Object.entries(state.snapshots).forEach(([d, sn]) => Object.keys(sn).forEach(c => { meta.cells[d + '|' + c] = 1; }));
+    state.categories.forEach(c => { meta.cats[c.id] = 1; });
+    meta.order = 1;
+    lsSet(SYNC_META, JSON.stringify(meta));
+  }
+  function track(){
+    const cur = state;
+    if(!cfg || !meta || !prev){ prev = clone(cur); return; }
+    const now = Date.now();
+    let changed = false;
+    const ds = new Set([...Object.keys(prev.snapshots), ...Object.keys(cur.snapshots)]);
+    ds.forEach(d => {
+      const a = prev.snapshots[d] || {}, b = cur.snapshots[d] || {};
+      new Set([...Object.keys(a), ...Object.keys(b)]).forEach(c => {
+        if(a[c] !== b[c]){ meta.cells[d + '|' + c] = now; changed = true; }
+      });
+    });
+    const pa = new Map(prev.categories.map(c => [c.id, c])), pb = new Map(cur.categories.map(c => [c.id, c]));
+    pa.forEach((c, id) => { if(!pb.has(id)){ meta.del[id] = now; changed = true; } });
+    pb.forEach((c, id) => { const o = pa.get(id); if(!o || o.name !== c.name || o.color !== c.color){ meta.cats[id] = now; changed = true; } });
+    if(prev.categories.map(c => c.id).join() !== cur.categories.map(c => c.id).join()){ meta.order = now; changed = true; }
+    prev = clone(cur);
+    if(changed){ lsSet(SYNC_META, JSON.stringify(meta)); schedulePub(); }
+  }
+
+  /* --- 두 기록 합치기 (어느 기기에서 해도 같은 결과) --- */
+  const cmp = (a, b) => { const x = JSON.stringify(a ?? null), y = JSON.stringify(b ?? null); return x === y ? 0 : x > y ? 1 : -1; };
+  function unifyNames(A, B){
+    // 같은 이름인데 id가 다른 항목 → 더 작은 id로 통일 (양쪽 모두 같은 규칙이라 결국 같아짐)
+    const nameA = new Map(A.state.categories.map(c => [c.name.trim(), c.id]));
+    B.state.categories.forEach(c => {
+      const ida = nameA.get(c.name.trim());
+      if(!ida || ida === c.id) return;
+      const canon = ida < c.id ? ida : c.id;
+      [A, B].forEach(S => renameId(S, ida === canon ? c.id : ida, canon));
+    });
+  }
+  function renameId(S, from, to){
+    if(from === to) return;
+    const has = S.state.categories.some(c => c.id === to);
+    S.state.categories = S.state.categories.filter(c => !(c.id === from && has)).map(c => c.id === from ? { ...c, id: to } : c);
+    Object.values(S.state.snapshots).forEach(sn => { if(from in sn){ if(!(to in sn)) sn[to] = sn[from]; delete sn[from]; } });
+    Object.keys(S.meta.cells).forEach(k => {
+      const [d, c] = k.split('|');
+      if(c === from){ const nk = d + '|' + to; S.meta.cells[nk] = Math.max(S.meta.cells[nk] || 0, S.meta.cells[k]); delete S.meta.cells[k]; }
+    });
+    ['cats', 'del'].forEach(f => { if(from in S.meta[f]){ S.meta[f][to] = Math.max(S.meta[f][to] || 0, S.meta[f][from]); delete S.meta[f][from]; } });
+  }
+  function merge(L0, R0){
+    const L = clone(L0), R = clone(R0);
+    unifyNames(L, R);
+    const M = emptyMeta();
+    // 항목
+    const catL = new Map(L.state.categories.map(c => [c.id, c])), catR = new Map(R.state.categories.map(c => [c.id, c]));
+    const ids = new Set([...catL.keys(), ...catR.keys(), ...Object.keys(L.meta.del), ...Object.keys(R.meta.del)]);
+    const alive = new Map();
+    ids.forEach(id => {
+      const tl = L.meta.cats[id] || 0, tr = R.meta.cats[id] || 0;
+      M.cats[id] = Math.max(tl, tr);
+      M.del[id] = Math.max(L.meta.del[id] || 0, R.meta.del[id] || 0);
+      if(!M.cats[id] && !M.del[id]) M.cats[id] = 1;
+      if(M.del[id] >= M.cats[id] && M.del[id] > 0) return; // 지워진 항목
+      const l = catL.get(id), r = catR.get(id);
+      const pick = !l ? r : !r ? l : tl > tr ? l : tr > tl ? r : (cmp(l, r) >= 0 ? l : r);
+      if(pick) alive.set(id, pick);
+    });
+    // 순서: 더 최근에 순서를 바꾼 쪽을 따르고, 빠진 항목은 뒤에 붙임
+    const ordL = L.state.categories.map(c => c.id), ordR = R.state.categories.map(c => c.id);
+    const tl = L.meta.order || 0, tr = R.meta.order || 0;
+    const [first, second] = tl > tr ? [ordL, ordR] : tr > tl ? [ordR, ordL] : (cmp(ordL, ordR) >= 0 ? [ordL, ordR] : [ordR, ordL]);
+    M.order = Math.max(tl, tr);
+    const order = [...new Set([...first, ...second])].filter(id => alive.has(id));
+    const categories = order.map(id => alive.get(id));
+    // 칸
+    const keys = new Set([...Object.keys(L.meta.cells), ...Object.keys(R.meta.cells)]);
+    [L, R].forEach(S => Object.entries(S.state.snapshots).forEach(([d, sn]) => Object.keys(sn).forEach(c => keys.add(d + '|' + c))));
+    const snapshots = {};
+    keys.forEach(k => {
+      const [d, c] = k.split('|');
+      const tl = L.meta.cells[k] || 0, tr = R.meta.cells[k] || 0;
+      const vl = L.state.snapshots[d]?.[c], vr = R.state.snapshots[d]?.[c];
+      const v = tl > tr ? vl : tr > tl ? vr : (cmp(vl, vr) >= 0 ? vl : vr);
+      M.cells[k] = Math.max(tl, tr);
+      if(v === undefined || !alive.has(c)) return;
+      (snapshots[d] = snapshots[d] || {})[c] = v;
+    });
+    // 내용 없이 날짜만 있던 기록은 이쪽 기기에 있던 것만 유지
+    Object.keys(L.state.snapshots).forEach(d => { if(!snapshots[d] && !Object.keys(L.state.snapshots[d]).length) snapshots[d] = {}; });
+    return { state: { ...L.state, categories, snapshots }, meta: M };
+  }
+
+  /* --- 서버 --- */
+  function loadLib(){
+    if(window.mqtt) return Promise.resolve();
+    return LIBS.reduce((p, url) => p.catch(() => new Promise((ok, bad) => {
+      const sc = document.createElement('script');
+      sc.src = url; sc.onload = () => (window.mqtt ? ok() : bad()); sc.onerror = bad;
+      document.head.append(sc);
+    })), Promise.reject());
+  }
+  const docNow = () => ({ v: 1, at: Date.now(), state: { categories: state.categories, snapshots: state.snapshots }, meta });
+  function schedulePub(ms = 700){ clearTimeout(pubT); pubT = setTimeout(publish, ms); }
+  async function publish(){
+    if(!cfg || !key || !clients.some(c => c.connected)) return;
+    const d = docNow();
+    const sig = canon([d.state, d.meta]);
+    if(sig === lastPub) return;
+    const payload = await seal(d);
+    clients.forEach(c => { if(c.connected) c.publish(topic, payload, { qos: 1, retain: true }); });
+    lastPub = sig;
+    lastSync = Date.now(); setStatus('on');
+  }
+  function busy(){
+    const a = document.activeElement;
+    return (a && (a.classList.contains('inline-in') || a.id === 'newName' || a.id === 'newAmt')) || reorder || rowDrag;
+  }
+  async function onRemote(text){
+    if(!text) return;
+    let doc;
+    try{ doc = await open(text); }catch(e){ setStatus('err', '서버의 기록을 열 수 없어요. 연결 코드를 확인해 주세요'); return; }
+    if(!doc || !doc.state || !doc.meta) return;
+    if(busy()){ pending = text; setTimeout(() => { if(pending === text){ pending = null; onRemote(text); } }, 1200); return; }
+    const before = canon([state.categories, state.snapshots]);
+    const m = merge({ state: { categories: state.categories, snapshots: state.snapshots }, meta }, { state: doc.state, meta: doc.meta });
+    meta = m.meta; lsSet(SYNC_META, JSON.stringify(meta));
+    const after = canon([m.state.categories, m.state.snapshots]);
+    if(after !== before){
+      state.categories = m.state.categories; state.snapshots = m.state.snapshots;
+      prev = clone(state);
+      save();
+      if(view.point && !state.snapshots[view.point]) view.point = null;
+      renderSummary(); renderChart(); refreshCalAmounts(); renderDay(0); renderBackupNag();
+      if(uiReady) snack('다른 기기의 기록을 맞췄어요');
+    }
+    lastPub = canon([doc.state, doc.meta]);
+    lastSync = Date.now(); setStatus('on');
+    // 이쪽에만 있던 기록이 있으면 합친 결과를 다시 올림
+    if(canon([{ categories: state.categories, snapshots: state.snapshots }, meta]) !== lastPub) schedulePub(300);
+  }
+  async function connect(){
+    disconnect(true);
+    if(!cfg) return;
+    setStatus('wait');
+    try{ await prepKey(cfg.code); await loadLib(); }
+    catch(e){ setStatus('err', '연결하지 못했어요. 인터넷 연결을 확인해 주세요'); return; }
+    let got = false;
+    clients = BROKERS.map(url => {
+      const c = window.mqtt.connect(url, { clientId: 'as_' + cfg.dev + '_' + Math.random().toString(36).slice(2, 6), clean: true,
+        keepalive: 30, reconnectPeriod: 4000, connectTimeout: 8000 });
+      c.on('connect', () => {
+        c.subscribe(topic, { qos: 1 });
+        setStatus('on');
+        // 서버에 보관본이 없으면(처음 연결한 기기) 이쪽 기록을 올림
+        clearTimeout(firstT); firstT = setTimeout(() => { if(!got){ lastPub = ''; publish(); } }, 3500);
+      });
+      c.on('message', (t, buf) => { got = true; onRemote(buf.toString()); });
+      c.on('offline', () => { if(!clients.some(x => x.connected)) setStatus('wait'); });
+      c.on('error', () => {});
+      return c;
+    });
+  }
+  function disconnect(keep){
+    clearTimeout(pubT); clearTimeout(firstT);
+    clients.forEach(c => { try{ c.end(true); }catch(e){} });
+    clients = [];
+    if(!keep) setStatus('off');
+  }
+
+  /* --- 화면 --- */
+  let errMsg = '';
+  function setStatus(s, msg){
+    status = s; errMsg = msg || '';
+    document.documentElement.classList.toggle('sync-on', s === 'on');
+    document.documentElement.classList.toggle('sync-err', s === 'err');
+    $('syncLabel').textContent = s === 'off' ? '기기 연결' : '연결됨';
+    if($('syncSheet').classList.contains('show')) paint();
+  }
+  const ago = t => { const s = (Date.now() - t) / 1000; return s < 60 ? '방금' : s < 3600 ? `${Math.floor(s / 60)}분 전` : s < 86400 ? `${Math.floor(s / 3600)}시간 전` : `${Math.floor(s / 86400)}일 전`; };
+  let mode = 'off';
+  function paint(){
+    const bg = $('syncSheet'), act = $('syncActions');
+    mode = cfg ? 'on' : mode === 'join' ? 'join' : 'off';
+    bg.dataset.mode = mode;
+    if(mode === 'on'){
+      $('syncHint').textContent = '다른 기기의 ‘기기 연결 → 코드 입력’에 이 코드를 넣으면 기록이 자동으로 맞춰져요. 코드는 기록을 여는 열쇠라 다른 사람에게 알려 주지 마세요.';
+      $('syncCode').textContent = cfg.code;
+      $('syncStatus').textContent = status === 'err' ? errMsg : status === 'on' ? (lastSync ? `연결됨, 마지막으로 맞춘 때: ${ago(lastSync)}` : '연결됨') : '서버에 연결하는 중…';
+      act.innerHTML = '<button class="btn line" data-k="off">연결 끊기</button><button class="btn solid" data-k="copy">코드 복사</button>';
+    }else if(mode === 'join'){
+      $('syncHint').textContent = '다른 기기에 나온 연결 코드 16자리를 입력하세요. 이 기기의 기록과 합쳐지고, 지워지는 기록은 없어요.';
+      $('syncStatus').textContent = '';
+      act.innerHTML = '<button class="btn line" data-k="back">뒤로</button><button class="btn solid" data-k="join">연결</button>';
+    }else{
+      $('syncHint').textContent = '같은 연결 코드를 넣은 기기끼리 기록이 자동으로 맞춰져요. 기록은 이 기기에서 암호화한 뒤에만 서버에 올라가서, 코드가 없으면 아무도 볼 수 없어요.';
+      $('syncStatus').textContent = '';
+      act.innerHTML = '<button class="btn line" data-k="enter">코드 입력</button><button class="btn solid" data-k="new">새 코드 만들기</button>';
+    }
+    if(bg.classList.contains('show')) requestAnimationFrame(liftSnacks); // 판 높이가 바뀌면 알림도 다시 비켜 줌
+  }
+  function start(code){
+    cfg = { code, dev: Math.random().toString(36).slice(2, 8) };
+    lsSet(SYNC_CFG, JSON.stringify(cfg));
+    baseline();
+    prev = clone(state);
+    lastSync = 0;
+    connect();
+    paint();
+  }
+  $('syncActions').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-k]'); if(!b) return;
+    const k = b.dataset.k;
+    if(k === 'new'){ start(newCode()); haptic(); }
+    else if(k === 'enter'){ mode = 'join'; paint(); $('syncInput').value = ''; setTimeout(() => $('syncInput').focus(), 50); }
+    else if(k === 'back'){ mode = 'off'; paint(); }
+    else if(k === 'join'){
+      const c = normCode($('syncInput').value);
+      if(!c){ $('syncStatus').textContent = '코드 16자리를 확인해 주세요'; return; }
+      $('syncInput').blur(); start(c); haptic();
+    }
+    else if(k === 'copy'){
+      try{ await navigator.clipboard.writeText(cfg.code); snack('연결 코드를 복사했어요'); }catch(err){ snack('코드를 길게 눌러 복사해 주세요'); }
+    }
+    else if(k === 'off'){
+      if(!await ask('이 기기의 연결을 끊을까요?\n이 기기의 기록은 그대로 남아요. 다시 연결하려면 연결 코드가 필요해요.', '연결 끊기')) return;
+      disconnect(); cfg = null; meta = null; lsSet(SYNC_CFG, ''); lsSet(SYNC_META, ''); mode = 'off'; paint();
+      snack('연결을 끊었어요');
+    }
+  });
+  $('syncInput').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); $('syncActions').querySelector('[data-k="join"]')?.click(); } });
+  $('btnSync').onclick = () => { if(!cfg) mode = 'off'; paint(); openSheet('syncSheet'); };
+
+  function init(){
+    if(!prev) prev = clone(state);
+    if(cfg && cfg.code){
+      if(!meta) baseline();
+      connect();
+    }else{ cfg = null; }
+    // 다시 화면에 돌아오면 바로 다시 붙고 맞춤 (아이폰은 백그라운드에서 연결이 끊김)
+    document.addEventListener('visibilitychange', () => {
+      if(document.visibilityState === 'visible' && cfg && !clients.some(c => c.connected)) connect();
+    });
+    addEventListener('online', () => { if(cfg) connect(); });
+  }
+  function prime(){ prev = clone(state); }
+  return { init, prime, track, merge, get status(){ return status; } };
+})();
 
 /* ---------- 리퀴드 글래스 렌더러 (WebGL2) ----------
    바탕의 빛 번짐과 각 유리판을 셰이더로 직접 그림.
@@ -2992,6 +3328,7 @@ if('serviceWorker' in navigator && location.protocol !== 'file:'){
 
 /* ---------- 시작 ---------- */
 let state = load();
+Sync.prime();
 if(consolidate()) save();
 autoCarry();
 const now0 = new Date();
@@ -3008,6 +3345,7 @@ renderDay(0);
 renderBackupNag();
 uiReady = true;
 Glass.refresh();
+Sync.init();
 // 켜 둔 채로 날짜가 바뀐 뒤 다시 보면: 오늘 이어받기 + 오늘로 이동
 document.addEventListener('visibilitychange', () => {
   if(document.visibilityState !== 'visible') return;
