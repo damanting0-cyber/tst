@@ -6,7 +6,7 @@
 <meta name="format-detection" content="telephone=no, date=no">
 <meta name="theme-color" content="#000000">
 <title>내 재산 변화</title>
-<meta name="build" content="20261211160237">
+<meta name="build" content="20261211161731">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="내 재산">
@@ -546,6 +546,9 @@ html,body{background:#000}
 .item.lifted .item-fg{background:#fff; color:#000; box-shadow:none}
 .sync-code,.sync-in,textarea{background:#1c1c1f}
 #editSheet .sec{background:none; box-shadow:none}
+/* 상세 재산은 날짜를 길게 눌러야만 보임: 화면에서는 숨김 (편집 판 안에서만 보임) */
+main.page > #daySec, main.page > .sec[aria-hidden="true"]{display:none}
+.hold-hint{margin:14px 0 6px; text-align:center; font-size:12.5px; color:var(--ink3); letter-spacing:-.01em}
 </style>
 </head>
 <body>
@@ -591,6 +594,8 @@ html,body{background:#000}
     <div class="week"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
     <div id="calClip"><div id="calPages"></div></div>
   </section>
+
+  <p class="hold-hint">날짜를 길게 누르면 상세 재산이 보여요</p>
 
   <!-- 고른 날의 기록 (날짜를 길게 누르면 이 구역이 통째로 편집 판으로 올라감) -->
   <section class="sec" id="daySec">
