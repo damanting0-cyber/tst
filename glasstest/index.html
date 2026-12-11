@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>유리 효과 시험</title>
+<style>
+html,body{margin:0;background:#000;color:#fff;font-family:-apple-system,system-ui,sans-serif}
+.bg{min-height:300vh;padding:40px 20px;
+  background:
+    repeating-linear-gradient(90deg,rgba(255,255,255,.9) 0 3px,transparent 3px 28px),
+    linear-gradient(160deg,#ff5f6d,#ffc371 25%,#47e5bc 50%,#3a7bd5 75%,#a445b2);}
+.bg p{font-size:44px;font-weight:800;line-height:1.15;margin:0 0 28px;color:#111;mix-blend-mode:normal}
+.note{position:fixed;left:0;right:0;bottom:0;padding:14px 18px calc(14px + env(safe-area-inset-bottom));
+  background:#000;font-size:15px;line-height:1.5;z-index:5}
+.glass{position:fixed;left:50%;top:38%;width:200px;height:200px;margin:-100px 0 0 -100px;border-radius:50%;
+  background:rgba(255,255,255,.06);
+  box-shadow:0 0 0 1.5px rgba(255,255,255,.7),inset 0 0 18px rgba(255,255,255,.35),0 16px 32px rgba(0,0,0,.25);
+  backdrop-filter:url(#lens);-webkit-backdrop-filter:url(#lens);touch-action:none;z-index:4}
+</style></head><body>
+<div class="bg">
+<p>유리 효과 시험</p><p>원 안의 줄무늬가 휘어 보이나요?</p><p>원을 끌거나 화면을 스크롤해 보세요</p>
+<p>가나다라마바사 아자차카타파하</p><p>0123456789</p><p>내 재산 변화</p><p>줄무늬 줄무늬 줄무늬</p><p>끝</p>
+</div>
+<div class="glass" id="g"></div>
+<div class="note"><b>휘어 보이면</b> 이 기기에서 효과가 됩니다.<br><b>줄무늬가 곧게 그대로면</b> 이 브라우저는 굴절을 지원하지 않습니다.</div>
+<svg width="0" height="0" style="position:absolute">
+  <filter id="lens" x="0" y="0" width="200" height="200" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+    <feImage id="map" x="0" y="0" width="200" height="200" result="m"/>
+    <feDisplacementMap in="SourceGraphic" in2="m" scale="70" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+<script>
+// 볼록렌즈 모양 변위 지도: 가장자리로 갈수록 강하게 안쪽으로 당김
+const S=200,c=document.createElement('canvas');c.width=c.height=S;
+const x=c.getContext('2d'),im=x.createImageData(S,S),R=S/2;
+for(let j=0;j<S;j++)for(let i=0;i<S;i++){
+  const dx=i+.5-R,dy=j+.5-R,d=Math.hypot(dx,dy),r=d/R,o=(j*S+i)*4;
+  let k=0; if(r<1&&d>0){k=Math.pow(r,3)}
+  const ux=d?dx/d:0,uy=d?dy/d:0;
+  im.data[o]=128+ux*k*127;im.data[o+1]=128+uy*k*127;im.data[o+2]=128;im.data[o+3]=255;
+}
+x.putImageData(im,0,0);
+const u=c.toDataURL(),m=document.getElementById('map');
+m.setAttribute('href',u);m.setAttributeNS('http://www.w3.org/1999/xlink','xlink:href',u);
+// 끌기
+const g=document.getElementById('g');let s=null;
+g.addEventListener('pointerdown',e=>{s={x:e.clientX-g.offsetLeft,y:e.clientY-g.offsetTop};g.setPointerCapture(e.pointerId)});
+g.addEventListener('pointermove',e=>{if(!s)return;g.style.left=(e.clientX-s.x)+'px';g.style.top=(e.clientY-s.y)+'px'});
+g.addEventListener('pointerup',()=>s=null);
+</script>
+</body></html>
