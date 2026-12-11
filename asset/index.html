@@ -6,7 +6,7 @@
 <meta name="format-detection" content="telephone=no, date=no">
 <meta name="theme-color" content="#000000">
 <title>내 재산 변화</title>
-<meta name="build" content="20261211161731">
+<meta name="build" content="20261211162110">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="내 재산">
@@ -595,7 +595,7 @@ main.page > #daySec, main.page > .sec[aria-hidden="true"]{display:none}
     <div id="calClip"><div id="calPages"></div></div>
   </section>
 
-  <p class="hold-hint">날짜를 길게 누르면 상세 재산이 보여요</p>
+  <p class="hold-hint">고른 날짜를 한 번 더 누르면 상세 재산이 보여요</p>
 
   <!-- 고른 날의 기록 (날짜를 길게 누르면 이 구역이 통째로 편집 판으로 올라감) -->
   <section class="sec" id="daySec">
@@ -2472,7 +2472,8 @@ calPages.addEventListener('click', e => {
   if(calBusy || performance.now() - calSuppressAt < 300) return;
   const b = e.target.closest('button[data-date]');
   if(!b) return;
-  if(b.dataset.date !== view.selected) haptic();
+  if(b.dataset.date === view.selected){ haptic(); openEditor(b.dataset.date); return; } // 이미 고른 날을 한 번 더 누르면 편집
+  haptic();
   selectDate(b.dataset.date);
 });
 $('calPrev').onclick = () => calGo(monthShift(view.month, -1));
