@@ -18,7 +18,7 @@ h1{font:600 clamp(26px,5vw,40px)/1.05 "Space Grotesk","Noto Sans KR",sans-serif;
 header{padding:18px 16px 10px;max-width:900px;width:100%;margin:0 auto;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
 header p{margin:4px 0 0;color:var(--mute);font-size:14px}
 button,input,select,textarea{font:inherit;color:inherit}
-button{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+button{min-height:44px;padding:0 16px;white-space:nowrap;border-radius:12px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
 button.hot{background:var(--hot);border-color:var(--hot);color:#fff;font-weight:700}
 button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:3px solid var(--hot);outline-offset:2px}
@@ -53,6 +53,9 @@ form#ask textarea{resize:none;max-height:40vh;min-height:48px}
 @keyframes b{50%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.cursor::after{animation:none}}
 code{overflow-wrap:anywhere;font-size:14px}
+#relay ol{margin:6px 0;padding-left:22px;font-size:14px}
+#relay textarea{font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;height:160px;margin-top:8px}
+
 </style>
 </head>
 <body>
@@ -96,6 +99,18 @@ code{overflow-wrap:anywhere;font-size:14px}
         <button type="button" id="reset">설정 기본값</button>
       </div>
       <p class="note" id="testOut">연결 확인은 키 없이 요청을 하나 보내 이 브라우저에서 API를 부를 수 있는지 봐요. 호출 횟수는 거의 쓰지 않아요.</p>
+      <details id="relay" style="margin:10px 0 12px">
+        <summary style="cursor:pointer;min-height:44px;display:flex;align-items:center">연결이 막힐 때: 중계 서버 만들기 (무료, 5분)</summary>
+        <p class="note" style="margin-top:0">EXAONE 서버는 웹페이지에서 바로 부르는 요청을 받지 않아요. Cloudflare Worker 하나를 중간에 두면 돼요. 폰 브라우저로도 할 수 있어요.</p>
+        <ol>
+          <li>dash.cloudflare.com에 로그인하고 Workers &amp; Pages에서 새 Worker를 만들어 배포해요.</li>
+          <li>코드 편집을 눌러 원래 코드를 지우고, 아래 코드를 붙여 넣은 뒤 다시 배포해요.</li>
+          <li>나온 주소(…workers.dev) 끝에 /v1을 붙여 위의 API 주소 칸에 넣어요.</li>
+        </ol>
+        <button type="button" id="copyWorker">중계 코드 복사</button>
+        <textarea id="workerCode" readonly spellcheck="false"></textarea>
+        <p class="note">이 중계 서버는 키를 저장하지 않고, 페이지가 보낸 키를 EXAONE에 그대로 넘겨요.</p>
+      </details>
     </div>
   </details>
 
@@ -107,6 +122,37 @@ code{overflow-wrap:anywhere;font-size:14px}
   </form>
 </main>
 
+<script type="text/plain" id="workerSrc">// EXAONE 중계 서버 (Cloudflare Worker) — 브라우저에서 api.exaone.ai를 바로 못 부를 때만 쓰세요.
+// 키는 저장하지 않고, 페이지가 보낸 Authorization 헤더를 그대로 EXAONE에 넘깁니다.
+// 배포 뒤 페이지 설정의 "API 주소"를 https://<워커이름>.<계정>.workers.dev/v1 로 바꾸면 됩니다.
+const UPSTREAM = 'https://api.exaone.ai';
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+  'Access-Control-Expose-Headers': 'x-day-rate-limit-remaining, x-minute-rate-limit-remaining, retry-after',
+};
+export default {
+  async fetch(req) {
+    if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
+    const u = new URL(req.url);
+    if (req.method !== 'POST' || u.pathname !== '/v1/chat/completions') {
+      return new Response('Not found', { status: 404, headers: CORS });
+    }
+    const r = await fetch(UPSTREAM + u.pathname, {
+      method: 'POST',
+      headers: {
+        'Authorization': req.headers.get('Authorization') || '',
+        'Content-Type': 'application/json',
+      },
+      body: await req.text(),
+    });
+    const h = new Headers(r.headers);
+    for (const [k, v] of Object.entries(CORS)) h.set(k, v);
+    return new Response(r.body, { status: r.status, headers: h });
+  },
+};
+</script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -211,7 +257,7 @@ async function send(text){
     if(!b.ans.textContent)b.ans.textContent='(빈 답변이에요. 최대 토큰이 너무 작으면 생각만 하다 끝날 수 있어요.)';
   }catch(e){
     if(e.name==='AbortError'){finish(b,null,res,performance.now()-t0);b.ans.textContent+=(b.ans.textContent?'\n':'')+'(멈춤)';if(b.ans.textContent.trim()!=='(멈춤)')history.push({role:'assistant',content:b.ans.textContent});else history.pop()}
-    else{b.el.remove();history.pop();addErr(e.name==="TypeError"?`<b>연결 실패</b><br>${esc(NETERR)}`:`<b>오류</b><br>${esc(e.message)}`)}
+    else{b.el.remove();history.pop();($('relay').open=e.name==="TypeError"||$('relay').open),addErr(e.name==="TypeError"?`<b>연결 실패</b><br>${esc(NETERR)} 설정의 \"연결이 막힐 때\"를 열어 보세요.`:`<b>오류</b><br>${esc(e.message)}`)}
   }finally{busy=null;setBusy(false);scrollEnd()}
 }
 function setBusy(on){$('send').textContent=on?'멈추기':'보내기';$('send').classList.toggle('hot',!on)}
@@ -221,7 +267,7 @@ async function test(){
   try{
     const r=await fetch(url(),{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer test-no-key'},body:'{}'});
     o.innerHTML=`<b>이 브라우저에서 API에 닿았어요 (응답 ${r.status}).</b> 키 없이 보낸 시험 요청이라 오류 응답이 정상이에요. 이제 키를 넣고 대화해 보세요.`;
-  }catch(e){o.innerHTML=`<b>닿지 못했어요.</b> ${esc(NETERR)}`}
+  }catch(e){o.innerHTML=`<b>닿지 못했어요.</b> ${esc(NETERR)}`;$('relay').open=true}
 }
 
 $('ask').addEventListener('submit',e=>{e.preventDefault();if(busy){busy.abort();return}const t=$('q').value.trim();if(!t)return;$('q').value='';fit();send(t)});
@@ -240,6 +286,10 @@ $('stream').addEventListener('change',saveSettings);$('effort').addEventListener
 $('reset').addEventListener('click',()=>{store.del(SK);loadSettings()});
 $('newChat').addEventListener('click',()=>{if(busy)busy.abort();history=[];empty()});
 $('test').addEventListener('click',test);
+$('workerCode').value=$('workerSrc').textContent;
+$('copyWorker').addEventListener('click',()=>{const t=$('workerCode');const done=()=>{$('copyWorker').textContent='복사됨'};
+  if(navigator.clipboard)navigator.clipboard.writeText(t.value).then(done,()=>{t.select();$('copyWorker').textContent='위 칸을 길게 눌러 복사'});else{t.select()}});
+
 
 loadSettings();empty();
 if(!$('key').value)$('setBox').open=true;
