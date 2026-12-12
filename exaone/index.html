@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EXAONE 놀이터</title>
+<meta name="description" content="K-EXAONE API 키를 넣고 바로 대화해 보는 가벼운 채팅 페이지">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#dff1f7,#06222e);--panel:light-dark(#ffffff,#0c3141);--ink:light-dark(#06222e,#e6f4f8);
+--mute:light-dark(#4a6773,#9dbcc7);--line:light-dark(#b9dbe6,#1d4b5c);--hot:#ff2e7e;--me:light-dark(#06222e,#e6f4f8);--meink:light-dark(#ffffff,#06222e)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+h1{font:600 clamp(26px,5vw,40px)/1.05 "Space Grotesk","Noto Sans KR",sans-serif;margin:0}
+header{padding:18px 16px 10px;max-width:900px;width:100%;margin:0 auto;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header p{margin:4px 0 0;color:var(--mute);font-size:14px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+button.hot{background:var(--hot);border-color:var(--hot);color:#fff;font-weight:700}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+input,select,textarea{font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:10px 12px;width:100%}
+label{font-size:14px;color:var(--mute);display:block;margin-bottom:4px}
+main{flex:1;max-width:900px;width:100%;margin:0 auto;padding:0 16px;display:flex;flex-direction:column;gap:12px}
+details.box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:4px 14px}
+details.box>summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:500}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;padding:6px 0 14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>input{flex:1 1 220px}
+.note{font-size:13px;color:var(--mute);margin:6px 0 0}
+.dot{width:10px;height:10px;border-radius:50%;background:#9aa;flex:none}
+.dot.on{background:#16b46a}
+#log{flex:1;display:flex;flex-direction:column;gap:14px;padding:8px 0 16px;min-height:40vh}
+.msg{max-width:min(720px,92%);padding:12px 14px;border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.user{align-self:flex-end;background:var(--me);color:var(--meink);border-bottom-right-radius:4px}
+.msg.bot{align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-bottom-left-radius:4px}
+.msg.err{align-self:stretch;max-width:none;background:light-dark(#ffe3ee,#3a0f22);border:1px solid var(--hot);white-space:normal}
+.msg details{margin:0 0 8px;font-size:14px;color:var(--mute)}
+.msg details summary{cursor:pointer}
+.msg details div{white-space:pre-wrap;margin-top:6px;max-height:260px;overflow:auto}
+.meta{font-size:12px;color:var(--mute);margin-top:6px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.meta button{min-height:32px;padding:0 10px;font-size:12px;border-radius:8px}
+.empty{color:var(--mute);text-align:center;margin:auto;padding:24px}
+.empty b{display:block;font:600 22px/1.2 "Space Grotesk","Noto Sans KR",sans-serif;color:var(--ink);margin-bottom:6px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:14px}
+.chips button{min-height:40px;font-size:14px}
+form#ask{position:sticky;bottom:0;background:var(--bg);padding:10px 0 max(12px,env(safe-area-inset-bottom));display:flex;gap:8px;align-items:flex-end}
+form#ask textarea{resize:none;max-height:40vh;min-height:48px}
+.cursor::after{content:"▍";animation:b 1s steps(2) infinite;color:var(--hot)}
+@keyframes b{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.cursor::after{animation:none}}
+code{overflow-wrap:anywhere;font-size:14px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>EXAONE 놀이터</h1>
+    <p>API 키를 넣고 K-EXAONE과 바로 대화해 보세요.</p>
+  </div>
+  <div class="row">
+    <span class="dot" id="keyDot"></span><span id="keyState" style="font-size:14px;color:var(--mute)">키 없음</span>
+    <button type="button" id="newChat">새 대화</button>
+  </div>
+</header>
+<main>
+  <details class="box" id="setBox">
+    <summary>⚙ 키와 설정</summary>
+    <div>
+      <label for="key">API 키</label>
+      <div class="row">
+        <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="여기에 API 키를 붙여 넣으세요">
+        <button type="button" id="showKey">보기</button>
+        <button type="button" id="clearKey">키 지우기</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--ink)"><input id="remember" type="checkbox" style="width:22px;height:22px"> 이 브라우저에 키 기억하기</label>
+      </div>
+      <p class="note">키는 이 브라우저 안에만 있고, API 주소로 보내는 요청 말고는 어디에도 보내지 않아요. 기억하기를 끄면 탭을 닫을 때 사라져요.</p>
+      <div class="grid">
+        <div><label for="base">API 주소</label><input id="base" spellcheck="false"></div>
+        <div><label for="model">모델 이름</label><input id="model" list="models" spellcheck="false"><datalist id="models"><option value="k-exaone"><option value="k-exaone_v2.5"></datalist></div>
+        <div><label for="effort">생각 깊이 (reasoning_effort)</label>
+          <select id="effort"><option value="low">low · 빠름</option><option value="high">high</option><option value="max">max · 가장 깊게</option><option value="">보내지 않음</option></select></div>
+        <div><label for="temp">온도 <span id="tempV"></span></label><input id="temp" type="range" min="0" max="2" step="0.1" style="padding:0;min-height:44px"></div>
+        <div><label for="topp">top_p <span id="toppV"></span></label><input id="topp" type="range" min="0" max="1" step="0.05" style="padding:0;min-height:44px"></div>
+        <div><label for="maxTok">최대 토큰 (생각 포함, 비우면 기본값)</label><input id="maxTok" type="number" min="1" inputmode="numeric" placeholder="예: 4096"></div>
+      </div>
+      <div><label for="sys">시스템 프롬프트 (선택)</label><textarea id="sys" rows="2" placeholder="예: 너는 친절한 한국어 비서야. 짧게 답해."></textarea></div>
+      <div class="row" style="margin:12px 0 6px">
+        <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--ink)"><input id="stream" type="checkbox" style="width:22px;height:22px"> 글자가 나오는 대로 보기 (스트리밍)</label>
+        <button type="button" id="test">연결 확인</button>
+        <button type="button" id="reset">설정 기본값</button>
+      </div>
+      <p class="note" id="testOut">연결 확인은 키 없이 요청을 하나 보내 이 브라우저에서 API를 부를 수 있는지 봐요. 호출 횟수는 거의 쓰지 않아요.</p>
+    </div>
+  </details>
+
+  <div id="log"></div>
+
+  <form id="ask" autocomplete="off">
+    <textarea id="q" rows="1" placeholder="메시지를 입력하세요 (Enter 보내기, Shift+Enter 줄바꿈)"></textarea>
+    <button type="submit" class="hot" id="send">보내기</button>
+  </form>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const DEF={base:'https://api.exaone.ai/v1',model:'k-exaone',effort:'low',temp:1.0,topp:0.95,maxTok:'',sys:'',stream:true};
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}},
+  sget(k){try{return sessionStorage.getItem(k)}catch(e){return null}},sset(k,v){try{sessionStorage.setItem(k,v)}catch(e){}},sdel(k){try{sessionStorage.removeItem(k)}catch(e){}}};
+const SK='exaone.settings',KK='exaone.key';
+let history=[];let busy=null;
+
+function loadSettings(){
+  let s={};try{s=JSON.parse(store.get(SK)||'{}')}catch(e){}
+  s={...DEF,...s};
+  $('base').value=s.base;$('model').value=s.model;$('effort').value=s.effort;$('temp').value=s.temp;$('topp').value=s.topp;
+  $('maxTok').value=s.maxTok;$('sys').value=s.sys;$('stream').checked=!!s.stream;
+  const k=store.get(KK);if(k){$('key').value=k;$('remember').checked=true}else{$('key').value=store.sget(KK)||''}
+  syncLabels();keyUI();
+}
+function saveSettings(){
+  store.set(SK,JSON.stringify({base:$('base').value.trim(),model:$('model').value.trim(),effort:$('effort').value,temp:+$('temp').value,topp:+$('topp').value,maxTok:$('maxTok').value,sys:$('sys').value,stream:$('stream').checked}));
+}
+function saveKey(){
+  const k=$('key').value.trim();
+  if($('remember').checked){store.set(KK,k);store.sdel(KK)}else{store.del(KK);k?store.sset(KK,k):store.sdel(KK)}
+  if(!k){store.del(KK);store.sdel(KK)}
+  keyUI();
+}
+function keyUI(){const has=!!$('key').value.trim();$('keyDot').classList.toggle('on',has);$('keyState').textContent=has?'키 있음':'키 없음'}
+function syncLabels(){$('tempV').textContent=(+$('temp').value).toFixed(1);$('toppV').textContent=(+$('topp').value).toFixed(2)}
+function url(){let b=$('base').value.trim().replace(/\/+$/,'');if(!/\/chat\/completions$/.test(b))b+='/chat/completions';return b}
+
+const ERR={400:'요청 형식이 맞지 않아요. 모델 이름이나 최대 토큰 값을 확인해 주세요.',401:'API 키가 없거나 맞지 않아요. 키를 다시 붙여 넣거나, 만료(발급 후 30일)됐는지 확인해 주세요.',
+  404:'API 주소나 모델을 찾지 못했어요. 설정의 API 주소와 모델 이름을 확인해 주세요.',422:'입력이 비어 있거나 형식이 맞지 않아요.',429:'호출 한도를 넘었어요. 잠시 뒤에 다시 보내 주세요.',500:'EXAONE 서버 쪽에 문제가 생겼어요. 잠시 뒤에 다시 해 주세요.'};
+const NETERR='API에 닿지 못했어요. 인터넷 연결이 괜찮다면, EXAONE 서버가 브라우저에서 직접 부르는 것을 막고 있을(CORS) 가능성이 커요. 이 경우 API 주소를 작은 중계 서버(예: Cloudflare Worker) 주소로 바꾸면 쓸 수 있어요.';
+
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function scrollEnd(){window.scrollTo({top:document.body.scrollHeight})}
+function empty(){
+  $('log').innerHTML=`<div class="empty"><b>무엇이든 물어보세요</b>설정에서 키를 넣은 뒤 아래에 입력하면 돼요.<div class="chips">${['한국 전통 명절 세 가지를 짧게 소개해 줘','관리회계와 재무회계 차이를 표로 정리해 줘','회의 일정 변경 안내 문자를 정중하게 써 줘'].map(t=>`<button type="button" data-q="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>`;
+}
+function addUser(t){if($('log').querySelector('.empty'))$('log').innerHTML='';const d=document.createElement('div');d.className='msg user';d.textContent=t;$('log').append(d);scrollEnd()}
+function addErr(html){const d=document.createElement('div');d.className='msg err';d.innerHTML=html;$('log').append(d);scrollEnd()}
+function addBot(){
+  const d=document.createElement('div');d.className='msg bot';
+  d.innerHTML='<details hidden><summary>생각 과정 보기</summary><div class="th"></div></details><div class="ans cursor"></div><div class="meta"></div>';
+  $('log').append(d);scrollEnd();
+  return {el:d,th:d.querySelector('.th'),det:d.querySelector('details'),ans:d.querySelector('.ans'),meta:d.querySelector('.meta')};
+}
+function errText(status,body){
+  let m='';try{const j=JSON.parse(body);m=j.description||j.message||(j.error&&(j.error.message||j.error))||j.detail||''}catch(e){m=(body||'').slice(0,300)}
+  if(typeof m!=='string')m=JSON.stringify(m);
+  return `<b>오류 ${status}</b><br>${esc(ERR[status]||'요청이 실패했어요.')}${m?`<br><span class="note">서버 메시지: ${esc(m)}</span>`:''}`;
+}
+function finish(b,usage,res,ms){
+  b.ans.classList.remove('cursor');
+  b.ans.textContent=b.ans.textContent.replace(/^\s+/,'');
+  const parts=[`${(ms/1000).toFixed(1)}초`];
+  if(usage){if(usage.completion_tokens!=null)parts.push(`출력 ${usage.completion_tokens}토큰`);const r=usage.reasoning_tokens??usage.completion_tokens_details?.reasoning_tokens;if(r!=null)parts.push(`생각 ${r}`)}
+  const rem=res&&res.headers.get('x-day-rate-limit-remaining');if(rem!=null)parts.push(`오늘 남은 호출 ${rem}`);
+  b.meta.innerHTML=parts.map(esc).join(' · ')+' <button type="button" class="copy">복사</button>';
+}
+
+async function send(text){
+  const key=$('key').value.trim();
+  if(!key){$('setBox').open=true;$('key').focus();addErr('<b>API 키가 필요해요.</b> 위 설정에 키를 붙여 넣어 주세요.');return}
+  addUser(text);history.push({role:'user',content:text});
+  const msgs=[];const sys=$('sys').value.trim();if(sys)msgs.push({role:'system',content:sys});msgs.push(...history);
+  const stream=$('stream').checked;
+  const body={model:$('model').value.trim()||DEF.model,messages:msgs,temperature:+$('temp').value,top_p:+$('topp').value,stream};
+  if($('effort').value)body.reasoning_effort=$('effort').value;
+  const mt=parseInt($('maxTok').value,10);if(mt>0)body.max_tokens=mt;
+  if(stream)body.stream_options={include_usage:true};
+  const b=addBot();const ctl=new AbortController();busy=ctl;setBusy(true);const t0=performance.now();let res;
+  try{
+    res=await fetch(url(),{method:'POST',headers:{'Authorization':'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(body),signal:ctl.signal});
+    if(!res.ok){const t=await res.text();b.el.remove();history.pop();addErr(errText(res.status,t));return}
+    let usage=null;
+    if(stream&&res.body&&(res.headers.get('content-type')||'').includes('event-stream')){
+      const rd=res.body.getReader();const dec=new TextDecoder();let buf='',pend='';
+      const take=o=>{if(o.usage)usage=o.usage;const d=o.choices&&o.choices[0]&&o.choices[0].delta;if(!d)return;
+        if(d.reasoning_content){b.det.hidden=false;b.th.textContent+=d.reasoning_content}
+        if(d.content){b.ans.textContent+=d.content}};
+      outer:for(;;){
+        const {value,done}=await rd.read();if(done)break;
+        buf+=dec.decode(value,{stream:true});
+        let i;while((i=buf.indexOf('\n'))>=0){
+          let line=buf.slice(0,i).replace(/\r$/,'');buf=buf.slice(i+1);
+          if(!line.startsWith('data:'))continue;
+          const p=line.slice(5).trim();if(p==='[DONE]')break outer;
+          const s=pend+p;try{take(JSON.parse(s));pend=''}catch(e){pend=s}
+        }
+        scrollEnd();
+      }
+    }else{
+      const t=await res.text();let j;
+      try{j=JSON.parse(t)}catch(e){throw new Error('응답을 읽지 못했어요: '+t.slice(0,200))}
+      const m=j.choices&&j.choices[0]&&j.choices[0].message||{};
+      if(m.reasoning_content){b.det.hidden=false;b.th.textContent=m.reasoning_content}
+      b.ans.textContent=m.content||'';usage=j.usage;
+    }
+    finish(b,usage,res,performance.now()-t0);
+    history.push({role:'assistant',content:b.ans.textContent});
+    if(!b.ans.textContent)b.ans.textContent='(빈 답변이에요. 최대 토큰이 너무 작으면 생각만 하다 끝날 수 있어요.)';
+  }catch(e){
+    if(e.name==='AbortError'){finish(b,null,res,performance.now()-t0);b.ans.textContent+=(b.ans.textContent?'\n':'')+'(멈춤)';if(b.ans.textContent.trim()!=='(멈춤)')history.push({role:'assistant',content:b.ans.textContent});else history.pop()}
+    else{b.el.remove();history.pop();addErr(e.name==="TypeError"?`<b>연결 실패</b><br>${esc(NETERR)}`:`<b>오류</b><br>${esc(e.message)}`)}
+  }finally{busy=null;setBusy(false);scrollEnd()}
+}
+function setBusy(on){$('send').textContent=on?'멈추기':'보내기';$('send').classList.toggle('hot',!on)}
+
+async function test(){
+  const o=$('testOut');o.textContent='확인 중…';
+  try{
+    const r=await fetch(url(),{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer test-no-key'},body:'{}'});
+    o.innerHTML=`<b>이 브라우저에서 API에 닿았어요 (응답 ${r.status}).</b> 키 없이 보낸 시험 요청이라 오류 응답이 정상이에요. 이제 키를 넣고 대화해 보세요.`;
+  }catch(e){o.innerHTML=`<b>닿지 못했어요.</b> ${esc(NETERR)}`}
+}
+
+$('ask').addEventListener('submit',e=>{e.preventDefault();if(busy){busy.abort();return}const t=$('q').value.trim();if(!t)return;$('q').value='';fit();send(t)});
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('ask').requestSubmit()}});
+const fit=()=>{const q=$('q');q.style.height='auto';q.style.height=Math.min(q.scrollHeight+2,window.innerHeight*.4)+'px'};
+$('q').addEventListener('input',fit);
+$('log').addEventListener('click',e=>{
+  const c=e.target.closest('[data-q]');if(c){$('q').value=c.dataset.q;fit();$('q').focus();return}
+  const cp=e.target.closest('.copy');if(cp){const t=cp.closest('.msg').querySelector('.ans').textContent;navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>{cp.textContent='복사됨'},()=>{cp.textContent='복사 안 됨'})}
+});
+$('key').addEventListener('input',saveKey);$('remember').addEventListener('change',saveKey);
+$('showKey').addEventListener('click',()=>{const k=$('key');const s=k.type==='password';k.type=s?'text':'password';$('showKey').textContent=s?'숨기기':'보기'});
+$('clearKey').addEventListener('click',()=>{$('key').value='';$('remember').checked=false;saveKey()});
+['base','model','effort','temp','topp','maxTok','sys','stream'].forEach(id=>$(id).addEventListener('input',()=>{syncLabels();saveSettings()}));
+$('stream').addEventListener('change',saveSettings);$('effort').addEventListener('change',saveSettings);
+$('reset').addEventListener('click',()=>{store.del(SK);loadSettings()});
+$('newChat').addEventListener('click',()=>{if(busy)busy.abort();history=[];empty()});
+$('test').addEventListener('click',test);
+
+loadSettings();empty();
+if(!$('key').value)$('setBox').open=true;
+}
+</script>
+</body>
+</html>
