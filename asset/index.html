@@ -6,7 +6,7 @@
 <meta name="format-detection" content="telephone=no, date=no">
 <meta name="theme-color" content="#000000">
 <title>내 재산 변화</title>
-<meta name="build" content="20261211162110">
+<meta name="build" content="20261214004655">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="내 재산">
@@ -546,6 +546,15 @@ html,body{background:#000}
 .item.lifted .item-fg{background:#fff; color:#000; box-shadow:none}
 .sync-code,.sync-in,textarea{background:#1c1c1f}
 #editSheet .sec{background:none; box-shadow:none}
+
+/* 흐린 유리: 팝업·알림·하단 버튼은 뒤 내용이 뿌옇게 비침 (굴절 없이 사파리에서도 동작) */
+.sheet{background:rgba(30,30,34,.58); -webkit-backdrop-filter:blur(28px) saturate(170%); backdrop-filter:blur(28px) saturate(170%);
+  box-shadow:inset 0 .5px 0 rgba(255,255,255,.22), inset 0 0 0 .5px rgba(255,255,255,.08)}
+.snack{background:rgba(36,36,40,.6); -webkit-backdrop-filter:blur(24px) saturate(170%); backdrop-filter:blur(24px) saturate(170%);
+  box-shadow:inset 0 .5px 0 rgba(255,255,255,.22), inset 0 0 0 .5px rgba(255,255,255,.08), 0 10px 30px -10px rgba(0,0,0,.8)}
+.nag-in,.foot{background:rgba(26,26,30,.55); -webkit-backdrop-filter:blur(22px) saturate(160%); backdrop-filter:blur(22px) saturate(160%);
+  box-shadow:inset 0 .5px 0 rgba(255,255,255,.18), inset 0 0 0 .5px rgba(255,255,255,.07)}
+.sheet-bg{background:rgba(0,0,0,.35)}
 /* 상세 재산은 날짜를 길게 눌러야만 보임: 화면에서는 숨김 (편집 판 안에서만 보임) */
 main.page > #daySec, main.page > .sec[aria-hidden="true"]{display:none}
 .hold-hint{margin:14px 0 6px; text-align:center; font-size:12.5px; color:var(--ink3); letter-spacing:-.01em}
@@ -2214,6 +2223,10 @@ function setRange(range){
   view.range = range;
   view.anchor = null;
   syncSeg();
+  // 범위를 바꾸면 선택한 날짜를 새 범위 안에서 가장 최근 기록일로 옮김
+  const w = windowFor(activeAnchor());
+  const latest = w ? sortedDates().filter(d => d >= w.start && d <= w.end).pop() : null;
+  if(latest && latest !== view.selected) selectDate(latest);
   renderSummary();
   renderChart();
   wipeChart();
