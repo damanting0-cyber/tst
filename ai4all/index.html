@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>모두의 AI 서비스 소개 · 비공식 리디자인 시안</title>
+<meta name="description" content="모두의 AI 서비스 페이지를 더 읽기 쉽게 다시 디자인한 비공식 시안입니다. 공식 사이트가 아닙니다.">
+<style>
+:root{
+  --bg:#f6f7fb; --card:#fff; --ink:#14171f; --sub:#5b6270; --line:#e6e8ef;
+  --skt:#e8423f; --kakao:#f2b705; --kt:#12a888; --accent:#3b5bff;
+  --r:20px; --shadow:0 8px 30px rgba(20,23,31,.07);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:"Pretendard","Noto Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;background:var(--bg);color:var(--ink);line-height:1.65;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+
+/* 비공식 안내 띠 */
+.notice{background:#14171f;color:#e9ebf2;font-size:13px;text-align:center;padding:9px 16px}
+.notice a{color:#fff;text-decoration:underline;text-underline-offset:3px}
+
+header{position:sticky;top:0;z-index:20;background:rgba(246,247,251,.85);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.nav{display:flex;align-items:center;justify-content:space-between;height:60px}
+.brand{font-weight:800;font-size:18px;letter-spacing:-.02em}
+.brand i{font-style:normal;color:var(--accent)}
+.nav ul{display:flex;gap:6px;list-style:none}
+.nav ul a{display:block;padding:8px 14px;border-radius:999px;font-size:14px;color:var(--sub);font-weight:600}
+.nav ul a:hover{background:#eceef6;color:var(--ink)}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:12px 22px;border-radius:999px;font-weight:700;font-size:15px;background:var(--ink);color:#fff;transition:transform .15s,box-shadow .15s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(20,23,31,.2)}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.btn.sm{padding:9px 16px;font-size:14px}
+
+.hero{padding:84px 0 56px;text-align:center}
+.tag{display:inline-block;padding:6px 14px;border-radius:999px;background:#e8ecff;color:var(--accent);font-weight:700;font-size:13px}
+.hero h1{font-size:clamp(34px,6vw,60px);line-height:1.18;letter-spacing:-.035em;margin:22px 0 18px;font-weight:800}
+.hero h1 span{background:linear-gradient(90deg,var(--skt),var(--kakao),var(--kt));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:var(--sub);font-size:18px;max-width:560px;margin:0 auto 30px}
+.hero .cta{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.launch{margin-top:34px;display:inline-flex;gap:10px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:999px;padding:10px 18px;font-size:14px;color:var(--sub);box-shadow:var(--shadow)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--kt);box-shadow:0 0 0 4px rgba(18,168,136,.2)}
+
+section{padding:56px 0}
+.sec-h{margin-bottom:28px}
+.sec-h small{color:var(--accent);font-weight:800;font-size:13px;letter-spacing:.08em}
+.sec-h h2{font-size:clamp(26px,4vw,36px);letter-spacing:-.03em;margin-top:6px}
+.sec-h p{color:var(--sub);margin-top:8px}
+
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.card{background:var(--card);border-radius:var(--r);padding:28px;box-shadow:var(--shadow);border:1px solid var(--line);transition:transform .2s}
+.card:hover{transform:translateY(-4px)}
+.chip{display:inline-block;font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;color:#fff}
+.skt{--c:var(--skt)} .kakao{--c:var(--kakao)} .kt{--c:var(--kt)}
+.chip{background:var(--c)} .kakao .chip{color:#3a2d00}
+.card h3{font-size:26px;letter-spacing:-.03em;margin:16px 0 6px}
+.card p{color:var(--sub);font-size:15px}
+.card .more{display:inline-block;margin-top:18px;font-weight:700;font-size:14px;color:var(--c)}
+.kakao .more{color:#a37a00}
+
+.svc{background:var(--card);border-radius:28px;border:1px solid var(--line);box-shadow:var(--shadow);padding:40px;margin-bottom:22px;display:grid;grid-template-columns:1.1fr 1fr;gap:36px;scroll-margin-top:80px}
+.svc h3{font-size:32px;letter-spacing:-.03em;margin:14px 0 10px}
+.svc .lead{color:var(--sub);font-size:16px}
+.feat{margin-top:22px;display:grid;gap:10px}
+.feat div{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;background:var(--bg);border-radius:14px;font-size:14.5px}
+.feat b{min-width:44px;color:var(--c);font-size:13px;padding-top:1px}
+.kakao .feat b{color:#a37a00}
+.steps{margin-top:20px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:14px;font-weight:700}
+.steps span{padding:7px 12px;border-radius:999px;background:#fff;border:1px solid var(--line)}
+.steps em{font-style:normal;color:var(--sub)}
+.svc .row{margin-top:24px;display:flex;gap:10px;flex-wrap:wrap}
+
+.phone{background:linear-gradient(160deg,color-mix(in srgb,var(--c) 14%,#fff),#f3f4f9);border-radius:24px;padding:22px;display:flex;flex-direction:column;gap:10px;justify-content:center}
+.phone .lab{font-size:12px;color:var(--sub);font-weight:700;text-align:center;margin-bottom:6px}
+.msg{max-width:84%;padding:11px 15px;border-radius:18px;font-size:14px;line-height:1.5;box-shadow:0 2px 8px rgba(20,23,31,.06)}
+.me{align-self:flex-end;background:var(--ink);color:#fff;border-bottom-right-radius:6px}
+.ai{align-self:flex-start;background:#fff;border-bottom-left-radius:6px}
+
+.dl{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.dl .card h3{font-size:20px;margin:12px 0 4px}
+.dl .card p{font-size:14px}
+
+.final{background:var(--ink);color:#fff;border-radius:28px;text-align:center;padding:56px 24px}
+.final h2{font-size:clamp(24px,4vw,34px);letter-spacing:-.03em}
+.final p{color:#b9bfce;margin:10px 0 24px}
+.final .btn{background:#fff;color:var(--ink)}
+
+footer{padding:40px 0 60px;color:var(--sub);font-size:13px;text-align:center}
+footer p+p{margin-top:6px}
+footer a{text-decoration:underline;text-underline-offset:3px}
+
+@media(max-width:860px){
+  .cards,.dl{grid-template-columns:1fr}
+  .svc{grid-template-columns:1fr;padding:26px;gap:24px}
+  .nav ul{display:none}
+  .hero{padding:56px 0 36px}
+}
+</style>
+</head>
+<body>
+
+<div class="notice">이 페이지는 <b>비공식 리디자인 시안</b>입니다. 공식 사이트가 아니며 최신·정확한 정보는 <a href="https://ai4all.go.kr/page/service" target="_blank" rel="noopener">공식 사이트</a>에서 확인하세요.</div>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#top">모두의 <i>AI</i> <span style="font-weight:600;color:var(--sub);font-size:13px">· 시안</span></a>
+    <ul>
+      <li><a href="#overview">한눈에 보기</a></li>
+      <li><a href="#p-skt">A.ll</a></li>
+      <li><a href="#p-kakao">톡톡박사</a></li>
+      <li><a href="#p-kt">이음큐브</a></li>
+    </ul>
+    <a class="btn sm" href="https://ai4all.go.kr/page/experience.html" target="_blank" rel="noopener">국민체험단 ↗</a>
+  </div>
+</header>
+
+<main id="top">
+  <div class="wrap hero">
+    <span class="tag">3개 컨소시엄 · 3가지 AI</span>
+    <h1>누구나 쉽게 쓰는,<br><span>함께 만드는 모두의 AI</span></h1>
+    <p>전화·문자, 카카오톡, 기존 서비스까지. 익숙한 곳에서 바로 부르는 세 가지 AI를 한 페이지에서 비교해 보세요.</p>
+    <div class="cta">
+      <a class="btn" href="#overview">서비스 살펴보기 ↓</a>
+      <a class="btn ghost" href="https://ai4all.go.kr/page/service" target="_blank" rel="noopener">공식 페이지 ↗</a>
+    </div>
+    <div class="launch"><span class="dot"></span>12월 15일 정식 출시 · 접속 경로는 출시 때 안내</div>
+  </div>
+
+  <section id="overview" class="wrap">
+    <div class="sec-h">
+      <small>OVERVIEW</small>
+      <h2>한눈에 보기</h2>
+      <p>SKT, 카카오, KT가 각자의 기술과 플랫폼으로 참여합니다.</p>
+    </div>
+    <div class="cards">
+      <a class="card skt" href="#p-skt">
+        <span class="chip">SKT</span>
+        <h3>A.ll</h3>
+        <p>전화·문자로 부르는 실행형 AI</p>
+        <span class="more">자세히 →</span>
+      </a>
+      <a class="card kakao" href="#p-kakao">
+        <span class="chip">카카오</span>
+        <h3>톡톡박사</h3>
+        <p>카카오톡 대화창에서 만나는 생활 AI</p>
+        <span class="more">자세히 →</span>
+      </a>
+      <a class="card kt" href="#p-kt">
+        <span class="chip">KT</span>
+        <h3>이음큐브</h3>
+        <p>쓰던 서비스에서 바로 부르는 연결형 AI</p>
+        <span class="more">자세히 →</span>
+      </a>
+    </div>
+  </section>
+
+  <section class="wrap" id="detail">
+    <div class="sec-h">
+      <small>SERVICES</small>
+      <h2>서비스 상세</h2>
+    </div>
+
+    <article class="svc skt" id="p-skt">
+      <div>
+        <span class="chip">SKT 컨소시엄</span>
+        <h3>A.ll</h3>
+        <p class="lead">AI 에이전트에 전용 전화번호를 부여해, 앱이 낯선 사람도 전화·문자로 일을 맡길 수 있게 합니다. 예약·결제 대행까지 목표로 합니다.</p>
+        <div class="feat">
+          <div><b>챗봇</b>앱·웹·전화·문자</div>
+          <div><b>공공</b>혜택알리미, KTX, 전자증명</div>
+          <div><b>특화</b>전화 대신걸기, 취업지원</div>
+        </div>
+        <div class="steps"><span>전용 번호로 전화·문자</span><em>→</em><span>요청</span><em>→</em><span>처리 결과 안내</span></div>
+        <div class="row">
+          <a class="btn sm" href="#dl">다운로드 안내</a>
+        </div>
+      </div>
+      <div class="phone">
+        <div class="lab">예시 대화 (이해를 돕기 위한 예시)</div>
+        <div class="msg me">저녁 7시에 근처 식당 2명 예약해 줘</div>
+        <div class="msg ai">식당에 전화해서 예약을 진행할게요. 확정되면 문자로 알려드릴게요.</div>
+      </div>
+    </article>
+
+    <article class="svc kakao" id="p-kakao">
+      <div>
+        <span class="chip">카카오 컨소시엄</span>
+        <h3>톡톡박사</h3>
+        <p class="lead">별도 앱 없이 카카오톡에서 정보 검색, 공공서비스 신청, 쇼핑·예약·결제를 대화로 처리하도록 준비 중입니다.</p>
+        <div class="feat">
+          <div><b>챗봇</b>카카오톡, 검색 답변, 음성 대화</div>
+          <div><b>공공</b>혜택알리미, KTX, 국민연금</div>
+          <div><b>특화</b>건강, 시니어 퀴즈, 세무 등</div>
+        </div>
+        <div class="steps"><span>카카오톡에서 ‘톡톡박사’ 검색</span><em>→</em><span>질문</span><em>→</em><span>대화로 신청·예약</span></div>
+        <div class="row">
+          <a class="btn sm" href="#dl">다운로드 안내</a>
+        </div>
+      </div>
+      <div class="phone">
+        <div class="lab">예시 대화 (이해를 돕기 위한 예시)</div>
+        <div class="msg me">청년 월세 지원, 나도 대상인지 알려줘</div>
+        <div class="msg ai">나이와 소득 몇 가지만 알려주시면 대상 여부를 확인해 드릴게요.</div>
+      </div>
+    </article>
+
+    <article class="svc kt" id="p-kt">
+      <div>
+        <span class="chip">KT 컨소시엄</span>
+        <h3>이음큐브</h3>
+        <p class="lead">통합 대화형 AI ‘이음’을 검색·쇼핑 등 기존 서비스에 연결하는 ‘이음 인사이드’ 방식입니다.</p>
+        <div class="feat">
+          <div><b>챗봇</b>실시간 검색, TV 등 생활 접점</div>
+          <div><b>공공</b>나라장터, 국민비서 기반 상담</div>
+          <div><b>특화</b>부동산, 교육, 교통 등</div>
+        </div>
+        <div class="steps"><span>평소 서비스에서 ‘이음’ 호출</span><em>→</em><span>질문</span><em>→</em><span>실시간 정보 답변</span></div>
+        <div class="row">
+          <a class="btn sm" href="#dl">다운로드 안내</a>
+        </div>
+      </div>
+      <div class="phone">
+        <div class="lab">예시 대화 (이해를 돕기 위한 예시)</div>
+        <div class="msg me">서울역까지 가장 빠른 길 알려줘</div>
+        <div class="msg ai">현재 교통 상황 기준으로 가장 빠른 경로를 안내해 드릴게요.</div>
+      </div>
+    </article>
+  </section>
+
+  <section class="wrap" id="dl">
+    <div class="sec-h">
+      <small>DOWNLOAD</small>
+      <h2>다운로드</h2>
+      <p>각 서비스는 12월 15일 정식 출시 후 이용할 수 있습니다. 설치·접속은 공식 안내를 따라 주세요.</p>
+    </div>
+    <div class="dl">
+      <div class="card skt"><span class="chip">SKT</span><h3>A.ll</h3><p>iOS · Android · 웹(Mac, Windows)</p>
+        <a class="more" href="https://all.adot.ai/" target="_blank" rel="noopener">웹 버전 열기 ↗</a></div>
+      <div class="card kakao"><span class="chip">카카오</span><h3>톡톡박사</h3><p>iOS · Android · 웹(Mac, Windows)</p>
+        <a class="more" href="https://ai4all.kakao.com" target="_blank" rel="noopener">웹 버전 열기 ↗</a></div>
+      <div class="card kt"><span class="chip">KT</span><h3>이음큐브</h3><p>웹 버전 (모든 기기)</p>
+        <a class="more" href="https://ai.daum.net/moai?w=ai" target="_blank" rel="noopener">웹 버전 열기 ↗</a></div>
+    </div>
+  </section>
+
+  <section class="wrap">
+    <div class="final">
+      <h2>응원하는 서비스를 직접 체험해 보세요</h2>
+      <p>국민체험단 참여와 소식은 공식 사이트에서 확인할 수 있어요.</p>
+      <a class="btn" href="https://ai4all.go.kr/page/experience.html" target="_blank" rel="noopener">국민체험단 참여하기 ↗</a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>개인이 만든 <b>비공식 리디자인 시안</b>이며 정부·주최·주관 기관 및 각 기업과 무관합니다.</p>
+    <p>내용 출처: <a href="https://ai4all.go.kr/page/service" target="_blank" rel="noopener">모두의 AI 공식 서비스 페이지</a> (2026-12-15 확인 기준)</p>
+  </div>
+</footer>
+
+</body>
+</html>
