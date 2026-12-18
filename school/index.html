@@ -378,7 +378,7 @@ function fit(c, recs, rs, fallbackGreen){
     if (r.t === 'on') obs.push({ x: r.sod, w: weight(r, now, today), r });
     else if (green != null) obs.push({ x: r.sod - green, w: weight(r, now, today), r });
   }
-  let base = c.base, spread = null; const resid = new Map();
+  let base = null, spread = null; const resid = new Map();
   if (obs.length){
     const m = robustMean(obs, true); base = m.mean; spread = m.spread;
     obs.forEach((o,i) => resid.set(o.r, { res: wrap(o.x - base), out: m.out[i] }));
@@ -397,13 +397,13 @@ function eff(c, t){
   const rs = recsOf(c.id);
   let m;
   const mk = c.id + ':M';
-  const M = MODEL[mk] || (MODEL[mk] = Object.assign(fit(c, rs.filter(inWin), rs, c.green), { band:'M' }));
+  const M = MODEL[mk] || (MODEL[mk] = Object.assign(fit(c, rs.filter(inWin), rs, null), { band:'M' }));
   if (morning) m = M;
   else {
     const center = Math.floor(mod(t, 86400)/300)*300 + 150;
     const near = rs.filter(r => !inWin(r) && circDay(r.sod, center) <= BAND);
     const B = fit(c, near, rs, M.greenF);
-    m = B.n ? Object.assign(B, { band:'T', center }) : Object.assign({}, M, { band:'F' });
+    m = B.n ? Object.assign(B, { band:'T', center }) : Object.assign(B, { band:'F', base:null });
   }
   return (MODEL[key] = m);
 }
@@ -418,7 +418,10 @@ function sig(c, t){
 function view(c, t){
   const s = sig(c, t), ms = Date.now();
   if (!s.known){
-    let sub = '현장에서 켜짐 → 꺼짐을 눌러 측정';
+    const e = s.e;
+    let sub = e.band === 'F' ? '이 시간대 기록 없음 · 켜짐 → 꺼짐을 눌러 측정'
+            : (e.base != null && e.green == null) ? '초록 길이 모름 · 켜짐 → 꺼짐을 이어서 눌러 측정'
+            : '기록 없음 · 켜짐 → 꺼짐을 눌러 측정';
     const last = s.e.rs[s.e.rs.length - 1];
     if (last && ms - last.ms < CYCLE*1000){
       const ago = Math.floor((ms - last.ms)/1000);
@@ -440,8 +443,8 @@ function metaText(c, t){
   const g = e.green != null ? `초록 ${e.green}초` + (e.gN ? `(${e.gN}회 측정)` : '') : '초록 ?';
   const acc = e.spread != null ? ` · 오차 ±${e.spread.toFixed(1)}초` : '';
   if (e.band === 'T') return `${g} · 이 시간대 기록 ${e.n}개${acc}`;
-  if (e.band === 'F') return `${g} · 이 시간대 기록 없음 → 오전 기준 추정(부정확)`;
-  if (!e.n) return `${g} · 기본값(${c.status})`;
+  if (e.band === 'F') return '이 시간대 기록 없음';
+  if (!e.n) return '기록 없음';
   return `${g} · 오전 기록 ${e.n}개${acc}`;
 }
 
@@ -550,7 +553,7 @@ function updateCards(t){
   }
   const h = Math.floor(t/3600), hint = $('#hint');
   if (h < 7 || h >= 9){
-    hint.textContent = '등굣길 시간대 밖이에요. 신호 계획이 시간대마다 달라서, 지금 시각 앞뒤 30분 안의 기록으로 따로 계산해요. 기록이 없는 곳은 오전 기준 추정이라 부정확하니, 켜짐·꺼짐을 한 번씩 눌러 주면 바로 맞춰져요.';
+    hint.textContent = '등굣길 시간대 밖이에요. 신호 계획이 시간대마다 달라서, 지금 시각 앞뒤 30분 안의 기록으로 따로 계산해요. 이 시간대 기록이 없는 곳은 미측정으로 나와요.';
     hint.classList.remove('hidden');
   } else hint.classList.add('hidden');
 }
@@ -614,6 +617,7 @@ function allRoutes(dep){
 function bestRoute(dep){ return allRoutes(dep)[0]; }
 function recA1Dep(t){
   const w = +S.walk[0] || 0, e = eff(DEF[0], t + w);
+  if (e.base == null || e.green == null) return null;
   return t + mod(e.base - (t + w), CYCLE);
 }
 // 앞으로 한 주기(201초) 안에서 기다림이 가장 적은 가장 빠른 출발 시각
@@ -635,9 +639,9 @@ function updatePlan(t){
 
   if (recCache.at !== t){ recCache = { at:t, p: recBestDep(t) }; }
   const rb = recCache.p, rbw = rb.dep - t;
-  $('#recBestT').textContent = `${fmt(rb.dep)} 출발 · ${rbw === 0 ? '지금 바로!' : dur(rbw)+' 후'} → ${rb.aId}·${rb.bId} 건너기 · 기다림 ${dur(rb.wait)}`;
+  $('#recBestT').textContent = rb.unk >= 2 ? '측정된 신호가 부족해요 — 켜짐·꺼짐을 기록해 주세요' : `${fmt(rb.dep)} 출발 · ${rbw === 0 ? '지금 바로!' : dur(rbw)+' 후'} → ${rb.aId}·${rb.bId} 건너기 · 기다림 ${dur(rb.wait)}`;
   const rd = recA1Dep(t), rw = rd - t;
-  $('#recA1t').textContent = `${fmt(rd)} (${rw === 0 ? '지금' : dur(rw)+' 후'})`;
+  $('#recA1t').textContent = rd == null ? 'A1 미측정' : `${fmt(rd)} (${rw === 0 ? '지금' : dur(rw)+' 후'})`;
 
   const routes = allRoutes(dep);
   const best = routes[0];
@@ -693,7 +697,7 @@ document.querySelectorAll('[data-shift]').forEach(b => b.onclick = () => {
   depFixed = mod(base + (+b.dataset.shift), 86400); tick();
 });
 $('#recBest').onclick = () => { const p = recBestDep(nowSod()); depFixed = p.dep; routeSel = 'auto'; S.route = 'auto'; save(); toast(`${fmt(depFixed)} 출발 · ${p.aId}·${p.bId}에서 건너기`); tick(); };
-$('#recA1').onclick = () => { depFixed = recA1Dep(nowSod()); toast(`${fmt(depFixed)} 출발로 설정했어요`); tick(); };
+$('#recA1').onclick = () => { const d = recA1Dep(nowSod()); if (d == null){ toast('A1을 먼저 측정해 주세요'); return; } depFixed = d; toast(`${fmt(depFixed)} 출발로 설정했어요`); tick(); };
 
 /* 걷는 시간 시트 */
 function openSheet(vals){
