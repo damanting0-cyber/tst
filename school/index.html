@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -17,6 +17,9 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:manipulation}
+input,select,textarea{font-size:16px}
+button{touch-action:manipulation}
 body{
   font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Malgun Gothic",sans-serif;
   background:var(--bg);color:var(--ink);display:flex;flex-direction:column;height:100vh;height:100dvh;
@@ -1003,6 +1006,15 @@ function tick(){
   if (curTab === 'plan') updatePlan(t);
   if (curTab === 'map') updateMap(t);
 }
+// 화면 확대 막기: 두 번 탭·두 손가락 확대(지도는 Leaflet이 따로 처리)
+['gesturestart','gesturechange','gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive:false }));
+let lastTouchEnd = 0;
+document.addEventListener('touchend', e => {
+  const n = Date.now();
+  if (n - lastTouchEnd < 350 && !e.target.closest('#map')) e.preventDefault();
+  lastTouchEnd = n;
+}, { passive:false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 && !e.target.closest('#map')) e.preventDefault(); }, { passive:false });
 function netBadge(){ $('#offBadge').classList.toggle('hidden', navigator.onLine); }
 window.addEventListener('online', netBadge); window.addEventListener('offline', netBadge); netBadge();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
