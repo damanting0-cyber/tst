@@ -131,6 +131,17 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 #toast{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:rgba(15,23,42,.92);color:#fff;padding:11px 16px;border-radius:14px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:.25s;z-index:3000;max-width:90vw;text-align:center}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
+.hist{margin-top:12px;max-height:240px;overflow:auto;border-top:1px solid #eef0f3}
+.hsum{font-size:12px;color:#334155;margin:10px 0 4px;font-weight:700}
+.hr{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #f1f3f5;font-size:13px}
+.hr .tm{flex:1;color:#334155}
+.hr .ty{font-weight:800;font-size:12px;padding:1px 7px;border-radius:999px}
+.hr .ty.on{background:var(--gbg);color:var(--g)} .hr .ty.off{background:#e2e8f0;color:#334155}
+.hr .res{width:70px;text-align:right;font-weight:700;color:#475569}
+.hr.out{opacity:.45} .hr.out .res{color:var(--r)}
+.hr button{border:0;background:#f1f5f9;color:#64748b;border-radius:8px;width:28px;height:28px;font-size:15px}
+.hempty{font-size:12px;color:var(--mute);padding:8px 0}
+.foot .btns{max-width:420px;margin:0 auto 10px}
 @media (min-width:700px){
   .big{font-size:38px}
 }
@@ -155,8 +166,13 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
     <div id="hint" class="hint hidden"></div>
     <div id="cards"></div>
     <div class="foot">
+      <div class="btns">
+        <button id="exportBtn" class="btn">기록 내보내기</button>
+        <button id="importBtn" class="btn">기록 가져오기</button>
+      </div>
+      <input id="importFile" type="file" accept="application/json,.json" class="hidden">
       <button id="resetAll" class="btn ghost danger">전체 초기화</button>
-      <p class="small">카드를 누르면 현장 보정을 할 수 있어요.<br>보정값과 걷는 시간은 이 브라우저에 자동 저장돼요.</p>
+      <p class="small">카드를 누르면 켜짐·꺼짐 기록과 기록 내역을 볼 수 있어요.<br>누를 때마다 기록이 쌓이고, 쌓인 기록의 평균으로 신호를 계산해요.<br>기록은 이 브라우저에만 저장되니 가끔 내보내기로 백업해 두세요.</p>
     </div>
   </section>
 
@@ -225,50 +241,147 @@ const DEF = [
 ];
 const WALK_DEF = [180, 150, 70, 55, 90, 180];
 const WALK_LABEL = ['집 → A1', 'A1 → A2', 'A2 → A3', 'A3 → B1', 'B1 → B2', 'B2 → DG'];
-const KEY = 'schoolroad.signal.v1';
+const KEY = 'schoolroad.signal.v1'; // 예전 버전(옮기기용)
 const byId = Object.fromEntries(DEF.map(c => [c.id, c]));
 
+/* 실측 기록(내장). 오후·저녁 기록은 신호 계획이 달라 계산에서 빠지고 내역에만 남아요. */
+const SEED_RAW = {
+  A1: [['2026-10-28','08:06:45','08:07:22'],['2026-10-28','15:13:15','15:13:52'],['2026-10-28','19:16:33','19:17:10'],
+       ['2026-10-29','08:03:23','08:04:00'],['2026-10-29','08:06:44','08:07:21'],['2026-10-29','16:13:09','16:13:46'],['2026-10-29','16:16:30','16:17:07']],
+  A2: [['2026-10-28','08:09:51','08:10:33'],['2026-10-29','08:09:51','08:10:33']],
+  B1: [['2026-10-28','08:11:08','08:11:38'],['2026-10-29','08:11:02','08:11:38']],
+  B2: [['2026-10-30','08:14:38','08:15:21']],
+  DG: [['2026-10-28','08:15:04','08:16:01'],['2026-10-28','15:05:05','15:06:02'],['2026-10-29','08:15:04','08:16:01'],['2026-10-29','16:05:02','16:05:59'],
+       ['2026-12-18',null,'08:12:40'],['2026-12-18',null,'08:16:01']],
+};
+const SEED_VER = 1;
+function hms(t){ const [h,m,x] = t.split(':').map(Number); return h*3600 + m*60 + x; }
+function seedRecords(){
+  const out = [];
+  for (const id in SEED_RAW) for (const [d, on, off] of SEED_RAW[id]){
+    const mid = new Date(d + 'T00:00:00').getTime();
+    if (on)  out.push({ id, t:'on',  sod: hms(on),  ms: mid + hms(on)*1000,  d, src:'seed' });
+    if (off) out.push({ id, t:'off', sod: hms(off), ms: mid + hms(off)*1000, d, src:'seed' });
+  }
+  return out;
+}
+function mergeSeed(st){
+  if ((st.seedV || 0) >= SEED_VER) return st;
+  const seen = new Set(st.log.map(r => r.id + r.ms));
+  for (const r of seedRecords()) if (!seen.has(r.id + r.ms)) st.log.push(r);
+  st.seedV = SEED_VER; return st;
+}
+
 /* ========== 저장 ========== */
+const KEY2 = 'schoolroad.signal.v2';
 let S = load();
+function dstr(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
 function load(){
   try{
-    const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && typeof s.cal === 'object' && Array.isArray(s.walk) && s.walk.length === 6) return s;
+    const s = JSON.parse(localStorage.getItem(KEY2));
+    if (s && Array.isArray(s.log) && Array.isArray(s.walk) && s.walk.length === 6) return mergeSeed(s);
   }catch(e){}
-  return { cal:{}, walk: WALK_DEF.slice() };
+  const n = { v:2, log:[], walk: WALK_DEF.slice() };
+  // v1(보정값 방식) → v2(기록 방식) 옮기기
+  try{
+    const o = JSON.parse(localStorage.getItem(KEY));
+    if (o){
+      if (Array.isArray(o.walk) && o.walk.length === 6) n.walk = o.walk;
+      const now = new Date(), mid = new Date(now); mid.setHours(0,0,0,0);
+      for (const id in (o.cal || {})){
+        const k = o.cal[id];
+        if (k.base == null) continue;
+        n.log.push({ id, t:'on', sod:k.base, ms: mid.getTime() + k.base*1000, d: dstr(now) });
+        if (k.green != null) n.log.push({ id, t:'off', sod:k.base + k.green, ms: mid.getTime() + (k.base + k.green)*1000, d: dstr(now) });
+      }
+    }
+  }catch(e){}
+  return mergeSeed(n);
 }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+function save(){ try{ localStorage.setItem(KEY2, JSON.stringify(S)); }catch(e){} buildModel(); }
 
 /* ========== 계산 ========== */
 const mod = (a, n) => ((a % n) + n) % n;
+const wrap = x => mod(x + CYCLE/2, CYCLE) - CYCLE/2;   // -100.5 ~ +100.5 초
 const $ = s => document.querySelector(s);
 function nowSod(){ const d = new Date(); return d.getHours()*3600 + d.getMinutes()*60 + d.getSeconds(); }
 function pad(n){ return String(n).padStart(2,'0'); }
 function fmt(s){ s = mod(Math.round(s), 86400); return pad(Math.floor(s/3600))+':'+pad(Math.floor(s%3600/60))+':'+pad(s%60); }
 function dur(s){ s = Math.round(s); if (s < 60) return s+'초'; const m = Math.floor(s/60), r = s%60; return r ? `${m}분 ${r}초` : `${m}분`; }
+const sgn = x => (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(1);
 
-function eff(c){
-  const k = S.cal[c.id] || {};
-  return {
-    base:  k.base  != null ? k.base  : c.base,
-    green: k.green != null ? k.green : c.green,
-    calibrated: k.base != null || k.green != null,
-    k
+/* --- 기록으로 신호 추정 ---
+   켜짐 기록 = 초록 시작 시각의 관측값, 꺼짐 기록 = (초록 시작 + 초록 길이)의 관측값.
+   켜짐→꺼짐(또는 꺼짐→켜짐) 연속 기록은 초록 길이 관측값.
+   06:30~09:30 기록만 쓰고, 최근 기록일수록 무게를 크게(반감기 30일, 오늘 기록 ×2) 주고, 튀는 값은 자동 제외해서 평균. */
+const HALF_LIFE_DAYS = 30;
+const WIN_FROM = 6.5*3600, WIN_TO = 9.5*3600;   // 계산에 쓰는 시간대 06:30~09:30
+const inWin = r => r.sod >= WIN_FROM && r.sod < WIN_TO;
+function recsOf(id){ return S.log.filter(r => r.id === id).sort((a,b) => a.ms - b.ms); }
+function weight(r, now, today){ let w = Math.pow(0.5, (now - r.ms)/86400000 / HALF_LIFE_DAYS); if (r.d === today) w *= 2; return w; }
+function robustMean(arr, circ){
+  const calc = use => {
+    if (circ){
+      let sx = 0, sy = 0;
+      arr.forEach((o,i) => { if (!use[i]) return; const a = 2*Math.PI*o.x/CYCLE; sx += o.w*Math.cos(a); sy += o.w*Math.sin(a); });
+      return mod(Math.atan2(sy, sx)*CYCLE/(2*Math.PI), CYCLE);
+    }
+    let s = 0, sw = 0; arr.forEach((o,i) => { if (use[i]){ s += o.w*o.x; sw += o.w; } }); return s/sw;
   };
+  const dev = (x, m) => circ ? wrap(x - m) : x - m;
+  let use = arr.map(() => true), mean = calc(use);
+  if (arr.length >= 3){
+    const ds = arr.map(o => Math.abs(dev(o.x, mean))).sort((a,b) => a-b);
+    const lim = Math.max(5, 3 * 1.4826 * ds[Math.floor(ds.length/2)]);
+    const u2 = arr.map(o => Math.abs(dev(o.x, mean)) <= lim);
+    if (u2.filter(Boolean).length >= 2){ use = u2; mean = calc(use); }
+  }
+  let sr = 0, sw = 0; arr.forEach((o,i) => { if (use[i]){ const e = dev(o.x, mean); sr += o.w*e*e; sw += o.w; } });
+  return { mean, spread: use.filter(Boolean).length > 1 ? Math.sqrt(sr/sw) : null, out: use.map(u => !u) };
 }
+function fit(c){
+  const rs = recsOf(c.id), now = Date.now(), today = dstr(new Date());
+  const ws = rs.filter(inWin);
+  const gs = [];
+  for (let i = 1; i < ws.length; i++){
+    const a = ws[i-1], b = ws[i], dt = (b.ms - a.ms)/1000;
+    if (dt < 3 || dt > CYCLE - 3 || a.t === b.t) continue;
+    gs.push({ x: a.t === 'on' ? dt : CYCLE - dt, w: weight(b, now, today) });
+  }
+  let green = c.green, gSpread = null;
+  if (gs.length){ const r = robustMean(gs, false); green = r.mean; gSpread = r.spread; }
+  const obs = [];
+  for (const r of ws){
+    if (r.t === 'on') obs.push({ x: r.sod, w: weight(r, now, today), r });
+    else if (green != null) obs.push({ x: r.sod - green, w: weight(r, now, today), r });
+  }
+  let base = c.base, spread = null; const resid = new Map();
+  if (obs.length){
+    const m = robustMean(obs, true); base = m.mean; spread = m.spread;
+    obs.forEach((o,i) => resid.set(o.r, { res: wrap(o.x - base), out: m.out[i] }));
+  }
+  return { base, green: green != null ? Math.round(green) : null, greenF: green, n: obs.length, gN: gs.length, spread, gSpread, resid, rs };
+}
+let MODEL = {}, modelAt = 0;
+function buildModel(){ MODEL = {}; for (const c of DEF) MODEL[c.id] = fit(c); modelAt = Date.now(); }
+function eff(c){ if (Date.now() - modelAt > 60000) buildModel(); return MODEL[c.id]; }
+
 function sig(c, t){
   const e = eff(c);
   if (e.base == null || e.green == null) return { known:false, e };
   const ph = mod(t - e.base, CYCLE);
-  if (ph < e.green) return { known:true, green:true,  remain:e.green - ph, next:t + (CYCLE - ph), ph, e };
-  return               { known:true, green:false, remain:CYCLE - ph,   next:t + (CYCLE - ph), ph, e };
+  if (ph < e.green) return { known:true, green:true,  remain: Math.ceil(e.green - ph), next: t + (CYCLE - ph), ph, e };
+  return               { known:true, green:false, remain: Math.ceil(CYCLE - ph),   next: t + (CYCLE - ph), ph, e };
 }
 function view(c, t){
-  const s = sig(c, t), k = S.cal[c.id] || {}, ms = Date.now();
+  const s = sig(c, t), ms = Date.now();
   if (!s.known){
     let sub = '현장에서 켜짐 → 꺼짐을 눌러 측정';
-    if (k.onAt && ms - k.onAt < CYCLE*1000) sub = `켜진 지 ${Math.floor((ms-k.onAt)/1000)}초 · 꺼지면 [꺼짐]`;
-    else if (k.offAt && ms - k.offAt < CYCLE*1000) sub = `꺼진 지 ${Math.floor((ms-k.offAt)/1000)}초 · 켜지면 [켜짐]`;
+    const last = s.e.rs[s.e.rs.length - 1];
+    if (last && ms - last.ms < CYCLE*1000){
+      const ago = Math.floor((ms - last.ms)/1000);
+      sub = last.t === 'on' ? `켜진 지 ${ago}초 · 꺼지면 [꺼짐]` : `꺼진 지 ${ago}초 · 켜지면 [켜짐]`;
+    }
     return { cls:'unk', label:'미측정', big:'—', sub, short:'?', frac:0, s };
   }
   if (s.green){
@@ -282,41 +395,47 @@ function view(c, t){
 }
 function metaText(c){
   const e = eff(c);
-  const st = e.calibrated ? '보정됨' : c.status;
-  return `기준 ${e.base != null ? fmt(e.base) : '--:--:--'} · 초록 ${e.green != null ? e.green+'초' : '?'} · ${st}`;
+  const g = e.green != null ? `초록 ${e.green}초` + (e.gN ? `(${e.gN}회 측정)` : '') : '초록 ?';
+  if (!e.n) return `${g} · 기본값(${c.status})`;
+  return `${g} · 기록 ${e.n}개` + (e.spread != null ? ` · 오차 ±${e.spread.toFixed(1)}초` : '');
 }
 
-/* ========== 현장 보정 ========== */
-function markOn(id){
-  const c = byId[id], t = nowSod(), ms = Date.now();
-  const k = S.cal[id] || (S.cal[id] = {});
-  let msg = null;
-  if (k.offAt && ms - k.offAt > 1500 && ms - k.offAt < CYCLE*1000){
-    const red = Math.round((ms - k.offAt)/1000), g = CYCLE - red;
-    if (g >= 3){ k.green = g; msg = `빨간불 ${red}초 → 초록 ${g}초로 역산했어요`; }
-  }
-  k.base = t; k.onAt = ms; delete k.offAt;
-  if (!msg) msg = eff(c).green == null ? '켜짐 기록! 꺼지는 순간 [지금 초록 꺼짐]을 누르세요' : `${id} 기준을 ${fmt(t)}로 맞췄어요`;
-  save(); toast(msg); tick();
-}
-function markOff(id){
-  const c = byId[id], t = nowSod(), ms = Date.now();
-  const k = S.cal[id] || (S.cal[id] = {});
+/* ========== 현장 기록 ========== */
+function press(id, t){
+  const before = eff(byId[id]);
+  const now = new Date(), ms = now.getTime();
+  const sod = now.getHours()*3600 + now.getMinutes()*60 + now.getSeconds() + now.getMilliseconds()/1000;
+  const prev = before.rs[before.rs.length - 1];
+  let pred = null;
+  if (before.n && before.base != null && before.greenF != null) pred = wrap((t === 'on' ? sod : sod - before.greenF) - before.base);
+  S.log.push({ id, t, ms, sod: +sod.toFixed(2), d: dstr(now) });
+  if (S.log.length > 3000) S.log = S.log.slice(-3000);
+  save();
+  const after = MODEL[id];
   let msg;
-  if (k.onAt && ms - k.onAt > 1500 && ms - k.onAt < CYCLE*1000){
-    const g = Math.round((ms - k.onAt)/1000);
-    k.green = g; k.base = mod(t - g, 86400); delete k.onAt; delete k.offAt;
-    msg = `${id} 초록 길이 ${g}초 측정 완료!`;
-  } else {
-    const e = eff(c);
-    if (e.green != null){ k.base = mod(t - e.green, 86400); msg = `${id} 꺼짐 시각(${fmt(t)}) 기준으로 맞췄어요`; }
-    else msg = '꺼짐 기록! 다음에 켜지는 순간 [지금 초록 켜짐]을 누르세요';
-    k.offAt = ms; delete k.onAt;
-  }
-  save(); toast(msg); tick();
+  if (!inWin({ sod })){ toast(`${id} 기록했어요 — 06:30~09:30 밖이라 계산엔 안 써요(시간대별 신호가 달라요)`); renderHist(id); tick(); return; }
+  const dt = prev ? (ms - prev.ms)/1000 : 0;
+  if (prev && prev.t !== t && dt >= 3 && dt <= CYCLE - 3){
+    const g = t === 'off' ? dt : CYCLE - dt;
+    msg = `${id} 초록 ${Math.round(g)}초 측정 → 평균 ${after.green}초 (${after.gN}회)`;
+  } else if (pred != null){
+    msg = `${id} ${t === 'on' ? '켜짐' : '꺼짐'} 기록 · 예측보다 ${Math.abs(pred).toFixed(1)}초 ${pred >= 0 ? '늦게' : '빨리'} 바뀜`;
+  } else if (after.green == null){
+    msg = t === 'on' ? '켜짐 기록! 꺼지는 순간 [지금 초록 꺼짐]을 누르세요' : '꺼짐 기록! 켜지는 순간 [지금 초록 켜짐]을 누르세요';
+  } else msg = `${id} 첫 기록 완료 — 이제 기록 기준으로 계산해요`;
+  toast(msg); renderHist(id); tick();
 }
-function resetOne(id){ delete S.cal[id]; save(); toast(`${id} 보정을 초기화했어요`); tick(); }
-function act(a, id){ if (a==='on') markOn(id); else if (a==='off') markOff(id); else if (a==='reset') resetOne(id); }
+function delRec(ms){
+  const r = S.log.find(x => x.ms === ms); if (!r) return;
+  S.log = S.log.filter(x => x !== r); save(); toast('기록 1개를 지웠어요'); renderHist(r.id); tick();
+}
+function resetOne(id){
+  const n = S.log.filter(r => r.id === id && r.src !== 'seed').length;
+  if (!n){ toast('직접 누른 기록이 없어요'); return; }
+  if (!confirm(`${id}에서 직접 누른 기록 ${n}개를 지울까요? (내장 실측 기록은 남아요)`)) return;
+  S.log = S.log.filter(r => r.id !== id || r.src === 'seed'); save(); toast(`${id} 기록을 지웠어요`); renderHist(id); tick();
+}
+function act(a, id){ if (a === 'on' || a === 'off') press(id, a); else if (a === 'reset') resetOne(id); }
 
 /* ========== 지금 탭 ========== */
 const cardsEl = $('#cards');
@@ -336,28 +455,45 @@ cardsEl.innerHTML = DEF.map(c => `
     </div>
     <div class="bar"><i data-r="bar"></i></div>
     <div class="cal hidden">
-      <div class="note">${c.green == null
-        ? '초록이 켜지는 순간 [켜짐], 꺼지는 순간 [꺼짐]을 차례로 누르면 초록 길이를 자동 계산해요. (꺼짐 → 켜짐 순서도 가능)'
-        : '신호가 바뀌는 순간 버튼을 눌러 시각을 맞춰요. 켜짐 → 꺼짐을 이어서 누르면 초록 길이도 다시 재요.'}</div>
+      <div class="note">신호가 바뀌는 순간 눌러 주세요. 누를 때마다 기록이 쌓이고, 쌓인 기록의 평균으로 계산해요. 켜짐 → 꺼짐을 이어서 누르면 초록 길이도 재요. 잘못 누른 건 아래 내역에서 ×로 지우면 돼요.</div>
       <div class="btns">
         <button class="btn on" data-act="on" data-id="${c.id}">지금 초록 켜짐</button>
         <button class="btn off" data-act="off" data-id="${c.id}">지금 초록 꺼짐</button>
         <button class="btn" data-act="reset" data-id="${c.id}" style="flex:.6">초기화</button>
       </div>
+      <div class="hist" data-hist="${c.id}"></div>
     </div>
   </div>`).join('');
 const cardRefs = {};
 cardsEl.querySelectorAll('.card').forEach(el => {
-  const r = { el };
+  const r = { el, hist: el.querySelector('.hist'), cal: el.querySelector('.cal') };
   el.querySelectorAll('[data-r]').forEach(x => r[x.dataset.r] = x);
   cardRefs[el.dataset.id] = r;
 });
 cardsEl.addEventListener('click', e => {
+  const d = e.target.closest('[data-del]');
+  if (d){ delRec(+d.dataset.del); return; }
   const b = e.target.closest('[data-act]');
   if (b){ act(b.dataset.act, b.dataset.id); return; }
   const m = e.target.closest('.cmain');
-  if (m) m.parentElement.querySelector('.cal').classList.toggle('hidden');
+  if (m){ const cal = m.parentElement.querySelector('.cal'); cal.classList.toggle('hidden'); if (!cal.classList.contains('hidden')) renderHist(m.parentElement.dataset.id); }
 });
+function renderHist(id){
+  const r = cardRefs[id]; if (!r || r.cal.classList.contains('hidden')) return;
+  const e = eff(byId[id]);
+  if (!e.rs.length){ r.hist.innerHTML = '<div class="hempty">아직 기록이 없어요. 지금은 기본값으로 계산 중이에요.</div>'; return; }
+  const days = new Set(e.rs.map(x => x.d)).size;
+  let h = `<div class="hsum">기록 ${e.rs.length}개 · ${days}일치` +
+    (e.gSpread != null ? ` · 초록 길이 편차 ±${e.gSpread.toFixed(1)}초` : '') + `</div>`;
+  h += [...e.rs].reverse().map(x => {
+    const d = new Date(x.ms), rr = e.resid.get(x);
+    const res = !inWin(x) ? '시간대 외' : rr ? (rr.out ? '제외' : sgn(rr.res)+'초') : '—';
+    return `<div class="hr${(rr && rr.out) || !inWin(x) ? ' out' : ''}"><span class="tm num">${d.getMonth()+1}/${d.getDate()} ${fmt(x.sod)}</span>` +
+      `<span class="ty ${x.t}">${x.t === 'on' ? '켜짐' : '꺼짐'}${x.src === 'seed' ? '·실측' : ''}</span><span class="res num">${res}</span>` +
+      `<button data-del="${x.ms}" aria-label="기록 지우기">×</button></div>`;
+  }).join('');
+  r.hist.innerHTML = h;
+}
 function updateCards(t){
   for (const c of DEF){
     const r = cardRefs[c.id], v = view(c, t);
@@ -375,9 +511,37 @@ function updateCards(t){
   } else hint.classList.add('hidden');
 }
 $('#resetAll').onclick = () => {
-  if (!confirm('모든 보정값과 걷는 시간을 처음 상태로 되돌릴까요?')) return;
-  S = { cal:{}, walk: WALK_DEF.slice() }; save(); toast('전체 초기화했어요'); tick();
+  if (!confirm('직접 누른 기록과 걷는 시간을 지우고 처음 상태로 되돌릴까요? (내장 실측 기록은 남아요)')) return;
+  S = mergeSeed({ v:2, log:[], walk: WALK_DEF.slice() }); save(); toast('전체 초기화했어요 (내장 실측 기록은 유지)');
+  DEF.forEach(c => renderHist(c.id)); tick();
 };
+$('#exportBtn').onclick = () => {
+  const blob = new Blob([JSON.stringify(S, null, 1)], { type:'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `school-signal-${dstr(new Date()).replace(/-/g,'')}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast(`기록 ${S.log.length}개를 파일로 내보냈어요`);
+};
+$('#importBtn').onclick = () => $('#importFile').click();
+$('#importFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try{
+    const o = JSON.parse(await f.text());
+    if (!o || !Array.isArray(o.log)) throw 0;
+    const seen = new Set(S.log.map(r => r.id + r.ms)); let add = 0;
+    for (const r of o.log){
+      if (!byId[r.id] || (r.t !== 'on' && r.t !== 'off') || typeof r.ms !== 'number' || typeof r.sod !== 'number') continue;
+      if (seen.has(r.id + r.ms)) continue;
+      S.log.push(Object.assign({ id:r.id, t:r.t, ms:r.ms, sod:r.sod, d: r.d || dstr(new Date(r.ms)) }, r.src === 'seed' ? { src:'seed' } : {})); seen.add(r.id + r.ms); add++;
+    }
+    if (Array.isArray(o.walk) && o.walk.length === 6) S.walk = o.walk.map(x => Math.max(0, Math.round(+x || 0)));
+    save(); DEF.forEach(c => renderHist(c.id)); tick();
+    toast(`기록 ${add}개를 가져왔어요`);
+  }catch(err){ toast('파일을 읽지 못했어요'); }
+};
+
 
 /* ========== 출발하면 탭 ========== */
 let depFixed = null; // null = 지금 출발
