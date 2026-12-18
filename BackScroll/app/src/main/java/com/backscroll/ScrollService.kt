@@ -6,8 +6,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -19,6 +25,9 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.VibratorManager
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 
@@ -95,6 +104,7 @@ class ScrollService : AccessibilityService(), SensorEventListener {
 
     override fun onDestroy() {
         stopSensor()
+        hidePill()
         runCatching { unregisterReceiver(screenReceiver) }
         runCatching { getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener) }
         instance = null
@@ -128,7 +138,13 @@ class ScrollService : AccessibilityService(), SensorEventListener {
         }
         val found = findTarget()
         targetSeen = found
-        if (found && screenOn) startSensor() else stopSensor()
+        if (found && screenOn) {
+            startSensor()
+            showPill()
+        } else {
+            stopSensor()
+            hidePill()
+        }
     }
 
     private fun findTarget(): Boolean {
@@ -179,6 +195,7 @@ class ScrollService : AccessibilityService(), SensorEventListener {
         if (busy || now - lastScrollT < MIN_GAP_MS) return
         if (!findTarget()) return
         lastScrollT = now
+        overlay?.pulse()
         tick()
         scrollDown()
     }
@@ -223,5 +240,95 @@ class ScrollService : AccessibilityService(), SensorEventListener {
         if (!Prefs.vibrate(this)) return
         val v = getSystemService(VibratorManager::class.java)?.defaultVibrator ?: return
         runCatching { v.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)) }
+    }
+
+    // ───────── '작동 중' 표시 ─────────
+
+    private var overlay: Pill? = null
+    private var overlayDisplay = -1
+    private var overlayTop = -1
+
+    /** X 창 위쪽에 작은 '작동 중' 알약. 보고 있는 화면(바깥/안쪽)이 바뀌면 그 화면으로 옮김 */
+    private fun showPill() {
+        val dp = resources.displayMetrics.density
+        if (overlay != null && overlayDisplay == targetDisplay && overlayTop == targetBounds.top) return
+        hidePill()
+        val dm = getSystemService(DisplayManager::class.java)
+        val disp = dm.getDisplay(targetDisplay) ?: return
+        val ctx = createDisplayContext(disp)
+            .createWindowContext(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null)
+        val wm = ctx.getSystemService(WindowManager::class.java)
+        val v = Pill(ctx)
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT, (26 * dp).toInt(),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = targetBounds.top + (6 * dp).toInt()
+        }
+        runCatching { wm.addView(v, lp) }.onSuccess {
+            overlay = v
+            overlayDisplay = targetDisplay
+            overlayTop = targetBounds.top
+            v.alpha = 0f
+            v.animate().alpha(1f).setDuration(220).start()
+        }
+    }
+
+    private fun hidePill() {
+        val v = overlay ?: return
+        overlay = null
+        overlayDisplay = -1
+        overlayTop = -1
+        val wm = v.context.getSystemService(WindowManager::class.java)
+        runCatching { wm.removeView(v) }
+    }
+
+    /** '● 뒷탭 작동 중' 알약. 두드려서 내려갈 때마다 ▼가 반짝 */
+    private class Pill(ctx: Context) : View(ctx) {
+        private val dp = ctx.resources.displayMetrics.density
+        private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(185, 15, 20, 28) }
+        private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(61, 220, 132) }
+        private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 11.5f * dp
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+        private val label = "뒷탭 작동 중"
+        private val r = RectF()
+        private var pulseT = 0L
+
+        fun pulse() {
+            pulseT = SystemClock.uptimeMillis()
+            invalidate()
+        }
+
+        override fun onMeasure(w: Int, h: Int) {
+            val width = (txt.measureText(label) + 40 * dp).toInt()
+            setMeasuredDimension(width, MeasureSpec.getSize(h))
+        }
+
+        override fun onDraw(c: Canvas) {
+            val w = width.toFloat(); val h = height.toFloat()
+            val k = ((SystemClock.uptimeMillis() - pulseT) / 400f).coerceIn(0f, 1f)
+            val active = k < 1f
+            bg.color = if (active) Color.argb(220, 29, 155, 240) else Color.argb(185, 15, 20, 28)
+            r.set(0f, 0f, w, h)
+            c.drawRoundRect(r, h / 2, h / 2, bg)
+            val cx = 13 * dp; val cy = h / 2
+            if (active) {
+                // 내려갈 때: ▼가 아래로 살짝 이동
+                txt.color = Color.WHITE
+                c.drawText("▼", cx - txt.measureText("▼") / 2, cy + txt.textSize * 0.35f + 3 * dp * k, txt)
+                postInvalidateOnAnimation()
+            } else {
+                c.drawCircle(cx, cy, 3.5f * dp, dot)
+            }
+            txt.color = Color.WHITE
+            c.drawText(label, 24 * dp, cy + txt.textSize * 0.35f, txt)
+        }
     }
 }
