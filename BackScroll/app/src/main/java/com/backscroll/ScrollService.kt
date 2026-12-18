@@ -64,6 +64,8 @@ class ScrollService : AccessibilityService(), SensorEventListener {
     private var accel: Sensor? = null
     private var listening = false
     private val detector = TapDetector().apply { instantTaps = true }
+    private val tilt = TiltDetector()
+    private var tiltMode = true
 
     private var targetDisplay = 0
     private val targetBounds = Rect()
@@ -135,7 +137,10 @@ class ScrollService : AccessibilityService(), SensorEventListener {
             detector.threshold = Prefs.threshold(this)
             detector.direction = Prefs.direction(this, open)
             detector.reset()
+            tilt.reset()
         }
+        val mode = Prefs.tiltMode(this)
+        if (mode != tiltMode) { tiltMode = mode; stopSensor(); hidePill() }
         val found = findTarget()
         targetSeen = found
         if (found && screenOn) {
@@ -177,7 +182,12 @@ class ScrollService : AccessibilityService(), SensorEventListener {
         detector.threshold = Prefs.threshold(this)
         detector.direction = Prefs.direction(this, Prefs.isOpen(this))
         detector.reset()
-        listening = sm.registerListener(this, a, SensorManager.SENSOR_DELAY_FASTEST, main)
+        Prefs.applyTilt(this, tilt)
+        tilt.reset()
+        tiltMode = Prefs.tiltMode(this)
+        // 기울이기는 초당 50번이면 충분 (배터리), 두드림은 빠르게
+        val rate = if (tiltMode) SensorManager.SENSOR_DELAY_GAME else SensorManager.SENSOR_DELAY_FASTEST
+        listening = sm.registerListener(this, a, rate, main)
     }
 
     private fun stopSensor() {
@@ -189,15 +199,25 @@ class ScrollService : AccessibilityService(), SensorEventListener {
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     override fun onSensorChanged(e: SensorEvent) {
-        val ev = detector.feed(e.values[0], e.values[1], e.values[2], e.timestamp / 1_000_000L) ?: return
-        if (ev != TapDetector.Event.TAP) return
+        val t = e.timestamp / 1_000_000L
+        val down: Boolean
+        if (tiltMode) {
+            val ev0 = tilt.feed(e.values[0], e.values[1], e.values[2], t)
+            overlay?.setTilt(tilt.current, tilt.angle)
+            val ev = ev0 ?: return
+            down = ev == TiltDetector.Event.DOWN
+        } else {
+            val ev = detector.feed(e.values[0], e.values[1], e.values[2], t) ?: return
+            if (ev != TapDetector.Event.TAP) return
+            down = true
+        }
         val now = SystemClock.uptimeMillis()
         if (busy || now - lastScrollT < MIN_GAP_MS) return
         if (!findTarget()) return
         lastScrollT = now
-        overlay?.pulse()
+        overlay?.pulse(down)
         tick()
-        scrollDown()
+        scroll(down)
     }
 
     // ───────── 조금 내리기 ─────────
@@ -206,12 +226,15 @@ class ScrollService : AccessibilityService(), SensorEventListener {
      * 화면을 손가락으로 천천히 끌어올리고, 멈춘 채 잠깐 있다가 떼는 동작.
      * 떼는 순간 속도가 0이라 관성으로 더 내려가지 않고 정한 길이만큼만 내려감.
      */
-    private fun scrollDown() {
+    private fun scroll(down: Boolean) {
         val b = targetBounds
         val d = Prefs.distance(this)
         val x = b.exactCenterX() + b.width() * 0.15f   // 가운데보다 살짝 오른쪽 (영상·이미지 피하기)
-        val y1 = b.top + b.height() * (0.5f + d / 2f)
-        val y2 = b.top + b.height() * (0.5f - d / 2f)
+        val lo = b.top + b.height() * (0.5f + d / 2f)
+        val hi = b.top + b.height() * (0.5f - d / 2f)
+        // 내리기 = 아래에서 위로 끌기, 올리기 = 위에서 아래로 끌기
+        val y1 = if (down) lo else hi
+        val y2 = if (down) hi else lo
         val move = Path().apply { moveTo(x, y1); lineTo(x, y2) }
         val first = GestureDescription.StrokeDescription(move, 0, MOVE_MS, true)
         busy = true
@@ -258,9 +281,12 @@ class ScrollService : AccessibilityService(), SensorEventListener {
         val ctx = createDisplayContext(disp)
             .createWindowContext(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null)
         val wm = ctx.getSystemService(WindowManager::class.java)
-        val v = Pill(ctx)
+        val v = Pill(ctx).apply {
+            label = if (tiltMode) "기울이기" else "뒷탭 작동 중"
+            gauge = tiltMode
+        }
         val lp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT, (26 * dp).toInt(),
+            WindowManager.LayoutParams.WRAP_CONTENT, ((if (tiltMode) 44 else 26) * dp).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -297,21 +323,36 @@ class ScrollService : AccessibilityService(), SensorEventListener {
             textSize = 11.5f * dp
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
-        private val label = "뒷탭 작동 중"
+        var label = "뒷탭 작동 중"
+        /** 기울이기 모드: 지금 각도 바늘 + 작동 기준선 게이지 */
+        var gauge = false
+        private var down = true
+        private var cur = 0f
+        private var thr = 18f
+        private var lastDraw = 0L
+        private val track = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        fun setTilt(current: Float, angle: Float) {
+            cur = current; thr = angle
+            val now = SystemClock.uptimeMillis()
+            if (now - lastDraw > 33) { lastDraw = now; invalidate() }   // 초당 30번만 다시 그림
+        }
         private val r = RectF()
         private var pulseT = 0L
 
-        fun pulse() {
+        fun pulse(d: Boolean = true) {
+            down = d
             pulseT = SystemClock.uptimeMillis()
             invalidate()
         }
 
         override fun onMeasure(w: Int, h: Int) {
-            val width = (txt.measureText(label) + 40 * dp).toInt()
+            val width = if (gauge) (210 * dp).toInt() else (txt.measureText(label) + 40 * dp).toInt()
             setMeasuredDimension(width, MeasureSpec.getSize(h))
         }
 
         override fun onDraw(c: Canvas) {
+            if (gauge) { drawGauge(c); return }
             val w = width.toFloat(); val h = height.toFloat()
             val k = ((SystemClock.uptimeMillis() - pulseT) / 400f).coerceIn(0f, 1f)
             val active = k < 1f
@@ -322,7 +363,9 @@ class ScrollService : AccessibilityService(), SensorEventListener {
             if (active) {
                 // 내려갈 때: ▼가 아래로 살짝 이동
                 txt.color = Color.WHITE
-                c.drawText("▼", cx - txt.measureText("▼") / 2, cy + txt.textSize * 0.35f + 3 * dp * k, txt)
+                val arrow = if (down) "▼" else "▲"
+                val dy = if (down) 3 * dp * k else -3 * dp * k
+                c.drawText(arrow, cx - txt.measureText(arrow) / 2, cy + txt.textSize * 0.35f + dy, txt)
                 postInvalidateOnAnimation()
             } else {
                 c.drawCircle(cx, cy, 3.5f * dp, dot)
@@ -330,5 +373,61 @@ class ScrollService : AccessibilityService(), SensorEventListener {
             txt.color = Color.WHITE
             c.drawText(label, 24 * dp, cy + txt.textSize * 0.35f, txt)
         }
+    
+        /**
+         * 기울기 게이지:  ▲ 올리기 |---[기준선]---●---[기준선]---| 내리기 ▼
+         * 가운데 = 평소 쥐는 각도, 주황 선 = 여기 넘으면 스크롤, 바늘 = 지금 각도
+         */
+        private fun drawGauge(c: Canvas) {
+            val w = width.toFloat(); val h = height.toFloat()
+            val k = ((SystemClock.uptimeMillis() - pulseT) / 400f).coerceIn(0f, 1f)
+            val flash = k < 1f
+            bg.color = Color.argb(195, 15, 20, 28)
+            r.set(0f, 0f, w, h)
+            c.drawRoundRect(r, 12 * dp, 12 * dp, bg)
+
+            // 윗줄: ▲ 올리기 · 지금 각도 · 내리기 ▼
+            txt.textSize = 10.5f * dp
+            val ty = 14 * dp
+            val over = kotlin.math.abs(cur) > thr
+            txt.color = if (cur < -thr) Color.rgb(61, 220, 132) else Color.argb(170, 255, 255, 255)
+            c.drawText("▲ 올리기", 10 * dp, ty, txt)
+            txt.color = if (cur > thr) Color.rgb(61, 220, 132) else Color.argb(170, 255, 255, 255)
+            val rt = "내리기 ▼"
+            c.drawText(rt, w - 10 * dp - txt.measureText(rt), ty, txt)
+            txt.color = Color.WHITE
+            val mid = "${if (cur >= 0) "+" else ""}${cur.toInt()}° / ${thr.toInt()}°"
+            c.drawText(mid, w / 2 - txt.measureText(mid) / 2, ty, txt)
+
+            // 게이지 막대
+            val l = 12 * dp; val rr = w - 12 * dp
+            val gy = h - 13 * dp
+            val range = thr * 1.8f
+            fun xOf(v: Float) = l + (rr - l) * ((v.coerceIn(-range, range) + range) / (2 * range))
+            track.strokeCap = Paint.Cap.ROUND
+            track.strokeWidth = 5 * dp
+            // 가운데(작동 안 함) 구간
+            track.color = Color.argb(70, 255, 255, 255)
+            c.drawLine(xOf(-thr), gy, xOf(thr), gy, track)
+            // 양 끝(작동) 구간
+            track.color = Color.argb(150, 29, 155, 240)
+            c.drawLine(l, gy, xOf(-thr), gy, track)
+            c.drawLine(xOf(thr), gy, rr, gy, track)
+            // 기준선 (여기서부터 스크롤)
+            track.strokeWidth = 2 * dp
+            track.color = Color.rgb(255, 182, 72)
+            c.drawLine(xOf(-thr), gy - 6 * dp, xOf(-thr), gy + 6 * dp, track)
+            c.drawLine(xOf(thr), gy - 6 * dp, xOf(thr), gy + 6 * dp, track)
+            // 가운데 표시
+            track.color = Color.argb(120, 255, 255, 255)
+            c.drawLine(xOf(0f), gy - 3 * dp, xOf(0f), gy + 3 * dp, track)
+            // 바늘
+            val nx = xOf(cur)
+            dot.color = if (over || flash) Color.rgb(61, 220, 132) else Color.WHITE
+            c.drawCircle(nx, gy, (if (flash) 7f - 2f * k else 5f) * dp, dot)
+            dot.color = Color.rgb(61, 220, 132)
+            if (flash) postInvalidateOnAnimation()
+        }
     }
+
 }

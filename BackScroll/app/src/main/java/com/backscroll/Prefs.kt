@@ -46,4 +46,24 @@ object Prefs {
     /** 두드림이 잡힐 때마다 짧은 진동 */
     fun vibrate(c: Context) = p(c).getBoolean("vibrate", true)
     fun setVibrate(c: Context, v: Boolean) = p(c).edit().putBoolean("vibrate", v).apply()
+
+    /** 조작 방식: true=기울이기, false=뒷면 두드림 */
+    fun tiltMode(c: Context) = p(c).getBoolean("tiltMode", true)
+    fun setTiltMode(c: Context, v: Boolean) = p(c).edit().putBoolean("tiltMode", v).apply()
+
+    /** 한 칸 넘길 기울기 (도) */
+    fun tiltAngle(c: Context) = p(c).getFloat("tiltAngle", 18f)
+    fun setTiltAngle(c: Context, v: Float) = p(c).edit().putFloat("tiltAngle", v).apply()
+
+    /** 기울인 채 있으면 계속 넘김 */
+    fun tiltRepeat(c: Context) = p(c).getBoolean("tiltRepeat", true)
+    fun setTiltRepeat(c: Context, v: Boolean) = p(c).edit().putBoolean("tiltRepeat", v).apply()
+
+    /** 좌우 바꾸기 (오른쪽=올리기) */
+    fun tiltFlip(c: Context) = p(c).getBoolean("tiltFlip", false)
+    fun setTiltFlip(c: Context, v: Boolean) = p(c).edit().putBoolean("tiltFlip", v).apply()
+
+    fun applyTilt(c: Context, t: TiltDetector) {
+        t.angle = tiltAngle(c); t.repeat = tiltRepeat(c); t.flip = tiltFlip(c)
+    }
 }
