@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>등굣길 신호등</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{
+  --g:#16a34a;--gbg:#ecfdf3;--r:#dc2626;--rbg:#fef2f2;--w:#d97706;--wbg:#fffbeb;
+  --u:#64748b;--ubg:#f1f5f9;--bg:#f4f5f7;--card:#fff;--ink:#0f172a;--mute:#64748b;
+  --line:#e5e7eb;--acc:#4f46e5;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Malgun Gothic",sans-serif;
+  background:var(--bg);color:var(--ink);display:flex;flex-direction:column;height:100vh;height:100dvh;
+  -webkit-tap-highlight-color:transparent;
+}
+button{font-family:inherit;cursor:pointer}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.hidden{display:none!important}
+
+header{background:#fff;border-bottom:1px solid var(--line);padding:calc(env(safe-area-inset-top) + 10px) 16px 0;flex:none;z-index:10}
+.top{display:flex;justify-content:space-between;align-items:baseline;max-width:640px;margin:0 auto}
+.title{font-weight:800;font-size:18px;letter-spacing:-.3px}
+.title small{font-weight:600;color:var(--mute);font-size:12px;margin-left:6px}
+#clock{font-size:20px;font-weight:800}
+.tabs{display:flex;max-width:640px;margin:6px auto 0}
+.tabs button{flex:1;border:0;background:none;padding:12px 0;font-size:15px;font-weight:700;color:var(--mute);border-bottom:3px solid transparent}
+.tabs button.on{color:var(--ink);border-color:var(--ink)}
+
+main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
+.tab{display:none;padding:14px 14px calc(40px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
+.tab.on{display:block}
+#tab-map.on{position:absolute;inset:0;padding:0;max-width:none}
+
+.hint{background:var(--wbg);color:#92400e;border-radius:12px;padding:10px 12px;font-size:13px;margin-bottom:10px;line-height:1.45}
+
+/* 카드 */
+.card{background:var(--card);border-radius:16px;margin-bottom:10px;border:2px solid transparent;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.05);transition:border-color .2s,background .2s}
+.cmain{display:flex;align-items:center;gap:12px;padding:14px 14px 10px;cursor:pointer;user-select:none}
+.cl{flex:1;min-width:0}
+.code{font-size:22px;font-weight:900;letter-spacing:-.5px}
+.nm{font-size:14px;font-weight:600;color:#334155;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{font-size:12px;color:var(--mute);margin-top:3px}
+.cr{text-align:right;flex:none}
+.st{font-size:13px;font-weight:800}
+.big{font-size:34px;font-weight:900;line-height:1.05;letter-spacing:-1px}
+.sub{font-size:12px;color:var(--mute);margin-top:2px}
+.bar{height:5px;background:#eef0f3;margin:0 14px 12px;border-radius:9px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--u);border-radius:9px;transition:width .9s linear}
+.card.g{border-color:var(--g);background:var(--gbg)} .card.g .st,.card.g .big{color:var(--g)} .card.g .bar i{background:var(--g)}
+.card.r{border-color:var(--r);background:var(--rbg)} .card.r .st,.card.r .big{color:var(--r)} .card.r .bar i{background:var(--r)}
+.card.warn{border-color:var(--w);background:var(--wbg)} .card.warn .st,.card.warn .big{color:var(--w)} .card.warn .bar i{background:var(--w)}
+.card.unk{border-color:#cbd5e1;background:var(--ubg)} .card.unk .st,.card.unk .big{color:var(--u)}
+.cal{border-top:1px dashed #d1d5db;padding:12px 14px 14px;background:rgba(255,255,255,.7)}
+.cal .note{font-size:12px;color:var(--mute);margin-bottom:10px;line-height:1.45}
+.btns{display:flex;gap:8px}
+.btns .btn{flex:1}
+
+.btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:12px;padding:12px 10px;font-size:14px;font-weight:700}
+.btn:active{transform:scale(.98)}
+.btn.on{background:var(--g);border-color:var(--g);color:#fff}
+.btn.off{background:#334155;border-color:#334155;color:#fff}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.ghost{background:transparent}
+.btn.danger{color:var(--r);border-color:#fecaca}
+.btn.sm{padding:8px 10px;font-size:13px}
+.btn.big{width:100%;padding:16px;font-size:16px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.btn.big span{font-size:13px;font-weight:600;opacity:.9}
+.foot{margin-top:18px;text-align:center}
+.small{font-size:12px;color:var(--mute)}
+
+/* 출발하면 */
+.panel{background:#fff;border-radius:16px;padding:14px;margin:12px 0}
+.row{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.row:last-child{margin-bottom:0}
+.row label{font-weight:800;font-size:14px}
+#depMode{font-size:13px;color:var(--mute);margin-left:auto}
+#depInput{flex:1;min-width:140px;font-size:20px;font-weight:800;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font-family:inherit;font-variant-numeric:tabular-nums;background:#fff;color:var(--ink)}
+.shift{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:100%}
+.summary{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px;margin-bottom:12px}
+.sbox{background:#fff;border-radius:14px;padding:12px}
+.sbox .k{font-size:12px;color:var(--mute);font-weight:700}
+.sbox .v{font-size:19px;font-weight:900;margin-top:2px}
+.sbox.main{background:var(--ink);color:#fff}
+.sbox.main .k{color:#cbd5e1}
+.tl{background:#fff;border-radius:16px;padding:6px 14px}
+.seg{font-size:12px;color:var(--mute);padding:6px 0 6px 18px;border-left:2px dashed #cbd5e1;margin-left:14px}
+.stop{display:flex;align-items:center;gap:10px;padding:8px 0}
+.dot{width:30px;height:30px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:#fff;background:var(--u)}
+.dot.g{background:var(--g)} .dot.r{background:var(--r)} .dot.home{background:var(--ink)}
+.stop .info{flex:1;min-width:0}
+.stop .t1{font-weight:800;font-size:14px}
+.stop .t2{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stop .rt{text-align:right}
+.stop .at{font-weight:800;font-size:15px}
+.badge{display:inline-block;font-size:12px;font-weight:800;padding:2px 8px;border-radius:999px;margin-top:2px}
+.badge.g{background:var(--gbg);color:var(--g)} .badge.r{background:var(--rbg);color:var(--r)} .badge.u{background:var(--ubg);color:var(--u)} .badge.w{background:var(--wbg);color:var(--w)}
+#editWalk{width:100%;margin-top:12px}
+
+/* 지도 */
+#map{position:absolute;inset:0;background:#e5e7eb}
+.mapbtns{position:absolute;top:12px;right:12px;z-index:600;display:flex;flex-direction:column;gap:8px}
+.mapbtns button{border:0;background:#fff;border-radius:12px;padding:10px 12px;font-weight:800;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.geomsg{position:absolute;top:12px;left:56px;right:120px;z-index:600;background:rgba(15,23,42,.88);color:#fff;font-size:12px;line-height:1.45;padding:9px 11px;border-radius:12px}
+.mapcard{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:600;max-width:520px;margin:0 auto;background:#fff;border-radius:18px;padding:14px;box-shadow:0 6px 24px rgba(0,0,0,.22);border:2px solid transparent}
+.mapcard.g{border-color:var(--g)} .mapcard.r{border-color:var(--r)} .mapcard.warn{border-color:var(--w)} .mapcard.unk{border-color:#cbd5e1}
+.mapcard .head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.mapcard .big{font-size:30px}
+.mapcard.g .big,.mapcard.g .st{color:var(--g)} .mapcard.r .big,.mapcard.r .st{color:var(--r)} .mapcard.warn .big,.mapcard.warn .st{color:var(--w)} .mapcard.unk .big,.mapcard.unk .st{color:var(--u)}
+.mkwrap{width:0!important;height:0!important;background:none;border:0}
+.mk{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;padding:4px 9px;border-radius:999px;font-size:13px;font-weight:800;color:#fff;background:var(--u);border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3);font-variant-numeric:tabular-nums;cursor:pointer}
+.mk.g{background:var(--g)} .mk.r{background:var(--r)} .mk.warn{background:var(--w)}
+.mk.sel{outline:3px solid var(--ink);outline-offset:1px;z-index:5}
+.mk.home{background:var(--ink)}
+
+/* 시트 */
+.sheet{position:fixed;inset:0;z-index:2000;background:rgba(15,23,42,.45);display:flex;align-items:flex-end;justify-content:center}
+.sheet .box{background:#fff;width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
+.sheet h3{margin:0 0 4px;font-size:18px}
+.sheet .wr{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.sheet .wr span{flex:1;font-weight:700;font-size:14px}
+.sheet .wr em{font-style:normal;font-size:12px;color:var(--mute);width:62px;text-align:right}
+.sheet input{width:88px;font-size:17px;font-weight:800;padding:8px 10px;border:1px solid var(--line);border-radius:10px;text-align:right;font-variant-numeric:tabular-nums;font-family:inherit}
+.sheet .btns{margin-top:14px}
+
+#toast{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:rgba(15,23,42,.92);color:#fff;padding:11px 16px;border-radius:14px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:.25s;z-index:3000;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+@media (min-width:700px){
+  .big{font-size:38px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div class="title">등굣길 신호등<small>집 → 대구동중</small></div>
+    <div id="clock" class="num">--:--:--</div>
+  </div>
+  <nav class="tabs">
+    <button data-tab="now" class="on">지금</button>
+    <button data-tab="plan">출발하면</button>
+    <button data-tab="map">지도</button>
+  </nav>
+</header>
+
+<main>
+  <!-- 지금 -->
+  <section id="tab-now" class="tab on">
+    <div id="hint" class="hint hidden"></div>
+    <div id="cards"></div>
+    <div class="foot">
+      <button id="resetAll" class="btn ghost danger">전체 초기화</button>
+      <p class="small">카드를 누르면 현장 보정을 할 수 있어요.<br>보정값과 걷는 시간은 이 브라우저에 자동 저장돼요.</p>
+    </div>
+  </section>
+
+  <!-- 출발하면 -->
+  <section id="tab-plan" class="tab">
+    <button id="recA1" class="btn primary big">A1 초록에 맞춰 나가기<span id="recA1t" class="num">-</span></button>
+    <div class="panel">
+      <div class="row"><label>출발 시각</label><span id="depMode"></span></div>
+      <div class="row">
+        <input id="depInput" type="time" step="1">
+        <button id="depNow" class="btn">지금 출발</button>
+      </div>
+      <div class="row shift">
+        <button class="btn sm" data-shift="-60">−1분</button>
+        <button class="btn sm" data-shift="-10">−10초</button>
+        <button class="btn sm" data-shift="10">+10초</button>
+        <button class="btn sm" data-shift="60">+1분</button>
+      </div>
+    </div>
+    <div id="summary" class="summary"></div>
+    <div id="timeline" class="tl"></div>
+    <button id="editWalk" class="btn">걷는 시간 고치기</button>
+  </section>
+
+  <!-- 지도 -->
+  <section id="tab-map" class="tab">
+    <div id="map"></div>
+    <div class="mapbtns">
+      <button id="btnMe">내 위치로</button>
+      <button id="btnFit">전체 보기</button>
+    </div>
+    <div id="geoMsg" class="geomsg hidden"></div>
+    <div id="mapCard" class="mapcard"></div>
+  </section>
+</main>
+
+<!-- 걷는 시간 시트 -->
+<div id="sheet" class="sheet hidden">
+  <div class="box">
+    <h3>걷는 시간 고치기</h3>
+    <p class="small" style="margin:0 0 8px">구간별 걷는 시간(초)을 고쳐 주세요.</p>
+    <div id="walkRows"></div>
+    <div class="btns">
+      <button id="walkDefault" class="btn ghost">기본값</button>
+      <button id="walkCancel" class="btn">닫기</button>
+      <button id="walkSave" class="btn primary">저장</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+'use strict';
+/* ========== 기초 데이터 ========== */
+const CYCLE = 201;
+const HOME = { name: '집 · 범어 에일린의뜰', lat: 35.8523171, lng: 128.6219925 };
+const DEF = [
+  { id:'A1', name:'빽다방 앞',            base:29204, green:37,   status:'확정',   lat:35.8538861, lng:128.6206562 },
+  { id:'A2', name:'이마트24 앞',          base:29391, green:42,   status:'추정',   lat:35.8539848, lng:128.6186018 },
+  { id:'A3', name:'다이소~욜로PC 사이',   base:null,  green:null, status:'미측정', lat:35.8542500, lng:128.6176000 },
+  { id:'B1', name:'수성시장~욜로PC 사이', base:29465, green:33,   status:'추정',   lat:35.8550500, lng:128.6172000 },
+  { id:'B2', name:'수성시장 중간',        base:29678, green:43,   status:'추정',   lat:35.8554000, lng:128.6169000 },
+  { id:'DG', name:'대구동중 앞 대각선',   base:29704, green:57,   status:'확정',   lat:35.8572740, lng:128.6161390 },
+];
+const WALK_DEF = [180, 150, 70, 55, 90, 180];
+const WALK_LABEL = ['집 → A1', 'A1 → A2', 'A2 → A3', 'A3 → B1', 'B1 → B2', 'B2 → DG'];
+const KEY = 'schoolroad.signal.v1';
+const byId = Object.fromEntries(DEF.map(c => [c.id, c]));
+
+/* ========== 저장 ========== */
+let S = load();
+function load(){
+  try{
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s && typeof s.cal === 'object' && Array.isArray(s.walk) && s.walk.length === 6) return s;
+  }catch(e){}
+  return { cal:{}, walk: WALK_DEF.slice() };
+}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+
+/* ========== 계산 ========== */
+const mod = (a, n) => ((a % n) + n) % n;
+const $ = s => document.querySelector(s);
+function nowSod(){ const d = new Date(); return d.getHours()*3600 + d.getMinutes()*60 + d.getSeconds(); }
+function pad(n){ return String(n).padStart(2,'0'); }
+function fmt(s){ s = mod(Math.round(s), 86400); return pad(Math.floor(s/3600))+':'+pad(Math.floor(s%3600/60))+':'+pad(s%60); }
+function dur(s){ s = Math.round(s); if (s < 60) return s+'초'; const m = Math.floor(s/60), r = s%60; return r ? `${m}분 ${r}초` : `${m}분`; }
+
+function eff(c){
+  const k = S.cal[c.id] || {};
+  return {
+    base:  k.base  != null ? k.base  : c.base,
+    green: k.green != null ? k.green : c.green,
+    calibrated: k.base != null || k.green != null,
+    k
+  };
+}
+function sig(c, t){
+  const e = eff(c);
+  if (e.base == null || e.green == null) return { known:false, e };
+  const ph = mod(t - e.base, CYCLE);
+  if (ph < e.green) return { known:true, green:true,  remain:e.green - ph, next:t + (CYCLE - ph), ph, e };
+  return               { known:true, green:false, remain:CYCLE - ph,   next:t + (CYCLE - ph), ph, e };
+}
+function view(c, t){
+  const s = sig(c, t), k = S.cal[c.id] || {}, ms = Date.now();
+  if (!s.known){
+    let sub = '현장에서 켜짐 → 꺼짐을 눌러 측정';
+    if (k.onAt && ms - k.onAt < CYCLE*1000) sub = `켜진 지 ${Math.floor((ms-k.onAt)/1000)}초 · 꺼지면 [꺼짐]`;
+    else if (k.offAt && ms - k.offAt < CYCLE*1000) sub = `꺼진 지 ${Math.floor((ms-k.offAt)/1000)}초 · 켜지면 [켜짐]`;
+    return { cls:'unk', label:'미측정', big:'—', sub, short:'?', frac:0, s };
+  }
+  if (s.green){
+    const warn = s.remain <= 5;
+    return { cls: warn ? 'warn' : 'g', label: warn ? '곧 꺼짐' : '초록불', big: s.remain+'초',
+             sub: `${fmt(t + s.remain)}에 꺼짐`, short: s.remain+'s', frac: s.remain / s.e.green, s };
+  }
+  const warn = s.remain <= 10;
+  return { cls: warn ? 'warn' : 'r', label: warn ? '곧 초록' : '빨간불', big: s.remain+'초',
+           sub: `다음 초록 ${fmt(s.next)}`, short: s.remain+'s', frac: 1 - s.remain / (CYCLE - s.e.green), s };
+}
+function metaText(c){
+  const e = eff(c);
+  const st = e.calibrated ? '보정됨' : c.status;
+  return `기준 ${e.base != null ? fmt(e.base) : '--:--:--'} · 초록 ${e.green != null ? e.green+'초' : '?'} · ${st}`;
+}
+
+/* ========== 현장 보정 ========== */
+function markOn(id){
+  const c = byId[id], t = nowSod(), ms = Date.now();
+  const k = S.cal[id] || (S.cal[id] = {});
+  let msg = null;
+  if (k.offAt && ms - k.offAt > 1500 && ms - k.offAt < CYCLE*1000){
+    const red = Math.round((ms - k.offAt)/1000), g = CYCLE - red;
+    if (g >= 3){ k.green = g; msg = `빨간불 ${red}초 → 초록 ${g}초로 역산했어요`; }
+  }
+  k.base = t; k.onAt = ms; delete k.offAt;
+  if (!msg) msg = eff(c).green == null ? '켜짐 기록! 꺼지는 순간 [지금 초록 꺼짐]을 누르세요' : `${id} 기준을 ${fmt(t)}로 맞췄어요`;
+  save(); toast(msg); tick();
+}
+function markOff(id){
+  const c = byId[id], t = nowSod(), ms = Date.now();
+  const k = S.cal[id] || (S.cal[id] = {});
+  let msg;
+  if (k.onAt && ms - k.onAt > 1500 && ms - k.onAt < CYCLE*1000){
+    const g = Math.round((ms - k.onAt)/1000);
+    k.green = g; k.base = mod(t - g, 86400); delete k.onAt; delete k.offAt;
+    msg = `${id} 초록 길이 ${g}초 측정 완료!`;
+  } else {
+    const e = eff(c);
+    if (e.green != null){ k.base = mod(t - e.green, 86400); msg = `${id} 꺼짐 시각(${fmt(t)}) 기준으로 맞췄어요`; }
+    else msg = '꺼짐 기록! 다음에 켜지는 순간 [지금 초록 켜짐]을 누르세요';
+    k.offAt = ms; delete k.onAt;
+  }
+  save(); toast(msg); tick();
+}
+function resetOne(id){ delete S.cal[id]; save(); toast(`${id} 보정을 초기화했어요`); tick(); }
+function act(a, id){ if (a==='on') markOn(id); else if (a==='off') markOff(id); else if (a==='reset') resetOne(id); }
+
+/* ========== 지금 탭 ========== */
+const cardsEl = $('#cards');
+cardsEl.innerHTML = DEF.map(c => `
+  <div class="card" data-id="${c.id}">
+    <div class="cmain">
+      <div class="cl">
+        <div class="code">${c.id}</div>
+        <div class="nm">${c.name}</div>
+        <div class="meta num" data-r="meta"></div>
+      </div>
+      <div class="cr">
+        <div class="st" data-r="st"></div>
+        <div class="big num" data-r="big"></div>
+        <div class="sub num" data-r="sub"></div>
+      </div>
+    </div>
+    <div class="bar"><i data-r="bar"></i></div>
+    <div class="cal hidden">
+      <div class="note">${c.green == null
+        ? '초록이 켜지는 순간 [켜짐], 꺼지는 순간 [꺼짐]을 차례로 누르면 초록 길이를 자동 계산해요. (꺼짐 → 켜짐 순서도 가능)'
+        : '신호가 바뀌는 순간 버튼을 눌러 시각을 맞춰요. 켜짐 → 꺼짐을 이어서 누르면 초록 길이도 다시 재요.'}</div>
+      <div class="btns">
+        <button class="btn on" data-act="on" data-id="${c.id}">지금 초록 켜짐</button>
+        <button class="btn off" data-act="off" data-id="${c.id}">지금 초록 꺼짐</button>
+        <button class="btn" data-act="reset" data-id="${c.id}" style="flex:.6">초기화</button>
+      </div>
+    </div>
+  </div>`).join('');
+const cardRefs = {};
+cardsEl.querySelectorAll('.card').forEach(el => {
+  const r = { el };
+  el.querySelectorAll('[data-r]').forEach(x => r[x.dataset.r] = x);
+  cardRefs[el.dataset.id] = r;
+});
+cardsEl.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (b){ act(b.dataset.act, b.dataset.id); return; }
+  const m = e.target.closest('.cmain');
+  if (m) m.parentElement.querySelector('.cal').classList.toggle('hidden');
+});
+function updateCards(t){
+  for (const c of DEF){
+    const r = cardRefs[c.id], v = view(c, t);
+    r.el.className = 'card ' + v.cls;
+    r.st.textContent = v.label;
+    r.big.textContent = v.big;
+    r.sub.textContent = v.sub;
+    r.meta.textContent = metaText(c);
+    r.bar.style.width = Math.max(0, Math.min(1, v.frac))*100 + '%';
+  }
+  const h = Math.floor(t/3600), hint = $('#hint');
+  if (h < 7 || h >= 9){
+    hint.textContent = '지금은 등굣길(07~09시) 시간대가 아니에요. 같은 주기로 계속 계산하지만, 시간대에 따라 실제 신호 체계가 다를 수 있어요.';
+    hint.classList.remove('hidden');
+  } else hint.classList.add('hidden');
+}
+$('#resetAll').onclick = () => {
+  if (!confirm('모든 보정값과 걷는 시간을 처음 상태로 되돌릴까요?')) return;
+  S = { cal:{}, walk: WALK_DEF.slice() }; save(); toast('전체 초기화했어요'); tick();
+};
+
+/* ========== 출발하면 탭 ========== */
+let depFixed = null; // null = 지금 출발
+function plan(dep){
+  let t = dep, walk = 0, wait = 0; const rows = [];
+  DEF.forEach((c, i) => {
+    const w = +S.walk[i] || 0; t += w; walk += w;
+    const s = sig(c, t); let wt = 0;
+    if (s.known && !s.green) wt = s.remain;
+    rows.push({ c, w, arrive:t, s, wait:wt });
+    t += wt; wait += wt;
+  });
+  return { dep, rows, walk, wait, end:t };
+}
+function recA1Dep(t){
+  const e = eff(DEF[0]), w = +S.walk[0] || 0;
+  return t + mod(e.base - (t + w), CYCLE);
+}
+function updatePlan(t){
+  const dep = depFixed == null ? t : depFixed;
+  const inp = $('#depInput');
+  if (document.activeElement !== inp) inp.value = fmt(dep);
+  $('#depMode').textContent = depFixed == null ? '지금 출발 (실시간)' : (depFixed < t ? `${fmt(depFixed)} 출발 · 이미 지남` : `${fmt(depFixed)} 출발 · ${dur(depFixed - t)} 후`);
+  $('#depNow').classList.toggle('primary', depFixed == null);
+
+  const rd = recA1Dep(t), rw = rd - t;
+  $('#recA1t').textContent = `${fmt(rd)} 출발 · ${rw === 0 ? '지금 바로!' : dur(rw)+' 후'} → A1 도착 순간 초록`;
+
+  const p = plan(dep);
+  $('#summary').innerHTML = `
+    <div class="sbox"><div class="k">총 걷기</div><div class="v num">${dur(p.walk)}</div></div>
+    <div class="sbox"><div class="k">총 기다림</div><div class="v num">${dur(p.wait)}</div></div>
+    <div class="sbox main"><div class="k">DG 최종 도착</div><div class="v num">${fmt(p.end)}</div></div>`;
+
+  let h = `<div class="stop"><div class="dot home">집</div><div class="info"><div class="t1">출발</div><div class="t2">${HOME.name}</div></div><div class="rt"><div class="at num">${fmt(dep)}</div></div></div>`;
+  p.rows.forEach(r => {
+    h += `<div class="seg num">걷기 ${dur(r.w)}</div>`;
+    let dotc = '', badge;
+    if (!r.s.known){ badge = `<span class="badge u">미측정 · 통과 가정</span>`; }
+    else if (r.s.green){ dotc = 'g'; badge = r.s.remain <= 5 ? `<span class="badge w num">초록 ${r.s.remain}초 남음 · 아슬아슬</span>` : `<span class="badge g num">초록 · ${r.s.remain}초 남음</span>`; }
+    else { dotc = 'r'; badge = `<span class="badge r num">대기 ${r.wait}초</span>`; }
+    h += `<div class="stop"><div class="dot ${dotc}">${r.c.id}</div><div class="info"><div class="t1">${r.c.id} 도착</div><div class="t2">${r.c.name}</div></div><div class="rt"><div class="at num">${fmt(r.arrive)}</div>${badge}</div></div>`;
+  });
+  $('#timeline').innerHTML = h;
+}
+function parseTime(v){
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(v || '');
+  if (!m) return null;
+  return (+m[1])*3600 + (+m[2])*60 + (+(m[3]||0));
+}
+$('#depInput').addEventListener('change', e => {
+  const s = parseTime(e.target.value);
+  depFixed = s; tick();
+});
+$('#depNow').onclick = () => { depFixed = null; tick(); };
+document.querySelectorAll('[data-shift]').forEach(b => b.onclick = () => {
+  const base = depFixed == null ? nowSod() : depFixed;
+  depFixed = mod(base + (+b.dataset.shift), 86400); tick();
+});
+$('#recA1').onclick = () => { depFixed = recA1Dep(nowSod()); toast(`${fmt(depFixed)} 출발로 설정했어요`); tick(); };
+
+/* 걷는 시간 시트 */
+function openSheet(vals){
+  $('#walkRows').innerHTML = WALK_LABEL.map((l, i) => `
+    <div class="wr"><span>${l}</span><input type="number" inputmode="numeric" min="0" max="3600" value="${vals[i]}" data-i="${i}"><em>초</em></div>`).join('');
+  $('#sheet').classList.remove('hidden');
+}
+$('#editWalk').onclick = () => openSheet(S.walk);
+$('#walkCancel').onclick = () => $('#sheet').classList.add('hidden');
+$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') $('#sheet').classList.add('hidden'); });
+$('#walkDefault').onclick = () => openSheet(WALK_DEF);
+$('#walkSave').onclick = () => {
+  const v = [...document.querySelectorAll('#walkRows input')].map(x => Math.max(0, Math.round(+x.value || 0)));
+  S.walk = v; save(); $('#sheet').classList.add('hidden'); toast('걷는 시간을 저장했어요'); tick();
+};
+
+/* ========== 지도 탭 ========== */
+let map = null, mkEls = {}, selected = 'A1', meDot = null, meCirc = null, watchId = null, lastPos = null, routeBounds = null, tileErr = 0;
+function initMap(){
+  if (map) return;
+  if (!window.L){ geoMsg('지도 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'); return; }
+  map = L.map('map', { zoomControl:true }).setView([HOME.lat, HOME.lng], 17);
+  const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  }).addTo(map);
+  tiles.on('tileerror', () => {
+    if (++tileErr === 6) geoMsg('지도 타일이 잘 안 불러와져요. 파일로 직접 열면 OSM이 막을 수 있어요 — https 주소(GitHub Pages 등)로 열어 보세요.');
+  });
+  const pts = [[HOME.lat, HOME.lng], ...DEF.map(c => [c.lat, c.lng])];
+  L.polyline(pts, { color:'#4f46e5', weight:5, opacity:.75, dashArray:'2 9', lineCap:'round' }).addTo(map);
+  routeBounds = L.latLngBounds(pts);
+  L.marker([HOME.lat, HOME.lng], { icon: L.divIcon({ className:'mkwrap', iconSize:[0,0], html:'<div class="mk home">집</div>' }) }).addTo(map);
+  DEF.forEach(c => {
+    const m = L.marker([c.lat, c.lng], { icon: L.divIcon({ className:'mkwrap', iconSize:[0,0], html:`<div class="mk" id="mk-${c.id}"><b>${c.id}</b> <span>-</span></div>` }), riseOnHover:true }).addTo(map);
+    m.on('click', () => { selected = c.id; buildMapCard(); tick(); });
+  });
+  DEF.forEach(c => { const el = document.getElementById('mk-'+c.id); mkEls[c.id] = { el, sp: el.querySelector('span') }; });
+  map.fitBounds(routeBounds.pad(0.15));
+  buildMapCard();
+}
+let mcRefs = {};
+function buildMapCard(){
+  const c = byId[selected];
+  const mc = $('#mapCard');
+  mc.innerHTML = `
+    <div class="head">
+      <div style="min-width:0">
+        <div class="code">${c.id} <span class="nm" style="display:inline">${c.name}</span></div>
+        <div class="meta num" data-r="meta"></div>
+        <div class="sub num" data-r="dist"></div>
+      </div>
+      <div class="cr">
+        <div class="st" data-r="st"></div>
+        <div class="big num" data-r="big"></div>
+        <div class="sub num" data-r="sub"></div>
+      </div>
+    </div>
+    <div class="btns">
+      <button class="btn on" data-act="on" data-id="${c.id}">지금 초록 켜짐</button>
+      <button class="btn off" data-act="off" data-id="${c.id}">지금 초록 꺼짐</button>
+      <button class="btn" data-act="reset" data-id="${c.id}" style="flex:.6">초기화</button>
+    </div>`;
+  mcRefs = { el: mc };
+  mc.querySelectorAll('[data-r]').forEach(x => mcRefs[x.dataset.r] = x);
+}
+$('#mapCard').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, b.dataset.id); });
+function updateMap(t){
+  if (!map) return;
+  for (const c of DEF){
+    const v = view(c, t), m = mkEls[c.id]; if (!m) continue;
+    m.el.className = 'mk ' + (v.cls === 'unk' ? '' : v.cls) + (c.id === selected ? ' sel' : '');
+    m.sp.textContent = v.short;
+  }
+  const c = byId[selected], v = view(c, t);
+  if (mcRefs.el){
+    mcRefs.el.className = 'mapcard ' + v.cls;
+    mcRefs.st.textContent = v.label; mcRefs.big.textContent = v.big; mcRefs.sub.textContent = v.sub;
+    mcRefs.meta.textContent = metaText(c);
+    mcRefs.dist.textContent = lastPos ? `내 위치에서 약 ${Math.round(map.distance(lastPos, [c.lat, c.lng]))}m` : '';
+  }
+}
+function geoMsg(text){ const g = $('#geoMsg'); if (!text){ g.classList.add('hidden'); return; } g.textContent = text; g.classList.remove('hidden'); }
+function startGeo(){
+  if (watchId != null) return;
+  if (!('geolocation' in navigator)){ geoMsg('이 브라우저는 위치 기능을 지원하지 않아요.'); return; }
+  if (!window.isSecureContext) geoMsg('파일(file://)로 열면 브라우저가 위치 권한을 막을 수 있어요. https 주소(GitHub Pages 등)나 localhost로 열면 내 위치가 보여요.');
+  watchId = navigator.geolocation.watchPosition(onPos, onGeoErr, { enableHighAccuracy:true, maximumAge:2000, timeout:20000 });
+}
+function onPos(p){
+  const ll = [p.coords.latitude, p.coords.longitude], acc = p.coords.accuracy || 0;
+  const first = !lastPos; lastPos = ll;
+  if (!map) return;
+  if (!meCirc){
+    meCirc = L.circle(ll, { radius: acc, color:'#2563eb', weight:1, fillColor:'#3b82f6', fillOpacity:.15, interactive:false }).addTo(map);
+    meDot = L.circleMarker(ll, { radius:8, color:'#fff', weight:3, fillColor:'#2563eb', fillOpacity:1 }).addTo(map);
+  } else { meCirc.setLatLng(ll).setRadius(acc); meDot.setLatLng(ll); }
+  if (first) geoMsg(null);
+}
+function onGeoErr(err){
+  if (err.code === 1) geoMsg('위치 권한이 거부됐어요. 브라우저 설정에서 이 페이지의 위치 권한을 허용해 주세요.' + (window.isSecureContext ? '' : ' (file://로 열면 권한이 막힐 수 있어요 — https로 열어 보세요.)'));
+  else if (err.code === 2) geoMsg('현재 위치를 찾을 수 없어요. GPS·위치 서비스가 켜져 있는지 확인해 주세요.');
+  else if (err.code === 3 && !lastPos) geoMsg('위치를 찾는 중이에요… (시간이 걸리고 있어요)');
+}
+$('#btnMe').onclick = () => {
+  startGeo();
+  if (lastPos && map) map.setView(lastPos, 18, { animate:true });
+  else toast('아직 내 위치를 받지 못했어요');
+};
+$('#btnFit').onclick = () => {
+  if (!map) return;
+  const b = L.latLngBounds(routeBounds.getSouthWest(), routeBounds.getNorthEast());
+  if (lastPos) b.extend(lastPos);
+  map.fitBounds(b.pad(0.15));
+};
+
+/* ========== 탭 ========== */
+let curTab = 'now';
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  curTab = b.dataset.tab;
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === 'tab-' + curTab));
+  if (curTab === 'map'){
+    initMap(); startGeo();
+    setTimeout(() => map && map.invalidateSize(), 60);
+    setTimeout(() => map && map.invalidateSize(), 300);
+  }
+  tick();
+});
+window.addEventListener('resize', () => { if (map && curTab === 'map') map.invalidateSize(); });
+
+/* ========== 토스트 & 루프 ========== */
+let toastT;
+function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2400); }
+function tick(){
+  const t = nowSod();
+  $('#clock').textContent = fmt(t);
+  updateCards(t);
+  if (curTab === 'plan') updatePlan(t);
+  if (curTab === 'map') updateMap(t);
+}
+function loop(){ tick(); setTimeout(loop, 1000 - (Date.now() % 1000) + 8); }
+updatePlan(nowSod());
+loop();
+</script>
+</body>
+</html>
