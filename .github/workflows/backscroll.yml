@@ -45,4 +45,4 @@ jobs:
           gh release create backscroll-latest BackScroll.apk \
             --target "$GITHUB_SHA" \
             --title "뒷탭 스크롤 (최신 빌드)" \
-            --notes "BackScroll.apk — X(트위터)에서 폰 뒷면 두 번 두드림으로 자동 스크롤. 빌드: ${GITHUB_SHA::7}"
+            --notes "BackScroll.apk — X(트위터)에서 폰 뒷면을 두드릴 때마다 조금씩 내리기. 빌드: ${GITHUB_SHA::7}"

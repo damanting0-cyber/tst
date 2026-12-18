@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">뒷탭 스크롤</string>
-    <string name="a11y_desc">X(트위터)를 보는 중에 폰 뒷면을 두 번 톡톡 두드리면 자동 스크롤을 켜고 끕니다. 화면 내용은 읽지 않고, X가 떠 있는지만 확인합니다.</string>
+    <string name="a11y_desc">X(트위터)를 보는 중에 폰 뒷면을 톡 두드릴 때마다 화면을 조금씩 내립니다. 화면 내용은 읽지 않고, X가 떠 있는지만 확인합니다.</string>
 </resources>

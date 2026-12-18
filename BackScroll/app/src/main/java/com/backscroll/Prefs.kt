@@ -13,8 +13,8 @@ object Prefs {
     fun setInterval(c: Context, v: Float) = p(c).edit().putFloat("interval", v).apply()
 
     /** 한 번에 넘길 길이 (화면 높이 비율) */
-    fun distance(c: Context) = p(c).getFloat("distance", 0.6f)
-    fun setDistance(c: Context, v: Float) = p(c).edit().putFloat("distance", v).apply()
+    fun distance(c: Context) = p(c).getFloat("distance2", 0.35f)
+    fun setDistance(c: Context, v: Float) = p(c).edit().putFloat("distance2", v).apply()
 
     /** 두드림 감지 기준 (m/s²), 작을수록 예민 */
     fun threshold(c: Context) = p(c).getFloat("threshold", 2.5f)
@@ -43,7 +43,7 @@ object Prefs {
     fun onlyX(c: Context) = p(c).getBoolean("onlyX", true)
     fun setOnlyX(c: Context, v: Boolean) = p(c).edit().putBoolean("onlyX", v).apply()
 
-    /** 켜고 끌 때 진동 */
+    /** 두드림이 잡힐 때마다 짧은 진동 */
     fun vibrate(c: Context) = p(c).getBoolean("vibrate", true)
     fun setVibrate(c: Context, v: Boolean) = p(c).edit().putBoolean("vibrate", v).apply()
 }

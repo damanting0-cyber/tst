@@ -19,7 +19,11 @@ class TapDetector(
     /** +1/-1: 이 방향 충격만 두드림으로 인정, 0: 방향 무시 */
     var direction: Int = 0,
 ) {
-    enum class Event { SINGLE, DOUBLE }
+    /** TAP: 두드림 한 번마다 바로, DOUBLE: 두 번째 두드림 때 (TAP과 함께), SINGLE: 두 번째가 안 왔을 때 */
+    enum class Event { TAP, SINGLE, DOUBLE }
+
+    /** 두 번 두드림을 기다리지 않고 두드림마다 TAP을 바로 낼지 */
+    var instantTaps = false
 
     private var gx = 0f
     private var gy = 0f
@@ -85,7 +89,10 @@ class TapDetector(
             if (z < threshold * 0.5f || tMs - spikeT > 60) {
                 val dur = tMs - spikeT
                 inSpike = false
-                if (dur <= 60) {
+                if (dur <= 60 && instantTaps) {
+                    ev = Event.TAP
+                    lastTapT = tMs
+                } else if (dur <= 60) {
                     val gap = tMs - lastTapT
                     if (pending && gap in MIN_GAP_MS..MAX_GAP_MS) {
                         pending = false

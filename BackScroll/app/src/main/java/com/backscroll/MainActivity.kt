@@ -46,7 +46,7 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var dirInfo: TextView
 
     private lateinit var sm: SensorManager
-    private val detector = TapDetector()
+    private val detector = TapDetector().apply { instantTaps = true }
     private var doubles = 0
     private var learning = 0          // 남은 학습 횟수
     private val learnSigns = ArrayList<Int>()
@@ -69,7 +69,7 @@ class MainActivity : Activity(), SensorEventListener {
         setContentView(ScrollView(this).apply { addView(col); isVerticalScrollBarEnabled = false })
 
         col.addView(text("뒷탭 스크롤", 24f, TEXT, true))
-        col.addView(text("X를 보다가 폰 뒷면을 톡톡, 두 번 두드리면\n자동 스크롤이 켜지고 꺼져요", 13f, SUB).apply {
+        col.addView(text("X를 보다가 폰 뒷면을 톡 두드리면\n그때마다 조금씩 내려가요", 13f, SUB).apply {
             setLineSpacing(0f, 1.25f)
         }, lp(top = 6f))
 
@@ -89,14 +89,12 @@ class MainActivity : Activity(), SensorEventListener {
         }, lp(top = 6f))
 
         // ── 설정 ──
-        col.addView(section("자동 스크롤"), lp(top = 20f))
+        col.addView(section("내리기"), lp(top = 20f))
         col.addView(card().apply {
-            addView(slider("넘기는 간격", 2, 30, (Prefs.interval(context) * 2).toInt(),
-                { "%.1f초".format(it / 2f) }) { Prefs.setInterval(context, it / 2f) })
-            addView(slider("한 번에 넘길 길이", 3, 9, (Prefs.distance(context) * 10).toInt(),
-                { "화면의 ${it * 10}%" }) { Prefs.setDistance(context, it / 10f) }, lp(top = 12f))
+            addView(slider("한 번 두드릴 때 내릴 길이", 2, 14, (Prefs.distance(context) * 20).toInt().coerceIn(2, 14),
+                { "화면의 ${it * 5}%" }) { Prefs.setDistance(context, it / 20f) })
             addView(switch("X(트위터)에서만 작동", Prefs.onlyX(context)) { Prefs.setOnlyX(context, it) }, lp(top = 12f))
-            addView(switch("켜고 끌 때 진동", Prefs.vibrate(context)) { Prefs.setVibrate(context, it) }, lp(top = 4f))
+            addView(switch("두드림이 잡히면 짧은 진동", Prefs.vibrate(context)) { Prefs.setVibrate(context, it) }, lp(top = 4f))
         }, lp(top = 8f))
 
         // ── 두드림 테스트 ──
@@ -107,7 +105,7 @@ class MainActivity : Activity(), SensorEventListener {
             })
             meter = Meter(context)
             addView(meter, lp(top = 10f, h = dpi(44f)))
-            testInfo = text("두 번 두드림 0회", 14f, TEXT, true)
+            testInfo = text("두드림 0회", 14f, TEXT, true)
             addView(testInfo, lp(top = 8f))
             addView(slider("민감도", 2, 14, (17 - Prefs.threshold(context) * 2.5f).toInt().coerceIn(2, 14),
                 { if (it >= 12) "아주 예민" else if (it >= 8) "보통" else "둔감" }) {
@@ -116,8 +114,8 @@ class MainActivity : Activity(), SensorEventListener {
             }, lp(top = 12f))
             dirInfo = text("", 12.5f, SUB).apply { setLineSpacing(0f, 1.2f) }
             addView(dirInfo, lp(top = 12f))
-            addView(button("뒷면 방향 학습 (두 번 두드림 3회)") {
-                learning = 3
+            addView(button("뒷면 방향 학습 (뒷면 5번 두드리기)") {
+                learning = 5
                 learnSigns.clear()
                 detector.direction = 0
                 refresh()
@@ -149,7 +147,7 @@ class MainActivity : Activity(), SensorEventListener {
     override fun onSensorChanged(e: SensorEvent) {
         val ev = detector.feed(e.values[0], e.values[1], e.values[2], e.timestamp / 1_000_000L)
         meter.push(detector.level, detector.threshold)
-        if (ev == TapDetector.Event.DOUBLE) {
+        if (ev == TapDetector.Event.TAP) {
             doubles++
             meter.flash()
             if (learning > 0) {
@@ -178,8 +176,8 @@ class MainActivity : Activity(), SensorEventListener {
         val on = ScrollService.isEnabled(this)
         val (t, c) = when {
             !on -> "○ 접근성 꺼짐" to Color.rgb(255, 182, 72)
-            ScrollService.autoOn -> "● 자동 스크롤 중" to Color.rgb(61, 220, 132)
-            ScrollService.targetSeen -> "● X 감지됨 · 두 번 두드리면 시작" to BLUE
+            SystemClock.uptimeMillis() - ScrollService.lastScrollT < 1500 -> "● 내리는 중" to Color.rgb(61, 220, 132)
+            ScrollService.targetSeen -> "● X 감지됨 · 뒷면을 톡 두드리면 내려가요" to BLUE
             else -> "● 대기 중 · X를 열면 작동" to SUB
         }
         status.text = t
@@ -189,9 +187,9 @@ class MainActivity : Activity(), SensorEventListener {
             setColor(Color.argb(0x22, Color.red(c), Color.green(c), Color.blue(c)))
         }
         a11yBtn.visibility = if (on) View.GONE else View.VISIBLE
-        testInfo.text = "두 번 두드림 ${doubles}회"
+        testInfo.text = "두드림 ${doubles}회"
         dirInfo.text = when {
-            learning > 0 -> "학습 중… 뒷면을 두 번 두드리기를 ${learning}번 더 해 주세요"
+            learning > 0 -> "학습 중… 뒷면을 ${learning}번 더 두드려 주세요"
             else -> {
                 val o = Prefs.direction(this, true) != 0
                 val f = Prefs.direction(this, false) != 0
