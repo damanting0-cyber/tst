@@ -166,7 +166,15 @@ class MainActivity : Activity(), SensorEventListener {
         }
     }
 
+    private var lastOpen: Boolean? = null
+
     private fun refresh() {
+        val open = Prefs.isOpen(this)
+        if (open != lastOpen) {
+            lastOpen = open
+            if (learning == 0) detector.direction = Prefs.direction(this, open)
+            detector.reset()
+        }
         val on = ScrollService.isEnabled(this)
         val (t, c) = when {
             !on -> "○ 접근성 꺼짐" to Color.rgb(255, 182, 72)
@@ -184,8 +192,13 @@ class MainActivity : Activity(), SensorEventListener {
         testInfo.text = "두 번 두드림 ${doubles}회"
         dirInfo.text = when {
             learning > 0 -> "학습 중… 뒷면을 두 번 두드리기를 ${learning}번 더 해 주세요"
-            Prefs.direction(this) == 0 -> "방향: 구분 안 함 (화면을 두 번 눌러도 켜질 수 있어요)"
-            else -> "방향: 학습됨 ✓ 화면 터치는 무시해요"
+            else -> {
+                val o = Prefs.direction(this, true) != 0
+                val f = Prefs.direction(this, false) != 0
+                val now = if (Prefs.isOpen(this)) "펼친 상태" else "접은 상태"
+                "방향 학습 · 펼친 상태 ${if (o) "✓" else "안 함"} · 접은 상태 ${if (f) "✓" else "안 함"}\n" +
+                    "지금은 $now — 접었을 때와 폈을 때 각각 한 번씩 학습해 주세요 (안 한 자세는 화면 터치와 구분 못 함)"
+            }
         }
     }
 

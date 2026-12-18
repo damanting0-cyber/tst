@@ -11,8 +11,8 @@ android {
         applicationId = "com.backscroll"
         minSdk = 30
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     // 고정 서명키: 새 버전을 기존 앱 위에 덮어 설치할 수 있게 함 (개인용 키)

@@ -20,9 +20,24 @@ object Prefs {
     fun threshold(c: Context) = p(c).getFloat("threshold", 2.5f)
     fun setThreshold(c: Context, v: Float) = p(c).edit().putFloat("threshold", v).apply()
 
-    /** 두드림 방향 (+1/-1, 0=무시) — 뒷면/화면 터치 구분 */
-    fun direction(c: Context) = p(c).getInt("direction", 0)
-    fun setDirection(c: Context, v: Int) = p(c).edit().putInt("direction", v).apply()
+    /**
+     * 두드림 방향 (+1/-1, 0=무시) — 뒷면/화면 터치 구분.
+     * 플립은 접었을 때와 폈을 때 센서가 달린 쪽이 뒤집혀서 방향이 반대가 될 수 있음 → 자세별로 따로 저장.
+     */
+    fun direction(c: Context, open: Boolean = isOpen(c)) = p(c).getInt(if (open) "dir_open" else "dir_folded", 0)
+    fun setDirection(c: Context, v: Int, open: Boolean = isOpen(c)) =
+        p(c).edit().putInt(if (open) "dir_open" else "dir_folded", v).apply()
+
+    /** 펼친 상태인가 (켜진 화면 중 큰 안쪽 화면이 있나) */
+    fun isOpen(c: Context): Boolean {
+        val dm = c.getSystemService(android.hardware.display.DisplayManager::class.java)
+        val ds = runCatching { dm.displays }.getOrNull() ?: return true
+        if (ds.isEmpty()) return true
+        return ds.any { d ->
+            val m = d.mode
+            d.state == android.view.Display.STATE_ON && maxOf(m.physicalWidth, m.physicalHeight) >= 1600
+        }
+    }
 
     /** X에서만 작동 (false면 모든 앱) */
     fun onlyX(c: Context) = p(c).getBoolean("onlyX", true)

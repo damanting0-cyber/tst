@@ -69,14 +69,27 @@ class ScrollService : AccessibilityService(), SensorEventListener {
     private var overlay: Pill? = null
     private var overlayDisplay = -1
     private var nextAt = 0L
+    private var lostSince = 0L
 
+    // 접었다 펴면 화면 꺼짐/켜짐 신호가 섞여 오기도 해서, 신호를 믿지 않고 매번 실제 상태를 확인
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
-            screenOn = i.action != Intent.ACTION_SCREEN_OFF
-            if (!screenOn) setAuto(false)
-            refresh()
+            main.removeCallbacks(refreshRunnable)
+            main.postDelayed(refreshRunnable, 300)
         }
     }
+
+    /** 접기/펴기(화면 바뀜)를 감지해서 다시 확인 */
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) {}
+        override fun onDisplayRemoved(id: Int) {}
+        override fun onDisplayChanged(id: Int) {
+            main.removeCallbacks(refreshRunnable)
+            main.postDelayed(refreshRunnable, 400)
+        }
+    }
+
+    private var lastOpen: Boolean? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -86,6 +99,7 @@ class ScrollService : AccessibilityService(), SensorEventListener {
         registerReceiver(screenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON)
         }, RECEIVER_NOT_EXPORTED)
+        getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, main)
         refresh()
     }
 
@@ -93,6 +107,7 @@ class ScrollService : AccessibilityService(), SensorEventListener {
         setAuto(false)
         stopSensor()
         runCatching { unregisterReceiver(screenReceiver) }
+        runCatching { getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener) }
         instance = null
         super.onDestroy()
     }
@@ -110,17 +125,28 @@ class ScrollService : AccessibilityService(), SensorEventListener {
     /** 설정이 바뀌었을 때 (앱 화면에서 호출) */
     fun reloadSettings() {
         detector.threshold = Prefs.threshold(this)
-        detector.direction = Prefs.direction(this)
+        detector.direction = Prefs.direction(this, Prefs.isOpen(this))
         refresh()
     }
 
     /** X(또는 모든 앱 모드에선 지금 앱)가 보이는지 확인하고, 센서·자동 스크롤을 맞춤 */
     fun refresh() {
+        screenOn = getSystemService(android.os.PowerManager::class.java).isInteractive
+        // 접힘/펼침이 바뀌면 그 자세의 두드림 방향으로 바꾸고 센서 기준 초기화
+        val open = Prefs.isOpen(this)
+        if (open != lastOpen) {
+            lastOpen = open
+            detector.direction = Prefs.direction(this, open)
+            detector.reset()
+            // 자세가 바뀌는 동안 창 위치가 달라지므로 표시도 새로
+            if (autoOn) { hidePill(); main.postDelayed({ if (autoOn) showPill() }, 500) }
+        }
         val found = findTarget()
         targetSeen = found
         if (found && screenOn) startSensor() else {
             stopSensor()
-            if (autoOn) setAuto(false)
+            // 화면이 꺼졌을 때만 바로 멈춤 (창이 잠깐 안 보이는 건 자동 스크롤 루프가 판단)
+            if (autoOn && !screenOn) setAuto(false)
         }
     }
 
@@ -153,7 +179,7 @@ class ScrollService : AccessibilityService(), SensorEventListener {
         if (listening) return
         val a = accel ?: return
         detector.threshold = Prefs.threshold(this)
-        detector.direction = Prefs.direction(this)
+        detector.direction = Prefs.direction(this, Prefs.isOpen(this))
         detector.reset()
         listening = sm.registerListener(this, a, SensorManager.SENSOR_DELAY_FASTEST, main)
     }
@@ -196,8 +222,13 @@ class ScrollService : AccessibilityService(), SensorEventListener {
     private val tick = object : Runnable {
         override fun run() {
             if (!autoOn) return
-            // X가 사라졌으면 멈춤
-            if (!findTarget()) { setAuto(false); return }
+            // X가 사라졌으면 멈춤 (접고 펴는 동안 잠깐 안 보이는 건 1.5초 기다려 줌)
+            if (!findTarget()) {
+                if (lostSince == 0L) lostSince = SystemClock.uptimeMillis()
+                if (SystemClock.uptimeMillis() - lostSince > 1500) { setAuto(false); return }
+                main.postDelayed(this, 100); return
+            }
+            lostSince = 0L
             val now = SystemClock.uptimeMillis()
             if (now >= nextAt) {
                 swipe()
