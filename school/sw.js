@@ -1,13 +1,11 @@
 /* 등굣길 신호등 — 오프라인용 서비스 워커 */
-const VER = 'school-v5';
+const VER = 'school-v6';
 const CORE = [
   './',
   './index.html',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
-  'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',
 ];
 const TILES = 'school-tiles';
 const TILE_MAX = 600;
