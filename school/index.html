@@ -163,6 +163,20 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 .maplist .dot.w{background:var(--w)}
 .maplist .info{flex:1;min-width:0} .maplist .t1{font-weight:800;font-size:14px}
 .maplist .t2{font-size:12px;color:var(--mute)} .maplist .rt{text-align:right} .maplist .at{font-weight:800;font-size:14px}
+.a1btn{width:100%;margin-top:8px}
+.routes{background:#fff;border-radius:16px;padding:12px;margin-bottom:12px}
+.rhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:14px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 11px;font-size:12px;font-weight:800;color:var(--mute)}
+.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.rgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.rc{position:relative;border:1px solid var(--line);background:#f8fafc;border-radius:12px;padding:8px 6px;display:flex;flex-direction:column;gap:2px;align-items:center;font-size:11px;color:var(--mute)}
+.rc b{font-size:13px;color:var(--ink)}
+.rc.best{border-color:var(--g)}
+.rc.on{background:var(--ink);border-color:var(--ink);color:#cbd5e1}
+.rc.on b{color:#fff}
+.rc i{position:absolute;top:-7px;right:6px;font-style:normal;font-size:10px;font-weight:800;background:var(--g);color:#fff;border-radius:999px;padding:1px 6px}
+.stop.skip{opacity:.5}
+.stop.skip .t1{font-weight:600}
 @media (min-width:700px){
   .big{font-size:38px}
 }
@@ -199,7 +213,8 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 
   <!-- 출발하면 -->
   <section id="tab-plan" class="tab">
-    <button id="recA1" class="btn primary big">A1 초록에 맞춰 나가기<span id="recA1t" class="num">-</span></button>
+    <button id="recBest" class="btn primary big">기다림 가장 적게 나가기<span id="recBestT" class="num">-</span></button>
+    <button id="recA1" class="btn sm a1btn">A1 초록에 맞춰 나가기 · <span id="recA1t" class="num">-</span></button>
     <div class="panel">
       <div class="row"><label>출발 시각</label><span id="depMode"></span></div>
       <div class="row">
@@ -214,6 +229,7 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
       </div>
     </div>
     <div id="summary" class="summary"></div>
+    <div id="routes" class="routes"></div>
     <div id="timeline" class="tl"></div>
     <button id="editWalk" class="btn">걷는 시간 고치기</button>
   </section>
@@ -594,22 +610,44 @@ $('#importFile').onchange = async e => {
 
 
 /* ========== 출발하면 탭 ========== */
-let depFixed = null; // null = 지금 출발
-function plan(dep){
-  let t = dep, walk = 0, wait = 0; const rows = [];
+/* A1·A2·A3 중 한 곳, B1·B2·DG 중 한 곳만 건너면 학교에 갈 수 있어요.
+   같은 길을 따라 걷고 어디서 건너는지만 달라진다고 보고(걷는 시간은 같음), 9가지 조합의 기다림을 비교해요. */
+const A_SET = ['A1','A2','A3'], B_SET = ['B1','B2','DG'];
+let depFixed = null;           // null = 지금 출발
+let routeSel = (S.route && S.route.includes('|')) ? S.route : 'auto';
+function plan(dep, aId, bId){
+  let t = dep, walk = 0, wait = 0, unk = 0; const rows = [];
   DEF.forEach((c, i) => {
     const w = +S.walk[i] || 0; t += w; walk += w;
-    const s = sig(c, t); let wt = 0;
-    if (s.known && !s.green) wt = s.remain;
-    rows.push({ c, w, arrive:t, s, wait:wt });
+    const s = sig(c, t), use = c.id === aId || c.id === bId;
+    let wt = 0;
+    if (use){ if (!s.known) unk++; else if (!s.green) wt = s.remain; }
+    rows.push({ c, w, arrive:t, s, wait:wt, use });
     t += wt; wait += wt;
   });
-  return { dep, rows, walk, wait, end:t };
+  return { dep, aId, bId, rows, walk, wait, unk, end:t };
 }
+const better = (p, q) => p.unk !== q.unk ? p.unk < q.unk : p.end < q.end;
+function allRoutes(dep){
+  const out = [];
+  for (const a of A_SET) for (const b of B_SET) out.push(plan(dep, a, b));
+  return out.sort((p, q) => better(p, q) ? -1 : better(q, p) ? 1 : 0);
+}
+function bestRoute(dep){ return allRoutes(dep)[0]; }
 function recA1Dep(t){
   const w = +S.walk[0] || 0, e = eff(DEF[0], t + w);
   return t + mod(e.base - (t + w), CYCLE);
 }
+// 앞으로 한 주기(201초) 안에서 기다림이 가장 적은 가장 빠른 출발 시각
+function recBestDep(t){
+  let best = null;
+  for (let d = t; d < t + CYCLE; d++){
+    const p = bestRoute(d);
+    if (!best || p.unk < best.unk || (p.unk === best.unk && p.wait < best.wait)) best = p;
+  }
+  return best;
+}
+let recCache = { at:-1, p:null };
 function updatePlan(t){
   const dep = depFixed == null ? t : depFixed;
   const inp = $('#depInput');
@@ -617,26 +655,51 @@ function updatePlan(t){
   $('#depMode').textContent = depFixed == null ? '지금 출발 (실시간)' : (depFixed < t ? `${fmt(depFixed)} 출발 · 이미 지남` : `${fmt(depFixed)} 출발 · ${dur(depFixed - t)} 후`);
   $('#depNow').classList.toggle('primary', depFixed == null);
 
+  if (recCache.at !== t){ recCache = { at:t, p: recBestDep(t) }; }
+  const rb = recCache.p, rbw = rb.dep - t;
+  $('#recBestT').textContent = `${fmt(rb.dep)} 출발 · ${rbw === 0 ? '지금 바로!' : dur(rbw)+' 후'} → ${rb.aId}·${rb.bId} 건너기 · 기다림 ${dur(rb.wait)}`;
   const rd = recA1Dep(t), rw = rd - t;
-  $('#recA1t').textContent = `${fmt(rd)} 출발 · ${rw === 0 ? '지금 바로!' : dur(rw)+' 후'} → A1 도착 순간 초록`;
+  $('#recA1t').textContent = `${fmt(rd)} (${rw === 0 ? '지금' : dur(rw)+' 후'})`;
 
-  const p = plan(dep);
+  const routes = allRoutes(dep);
+  const best = routes[0];
+  const p = routeSel === 'auto' ? best : (routes.find(r => r.aId + '|' + r.bId === routeSel) || best);
+
   $('#summary').innerHTML = `
     <div class="sbox"><div class="k">총 걷기</div><div class="v num">${dur(p.walk)}</div></div>
-    <div class="sbox"><div class="k">총 기다림</div><div class="v num">${dur(p.wait)}</div></div>
-    <div class="sbox main"><div class="k">DG 최종 도착</div><div class="v num">${fmt(p.end)}</div></div>`;
+    <div class="sbox"><div class="k">총 기다림</div><div class="v num">${dur(p.wait)}${p.unk ? '<small> +?</small>' : ''}</div></div>
+    <div class="sbox main"><div class="k">학교 도착</div><div class="v num">${fmt(p.end)}</div></div>`;
+
+  // 건널 곳 고르기
+  $('#routes').innerHTML = `<div class="rhead"><b>건널 곳</b><button class="chip ${routeSel === 'auto' ? 'on' : ''}" data-route="auto">자동(가장 빠름)</button></div>
+    <div class="rgrid">` + routes.map((r, i) => {
+      const k = r.aId + '|' + r.bId, on = (routeSel === 'auto' ? r === best : routeSel === k);
+      return `<button class="rc${on ? ' on' : ''}${r === best ? ' best' : ''}" data-route="${k}">
+        <b>${r.aId} + ${r.bId}</b><span class="num">기다림 ${r.unk ? '?' : dur(r.wait)}</span><span class="num">${fmt(r.end)} 도착</span>${r === best ? '<i>추천</i>' : ''}</button>`;
+    }).join('') + `</div>`;
 
   let h = `<div class="stop"><div class="dot home">집</div><div class="info"><div class="t1">출발</div><div class="t2">${HOME.name}</div></div><div class="rt"><div class="at num">${fmt(dep)}</div></div></div>`;
   p.rows.forEach(r => {
     h += `<div class="seg num">걷기 ${dur(r.w)}</div>`;
-    let dotc = '', badge;
-    if (!r.s.known){ badge = `<span class="badge u">미측정 · 통과 가정</span>`; }
-    else if (r.s.green){ dotc = 'g'; badge = r.s.remain <= 5 ? `<span class="badge w num">초록 ${r.s.remain}초 남음 · 아슬아슬</span>` : `<span class="badge g num">초록 · ${r.s.remain}초 남음</span>`; }
-    else { dotc = 'r'; badge = `<span class="badge r num">대기 ${r.wait}초</span>`; }
-    h += `<div class="stop"><div class="dot ${dotc}">${r.c.id}</div><div class="info"><div class="t1">${r.c.id} 도착</div><div class="t2">${r.c.name}</div></div><div class="rt"><div class="at num">${fmt(r.arrive)}</div>${badge}</div></div>`;
+    let dotc = '', badge, t1;
+    if (!r.use){
+      const st = !r.s.known ? '미측정' : r.s.green ? `초록 ${r.s.remain}초` : `빨강 ${r.s.remain}초`;
+      badge = `<span class="badge u num">안 건넘 · 그때 ${st}</span>`; t1 = `${r.c.id} 지나감`;
+    } else {
+      t1 = `${r.c.id} 건너기`;
+      if (!r.s.known){ badge = `<span class="badge u">미측정 · 대기 모름</span>`; }
+      else if (r.s.green){ dotc = 'g'; badge = r.s.remain <= 5 ? `<span class="badge w num">초록 ${r.s.remain}초 남음 · 아슬아슬</span>` : `<span class="badge g num">초록 · ${r.s.remain}초 남음</span>`; }
+      else { dotc = 'r'; badge = `<span class="badge r num">대기 ${r.wait}초</span>`; }
+    }
+    h += `<div class="stop${r.use ? '' : ' skip'}"><div class="dot ${dotc}">${r.c.id}</div><div class="info"><div class="t1">${t1}</div><div class="t2">${r.c.name}</div></div><div class="rt"><div class="at num">${fmt(r.arrive)}</div>${badge}</div></div>`;
   });
+  h += `<div class="stop"><div class="dot home">학교</div><div class="info"><div class="t1">대구동중 도착</div><div class="t2">${p.aId}·${p.bId}에서 건넘</div></div><div class="rt"><div class="at num">${fmt(p.end)}</div></div></div>`;
   $('#timeline').innerHTML = h;
 }
+$('#routes').addEventListener('click', e => {
+  const b = e.target.closest('[data-route]'); if (!b) return;
+  routeSel = b.dataset.route; S.route = routeSel; save(); tick();
+});
 function parseTime(v){
   const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(v || '');
   if (!m) return null;
@@ -651,6 +714,7 @@ document.querySelectorAll('[data-shift]').forEach(b => b.onclick = () => {
   const base = depFixed == null ? nowSod() : depFixed;
   depFixed = mod(base + (+b.dataset.shift), 86400); tick();
 });
+$('#recBest').onclick = () => { const p = recBestDep(nowSod()); depFixed = p.dep; routeSel = 'auto'; S.route = 'auto'; save(); toast(`${fmt(depFixed)} 출발 · ${p.aId}·${p.bId}에서 건너기`); tick(); };
 $('#recA1').onclick = () => { depFixed = recA1Dep(nowSod()); toast(`${fmt(depFixed)} 출발로 설정했어요`); tick(); };
 
 /* 걷는 시간 시트 */
