@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>등굣길 신호등</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
@@ -28,6 +31,7 @@ header{background:#fff;border-bottom:1px solid var(--line);padding:calc(env(safe
 .title{font-weight:800;font-size:18px;letter-spacing:-.3px}
 .title small{font-weight:600;color:var(--mute);font-size:12px;margin-left:6px}
 #clock{font-size:20px;font-weight:800}
+.offbadge{font-size:11px;font-weight:800;background:#fef3c7;color:#92400e;padding:3px 7px;border-radius:999px;margin-right:6px;vertical-align:3px}
 .tabs{display:flex;max-width:640px;margin:6px auto 0}
 .tabs button{flex:1;border:0;background:none;padding:12px 0;font-size:15px;font-weight:700;color:var(--mute);border-bottom:3px solid transparent}
 .tabs button.on{color:var(--ink);border-color:var(--ink)}
@@ -168,7 +172,7 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 <header>
   <div class="top">
     <div class="title">등굣길 신호등<small>집 → 대구동중</small></div>
-    <div id="clock" class="num">--:--:--</div>
+    <div><span id="offBadge" class="offbadge hidden">오프라인</span><span id="clock" class="num">--:--:--</span></div>
   </div>
   <nav class="tabs">
     <button data-tab="now" class="on">지금</button>
@@ -689,7 +693,7 @@ function initMap(){
     maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
   }).addTo(map);
   tiles.on('tileerror', () => {
-    if (++tileErr === 6) geoMsg('지도 타일이 잘 안 불러와져요. 파일로 직접 열면 OSM이 막을 수 있어요 — https 주소(GitHub Pages 등)로 열어 보세요.');
+    if (++tileErr === 6) geoMsg(navigator.onLine ? '지도 타일이 잘 안 불러와져요. 파일로 직접 열면 OSM이 막을 수 있어요 — https 주소(GitHub Pages 등)로 열어 보세요.' : '오프라인이라 전에 본 적 있는 지도 부분만 보여요. 신호 계산과 기록은 그대로 돼요.');
   });
   route = L.polyline(routePts(), { color:'#4f46e5', weight:5, opacity:.75, dashArray:'2 9', lineCap:'round' }).addTo(map);
   routeBounds = L.latLngBounds(routePts());
@@ -935,6 +939,9 @@ function tick(){
   if (curTab === 'plan') updatePlan(t);
   if (curTab === 'map') updateMap(t);
 }
+function netBadge(){ $('#offBadge').classList.toggle('hidden', navigator.onLine); }
+window.addEventListener('online', netBadge); window.addEventListener('offline', netBadge); netBadge();
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 function loop(){ tick(); setTimeout(loop, 1000 - (Date.now() % 1000) + 8); }
 updatePlan(nowSod());
 loop();
