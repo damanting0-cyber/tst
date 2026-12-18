@@ -87,7 +87,7 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 .row:last-child{margin-bottom:0}
 .row label{font-weight:800;font-size:14px}
 #depMode{font-size:13px;color:var(--mute);margin-left:auto}
-#depInput{flex:1;min-width:140px;font-size:20px;font-weight:800;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font-family:inherit;font-variant-numeric:tabular-nums;background:#fff;color:var(--ink)}
+#depInput{flex:1 1 100%;min-width:0;font-size:20px;font-weight:800;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font-family:inherit;font-variant-numeric:tabular-nums;background:#fff;color:var(--ink)}
 .shift{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:100%}
 .summary{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px;margin-bottom:12px}
 .sbox{background:#fff;border-radius:14px;padding:12px}
@@ -166,7 +166,8 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 .maplist .dot.w{background:var(--w)}
 .maplist .info{flex:1;min-width:0} .maplist .t1{font-weight:800;font-size:14px}
 .maplist .t2{font-size:12px;color:var(--mute)} .maplist .rt{text-align:right} .maplist .at{font-weight:800;font-size:14px}
-.a1btn{width:100%;margin-top:8px}
+.a1btn{width:100%;margin:0 0 12px}
+#depNow,#depLive{flex:1}
 .routes{background:#fff;border-radius:16px;padding:12px;margin-bottom:12px}
 .rhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:14px}
 .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 11px;font-size:12px;font-weight:800;color:var(--mute)}
@@ -180,6 +181,14 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 .rc i{position:absolute;top:-7px;right:6px;font-style:normal;font-size:10px;font-weight:800;background:var(--g);color:#fff;border-radius:999px;padding:1px 6px}
 .stop.skip{opacity:.5}
 .stop.skip .t1{font-weight:600}
+.seg3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:4px}
+.seg3 button{border:1px solid var(--line);background:#f8fafc;border-radius:12px;padding:9px 4px;font-size:11px;color:var(--mute);line-height:1.35}
+.seg3 button b{font-size:13px;color:var(--ink)}
+.seg3 button.on{background:var(--acc);border-color:var(--acc);color:#e0e7ff}
+.seg3 button.on b{color:#fff}
+.pickres{margin-top:10px;background:#eef2ff;border-radius:12px;padding:10px 12px;font-size:13px;color:#3730a3;line-height:1.5}
+.pickres b{font-size:17px;color:#1e1b4b}
+.pickres span{color:#4f46e5}
 @media (min-width:700px){
   .big{font-size:38px}
 }
@@ -216,13 +225,12 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 
   <!-- 출발하면 -->
   <section id="tab-plan" class="tab">
-    <button id="recBest" class="btn primary big">기다림 가장 적게 나가기<span id="recBestT" class="num">-</span></button>
-    <button id="recA1" class="btn sm a1btn">A1 초록에 맞춰 나가기 · <span id="recA1t" class="num">-</span></button>
     <div class="panel">
-      <div class="row"><label>출발 시각</label><span id="depMode"></span></div>
+      <div class="row"><label>기준 시각</label><span id="depMode"></span></div>
       <div class="row">
         <input id="depInput" type="time" step="1">
-        <button id="depNow" class="btn">지금 출발</button>
+        <button id="depNow" class="btn">지금 시각으로</button>
+        <button id="depLive" class="btn">실시간</button>
       </div>
       <div class="row shift">
         <button class="btn sm" data-shift="-60">−1분</button>
@@ -230,7 +238,14 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
         <button class="btn sm" data-shift="10">+10초</button>
         <button class="btn sm" data-shift="60">+1분</button>
       </div>
+      <div class="seg3">
+        <button data-mode="before">이 시각 이전 중<br><b>기다림 최소</b></button>
+        <button data-mode="at">이 시각에<br><b>바로 출발</b></button>
+        <button data-mode="after">이 시각 이후 중<br><b>기다림 최소</b></button>
+      </div>
+      <div id="pickRes" class="pickres num"></div>
     </div>
+    <button id="recA1" class="btn sm a1btn">A1 초록에 맞춰 나가기 · <span id="recA1t" class="num">-</span></button>
     <div id="summary" class="summary"></div>
     <div id="routes" class="routes"></div>
     <div id="timeline" class="tl"></div>
@@ -594,7 +609,9 @@ $('#importFile').onchange = async e => {
 /* A1·A2·A3 중 한 곳, B1·B2·DG 중 한 곳만 건너면 학교에 갈 수 있어요.
    같은 길을 따라 걷고 어디서 건너는지만 달라진다고 보고(걷는 시간은 같음), 9가지 조합의 기다림을 비교해요. */
 const A_SET = ['A1','A2','A3'], B_SET = ['B1','B2','DG'];
-let depFixed = null;           // null = 지금 출발
+const SAFE = 3;   // 초록이 3초 미만 남았으면 건너지 않음
+let anchor = null;              // 기준 시각 (null = 실시간 지금)
+let depMode2 = 'at';           // at: 기준 시각에 출발 / after: 이후 중 최소 / before: 이전 중 최소
 let routeSel = (S.route && S.route.includes('|')) ? S.route : 'auto';
 function plan(dep, aId, bId){
   let t = dep, walk = 0, wait = 0, unk = 0; const rows = [];
@@ -602,7 +619,11 @@ function plan(dep, aId, bId){
     const w = +S.walk[i] || 0; t += w; walk += w;
     const s = sig(c, t), use = c.id === aId || c.id === bId;
     let wt = 0;
-    if (use){ if (!s.known) unk++; else if (!s.green) wt = s.remain; }
+    if (use){
+      if (!s.known) unk++;
+      else if (!s.green) wt = s.remain;
+      else if (s.remain < SAFE) wt = s.remain + (CYCLE - s.e.green);   // 초록이 거의 끝나면 못 건넌다고 보고 다음 초록까지 대기
+    }
     rows.push({ c, w, arrive:t, s, wait:wt, use });
     t += wt; wait += wt;
   });
@@ -615,31 +636,48 @@ function allRoutes(dep){
   return out.sort((p, q) => better(p, q) ? -1 : better(q, p) ? 1 : 0);
 }
 function bestRoute(dep){ return allRoutes(dep)[0]; }
+function routeAt(dep){
+  if (routeSel === 'auto') return bestRoute(dep);
+  const [a, b] = routeSel.split('|'); return plan(dep, a, b);
+}
 function recA1Dep(t){
   const w = +S.walk[0] || 0, e = eff(DEF[0], t + w);
   if (e.base == null || e.green == null) return null;
   return t + mod(e.base - (t + w), CYCLE);
 }
-// 앞으로 한 주기(201초) 안에서 기다림이 가장 적은 가장 빠른 출발 시각
-function recBestDep(t){
+// 기준 시각에서 한 주기(201초) 안을 훑어서 기다림이 가장 적은 출발 시각 찾기
+// 이후: 같은 기다림이면 가장 빠른 시각 / 이전: 같은 기다림이면 기준에 가장 가까운(늦은) 시각
+function pickDep(ref, m){
+  if (m === 'at') return routeAt(ref);
   let best = null;
-  for (let d = t; d < t + CYCLE; d++){
-    const p = bestRoute(d);
+  for (let k = 0; k < CYCLE; k++){
+    const p = routeAt(m === 'after' ? ref + k : ref - k);
     if (!best || p.unk < best.unk || (p.unk === best.unk && p.wait < best.wait)) best = p;
   }
   return best;
 }
-let recCache = { at:-1, p:null };
+let pickCache = { key:'', p:null };
 function updatePlan(t){
-  const dep = depFixed == null ? t : depFixed;
+  const ref = anchor == null ? t : anchor;
   const inp = $('#depInput');
-  if (document.activeElement !== inp) inp.value = fmt(dep);
-  $('#depMode').textContent = depFixed == null ? '지금 출발 (실시간)' : (depFixed < t ? `${fmt(depFixed)} 출발 · 이미 지남` : `${fmt(depFixed)} 출발 · ${dur(depFixed - t)} 후`);
-  $('#depNow').classList.toggle('primary', depFixed == null);
+  if (document.activeElement !== inp) inp.value = fmt(ref);
+  $('#depMode').textContent = anchor == null ? '실시간 (지금)' : (anchor < t ? `${fmt(anchor)} · 이미 지남` : `${fmt(anchor)} · ${dur(anchor - t)} 후`);
+  $('#depLive').classList.toggle('primary', anchor == null);
+  document.querySelectorAll('.seg3 [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === depMode2));
 
-  if (recCache.at !== t){ recCache = { at:t, p: recBestDep(t) }; }
-  const rb = recCache.p, rbw = rb.dep - t;
-  $('#recBestT').textContent = rb.unk >= 2 ? '측정된 신호가 부족해요 — 켜짐·꺼짐을 기록해 주세요' : `${fmt(rb.dep)} 출발 · ${rbw === 0 ? '지금 바로!' : dur(rbw)+' 후'} → ${rb.aId}·${rb.bId} 건너기 · 기다림 ${dur(rb.wait)}`;
+  const key = ref + '|' + depMode2 + '|' + routeSel + '|' + modelAt + '|' + S.walk.join(',');
+  if (pickCache.key !== key) pickCache = { key, p: pickDep(ref, depMode2) };
+  const chosen = pickCache.p, dep = chosen.dep;
+  const gap = dep - ref, left = dep - t;
+  let res;
+  if (chosen.unk >= 2) res = '측정된 신호가 부족해요 — 켜짐·꺼짐을 기록해 주세요';
+  else {
+    const when = left > 0 ? `${dur(left)} 후` : left === 0 ? '지금 바로!' : '이미 지남';
+    const rel = depMode2 === 'at' || gap === 0 ? '' : ` · 기준보다 ${dur(Math.abs(gap))} ${gap > 0 ? '늦게' : '빨리'}`;
+    res = `<b>${fmt(dep)} 출발</b> <span>(${when}${rel})</span><br>${chosen.aId}·${chosen.bId} 건너기 · 기다림 ${chosen.unk ? '?' : dur(chosen.wait)} · 학교 ${fmt(chosen.end)}`;
+  }
+  $('#pickRes').innerHTML = res;
+
   const rd = recA1Dep(t), rw = rd - t;
   $('#recA1t').textContent = rd == null ? 'A1 미측정' : `${fmt(rd)} (${rw === 0 ? '지금' : dur(rw)+' 후'})`;
 
@@ -670,6 +708,7 @@ function updatePlan(t){
     } else {
       t1 = `${r.c.id} 건너기`;
       if (!r.s.known){ badge = `<span class="badge u">미측정 · 대기 모름</span>`; }
+      else if (r.s.green && r.wait){ dotc = 'r'; badge = `<span class="badge r num">초록 ${r.s.remain}초뿐 · 다음 초록까지 대기 ${r.wait}초</span>`; }
       else if (r.s.green){ dotc = 'g'; badge = r.s.remain <= 5 ? `<span class="badge w num">초록 ${r.s.remain}초 남음 · 아슬아슬</span>` : `<span class="badge g num">초록 · ${r.s.remain}초 남음</span>`; }
       else { dotc = 'r'; badge = `<span class="badge r num">대기 ${r.wait}초</span>`; }
     }
@@ -688,16 +727,17 @@ function parseTime(v){
   return (+m[1])*3600 + (+m[2])*60 + (+(m[3]||0));
 }
 $('#depInput').addEventListener('change', e => {
-  const s = parseTime(e.target.value);
-  depFixed = s; tick();
+  const v = parseTime(e.target.value);
+  if (v != null){ anchor = v; tick(); }
 });
-$('#depNow').onclick = () => { depFixed = null; tick(); };
+$('#depNow').onclick = () => { anchor = nowSod(); toast(`기준 시각을 ${fmt(anchor)}로 맞췄어요`); tick(); };
+$('#depLive').onclick = () => { anchor = null; tick(); };
 document.querySelectorAll('[data-shift]').forEach(b => b.onclick = () => {
-  const base = depFixed == null ? nowSod() : depFixed;
-  depFixed = mod(base + (+b.dataset.shift), 86400); tick();
+  const base = anchor == null ? nowSod() : anchor;
+  anchor = mod(base + (+b.dataset.shift), 86400); tick();
 });
-$('#recBest').onclick = () => { const p = recBestDep(nowSod()); depFixed = p.dep; routeSel = 'auto'; S.route = 'auto'; save(); toast(`${fmt(depFixed)} 출발 · ${p.aId}·${p.bId}에서 건너기`); tick(); };
-$('#recA1').onclick = () => { const d = recA1Dep(nowSod()); if (d == null){ toast('A1을 먼저 측정해 주세요'); return; } depFixed = d; toast(`${fmt(depFixed)} 출발로 설정했어요`); tick(); };
+document.querySelectorAll('.seg3 [data-mode]').forEach(b => b.onclick = () => { depMode2 = b.dataset.mode; tick(); });
+$('#recA1').onclick = () => { const d = recA1Dep(nowSod()); if (d == null){ toast('A1을 먼저 측정해 주세요'); return; } anchor = d; depMode2 = 'at'; toast(`${fmt(d)} 출발로 설정했어요`); tick(); };
 
 /* 걷는 시간 시트 */
 function openSheet(vals){
