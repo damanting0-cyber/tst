@@ -106,7 +106,9 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 #map{position:absolute;inset:0;background:#e5e7eb}
 .mapbtns{position:absolute;top:12px;right:12px;z-index:600;display:flex;flex-direction:column;gap:8px}
 .mapbtns button{border:0;background:#fff;border-radius:12px;padding:10px 12px;font-weight:800;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
-.geomsg{position:absolute;top:12px;left:56px;right:120px;z-index:600;background:rgba(15,23,42,.88);color:#fff;font-size:12px;line-height:1.45;padding:9px 11px;border-radius:12px}
+.topstack{position:absolute;left:56px;right:112px;top:12px;z-index:650;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.topstack>*{pointer-events:auto}
+.geomsg{background:rgba(15,23,42,.88);color:#fff;font-size:12px;line-height:1.45;padding:9px 11px;border-radius:12px}
 .mapcard{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:600;max-width:520px;margin:0 auto;background:#fff;border-radius:18px;padding:14px;box-shadow:0 6px 24px rgba(0,0,0,.22);border:2px solid transparent}
 .mapcard.g{border-color:var(--g)} .mapcard.r{border-color:var(--r)} .mapcard.warn{border-color:var(--w)} .mapcard.unk{border-color:#cbd5e1}
 .mapcard .head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
@@ -142,6 +144,21 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 .hr button{border:0;background:#f1f5f9;color:#64748b;border-radius:8px;width:28px;height:28px;font-size:15px}
 .hempty{font-size:12px;color:var(--mute);padding:8px 0}
 .foot .btns{max-width:420px;margin:0 auto 10px}
+.mapbtns button.on{background:var(--ink);color:#fff}
+.mt8{margin-top:8px}
+.modebar{display:flex;flex-direction:column;gap:6px}
+.mb{font-size:12px;line-height:1.4;padding:8px 10px;border-radius:12px;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.mb.pick{background:var(--acc)} .mb.edit{background:var(--w)} .mb.off{background:#2563eb}
+.mb button{border:0;background:rgba(255,255,255,.25);color:#fff;font-weight:800;border-radius:8px;padding:3px 8px;margin-left:4px;font-size:12px}
+.mk.drag{box-shadow:0 0 0 4px rgba(217,119,6,.45),0 2px 6px rgba(0,0,0,.3)}
+.maplist{max-height:55%;overflow:auto;padding:10px 12px}
+.maplist .lhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.maplist .li{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid #f1f3f5;cursor:pointer;border-radius:10px}
+.maplist .li.sel{background:#f8fafc}
+.maplist .li.near{background:#eff6ff}
+.maplist .dot.w{background:var(--w)}
+.maplist .info{flex:1;min-width:0} .maplist .t1{font-weight:800;font-size:14px}
+.maplist .t2{font-size:12px;color:var(--mute)} .maplist .rt{text-align:right} .maplist .at{font-weight:800;font-size:14px}
 @media (min-width:700px){
   .big{font-size:38px}
 }
@@ -203,9 +220,16 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
     <div class="mapbtns">
       <button id="btnMe">내 위치로</button>
       <button id="btnFit">전체 보기</button>
+      <button id="btnList">목록</button>
+      <button id="btnCal">위치 보정</button>
+      <button id="btnEdit">위치 편집</button>
     </div>
-    <div id="geoMsg" class="geomsg hidden"></div>
+    <div class="topstack">
+      <div id="geoMsg" class="geomsg hidden"></div>
+      <div id="modeBar" class="modebar hidden"></div>
+    </div>
     <div id="mapCard" class="mapcard"></div>
+    <div id="mapList" class="mapcard maplist hidden"></div>
   </section>
 </main>
 
@@ -313,7 +337,7 @@ const sgn = x => (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(1);
 /* --- 기록으로 신호 추정 ---
    켜짐 기록 = 초록 시작 시각의 관측값, 꺼짐 기록 = (초록 시작 + 초록 길이)의 관측값.
    켜짐→꺼짐(또는 꺼짐→켜짐) 연속 기록은 초록 길이 관측값.
-   06:30~09:30 기록만 쓰고, 최근 기록일수록 무게를 크게(반감기 30일, 오늘 기록 ×2) 주고, 튀는 값은 자동 제외해서 평균. */
+   06:30~09:30은 오전 기록 전체로, 그 밖의 시각은 앞뒤 30분 안의 기록으로 따로 계산(시간대별 신호 계획이 달라서). 최근 기록일수록 무게를 크게(반감기 30일, 오늘 기록 ×2) 주고, 튀는 값은 자동 제외해서 평균. */
 const HALF_LIFE_DAYS = 30;
 const WIN_FROM = 6.5*3600, WIN_TO = 9.5*3600;   // 계산에 쓰는 시간대 06:30~09:30
 const inWin = r => r.sod >= WIN_FROM && r.sod < WIN_TO;
@@ -339,19 +363,20 @@ function robustMean(arr, circ){
   let sr = 0, sw = 0; arr.forEach((o,i) => { if (use[i]){ const e = dev(o.x, mean); sr += o.w*e*e; sw += o.w; } });
   return { mean, spread: use.filter(Boolean).length > 1 ? Math.sqrt(sr/sw) : null, out: use.map(u => !u) };
 }
-function fit(c){
-  const rs = recsOf(c.id), now = Date.now(), today = dstr(new Date());
-  const ws = rs.filter(inWin);
+const BAND = 30*60;   // 등굣길 시간대 밖: 그 시각 앞뒤 30분 안의 기록만 사용
+const circDay = (a, b) => Math.abs(mod(a - b + 43200, 86400) - 43200);
+function fit(c, recs, rs, fallbackGreen){
+  const now = Date.now(), today = dstr(new Date());
   const gs = [];
-  for (let i = 1; i < ws.length; i++){
-    const a = ws[i-1], b = ws[i], dt = (b.ms - a.ms)/1000;
+  for (let i = 1; i < recs.length; i++){
+    const a = recs[i-1], b = recs[i], dt = (b.ms - a.ms)/1000;
     if (dt < 3 || dt > CYCLE - 3 || a.t === b.t) continue;
     gs.push({ x: a.t === 'on' ? dt : CYCLE - dt, w: weight(b, now, today) });
   }
-  let green = c.green, gSpread = null;
+  let green = fallbackGreen, gSpread = null;
   if (gs.length){ const r = robustMean(gs, false); green = r.mean; gSpread = r.spread; }
   const obs = [];
-  for (const r of ws){
+  for (const r of recs){
     if (r.t === 'on') obs.push({ x: r.sod, w: weight(r, now, today), r });
     else if (green != null) obs.push({ x: r.sod - green, w: weight(r, now, today), r });
   }
@@ -363,11 +388,30 @@ function fit(c){
   return { base, green: green != null ? Math.round(green) : null, greenF: green, n: obs.length, gN: gs.length, spread, gSpread, resid, rs };
 }
 let MODEL = {}, modelAt = 0;
-function buildModel(){ MODEL = {}; for (const c of DEF) MODEL[c.id] = fit(c); modelAt = Date.now(); }
-function eff(c){ if (Date.now() - modelAt > 60000) buildModel(); return MODEL[c.id]; }
+function buildModel(){ MODEL = {}; modelAt = Date.now(); }
+// t(자정부터 초) 시각에 맞는 신호 모델
+function eff(c, t){
+  if (t == null) t = nowSod();
+  if (Date.now() - modelAt > 60000) buildModel();
+  const morning = inWin({ sod: mod(t, 86400) });
+  const key = c.id + (morning ? ':M' : ':' + Math.floor(mod(t, 86400)/300));
+  if (MODEL[key]) return MODEL[key];
+  const rs = recsOf(c.id);
+  let m;
+  const mk = c.id + ':M';
+  const M = MODEL[mk] || (MODEL[mk] = Object.assign(fit(c, rs.filter(inWin), rs, c.green), { band:'M' }));
+  if (morning) m = M;
+  else {
+    const center = Math.floor(mod(t, 86400)/300)*300 + 150;
+    const near = rs.filter(r => !inWin(r) && circDay(r.sod, center) <= BAND);
+    const B = fit(c, near, rs, M.greenF);
+    m = B.n ? Object.assign(B, { band:'T', center }) : Object.assign({}, M, { band:'F' });
+  }
+  return (MODEL[key] = m);
+}
 
 function sig(c, t){
-  const e = eff(c);
+  const e = eff(c, t);
   if (e.base == null || e.green == null) return { known:false, e };
   const ph = mod(t - e.base, CYCLE);
   if (ph < e.green) return { known:true, green:true,  remain: Math.ceil(e.green - ph), next: t + (CYCLE - ph), ph, e };
@@ -393,27 +437,29 @@ function view(c, t){
   return { cls: warn ? 'warn' : 'r', label: warn ? '곧 초록' : '빨간불', big: s.remain+'초',
            sub: `다음 초록 ${fmt(s.next)}`, short: s.remain+'s', frac: 1 - s.remain / (CYCLE - s.e.green), s };
 }
-function metaText(c){
-  const e = eff(c);
+function metaText(c, t){
+  const e = eff(c, t);
   const g = e.green != null ? `초록 ${e.green}초` + (e.gN ? `(${e.gN}회 측정)` : '') : '초록 ?';
+  const acc = e.spread != null ? ` · 오차 ±${e.spread.toFixed(1)}초` : '';
+  if (e.band === 'T') return `${g} · 이 시간대 기록 ${e.n}개${acc}`;
+  if (e.band === 'F') return `${g} · 이 시간대 기록 없음 → 오전 기준 추정(부정확)`;
   if (!e.n) return `${g} · 기본값(${c.status})`;
-  return `${g} · 기록 ${e.n}개` + (e.spread != null ? ` · 오차 ±${e.spread.toFixed(1)}초` : '');
+  return `${g} · 오전 기록 ${e.n}개${acc}`;
 }
 
 /* ========== 현장 기록 ========== */
 function press(id, t){
-  const before = eff(byId[id]);
   const now = new Date(), ms = now.getTime();
   const sod = now.getHours()*3600 + now.getMinutes()*60 + now.getSeconds() + now.getMilliseconds()/1000;
+  const before = eff(byId[id], sod);
   const prev = before.rs[before.rs.length - 1];
   let pred = null;
-  if (before.n && before.base != null && before.greenF != null) pred = wrap((t === 'on' ? sod : sod - before.greenF) - before.base);
+  if (before.n && before.band !== 'F' && before.base != null && before.greenF != null) pred = wrap((t === 'on' ? sod : sod - before.greenF) - before.base);
   S.log.push({ id, t, ms, sod: +sod.toFixed(2), d: dstr(now) });
   if (S.log.length > 3000) S.log = S.log.slice(-3000);
   save();
-  const after = MODEL[id];
+  const after = eff(byId[id], sod);
   let msg;
-  if (!inWin({ sod })){ toast(`${id} 기록했어요 — 06:30~09:30 밖이라 계산엔 안 써요(시간대별 신호가 달라요)`); renderHist(id); tick(); return; }
   const dt = prev ? (ms - prev.ms)/1000 : 0;
   if (prev && prev.t !== t && dt >= 3 && dt <= CYCLE - 3){
     const g = t === 'off' ? dt : CYCLE - dt;
@@ -422,7 +468,7 @@ function press(id, t){
     msg = `${id} ${t === 'on' ? '켜짐' : '꺼짐'} 기록 · 예측보다 ${Math.abs(pred).toFixed(1)}초 ${pred >= 0 ? '늦게' : '빨리'} 바뀜`;
   } else if (after.green == null){
     msg = t === 'on' ? '켜짐 기록! 꺼지는 순간 [지금 초록 꺼짐]을 누르세요' : '꺼짐 기록! 켜지는 순간 [지금 초록 켜짐]을 누르세요';
-  } else msg = `${id} 첫 기록 완료 — 이제 기록 기준으로 계산해요`;
+  } else msg = inWin({ sod }) ? `${id} 첫 기록 완료 — 이제 기록 기준으로 계산해요` : `${id} 이 시간대 첫 기록 — 이제 이 시간대는 이 기록으로 계산해요`;
   toast(msg); renderHist(id); tick();
 }
 function delRec(ms){
@@ -486,9 +532,9 @@ function renderHist(id){
   let h = `<div class="hsum">기록 ${e.rs.length}개 · ${days}일치` +
     (e.gSpread != null ? ` · 초록 길이 편차 ±${e.gSpread.toFixed(1)}초` : '') + `</div>`;
   h += [...e.rs].reverse().map(x => {
-    const d = new Date(x.ms), rr = e.resid.get(x);
-    const res = !inWin(x) ? '시간대 외' : rr ? (rr.out ? '제외' : sgn(rr.res)+'초') : '—';
-    return `<div class="hr${(rr && rr.out) || !inWin(x) ? ' out' : ''}"><span class="tm num">${d.getMonth()+1}/${d.getDate()} ${fmt(x.sod)}</span>` +
+    const d = new Date(x.ms), rr = eff(byId[id], x.sod).resid.get(x);
+    const res = rr ? (rr.out ? '제외' : sgn(rr.res)+'초') : '—';
+    return `<div class="hr${rr && rr.out ? ' out' : ''}"><span class="tm num">${d.getMonth()+1}/${d.getDate()} ${fmt(x.sod)}${inWin(x) ? '' : ' <small>오후·기타</small>'}</span>` +
       `<span class="ty ${x.t}">${x.t === 'on' ? '켜짐' : '꺼짐'}${x.src === 'seed' ? '·실측' : ''}</span><span class="res num">${res}</span>` +
       `<button data-del="${x.ms}" aria-label="기록 지우기">×</button></div>`;
   }).join('');
@@ -501,12 +547,12 @@ function updateCards(t){
     r.st.textContent = v.label;
     r.big.textContent = v.big;
     r.sub.textContent = v.sub;
-    r.meta.textContent = metaText(c);
+    r.meta.textContent = metaText(c, t);
     r.bar.style.width = Math.max(0, Math.min(1, v.frac))*100 + '%';
   }
   const h = Math.floor(t/3600), hint = $('#hint');
   if (h < 7 || h >= 9){
-    hint.textContent = '지금은 등굣길(07~09시) 시간대가 아니에요. 같은 주기로 계속 계산하지만, 시간대에 따라 실제 신호 체계가 다를 수 있어요.';
+    hint.textContent = '등굣길 시간대 밖이에요. 신호 계획이 시간대마다 달라서, 지금 시각 앞뒤 30분 안의 기록으로 따로 계산해요. 기록이 없는 곳은 오전 기준 추정이라 부정확하니, 켜짐·꺼짐을 한 번씩 눌러 주면 바로 맞춰져요.';
     hint.classList.remove('hidden');
   } else hint.classList.add('hidden');
 }
@@ -557,7 +603,7 @@ function plan(dep){
   return { dep, rows, walk, wait, end:t };
 }
 function recA1Dep(t){
-  const e = eff(DEF[0]), w = +S.walk[0] || 0;
+  const w = +S.walk[0] || 0, e = eff(DEF[0], t + w);
   return t + mod(e.base - (t + w), CYCLE);
 }
 function updatePlan(t){
@@ -619,29 +665,61 @@ $('#walkSave').onclick = () => {
 };
 
 /* ========== 지도 탭 ========== */
-let map = null, mkEls = {}, selected = 'A1', meDot = null, meCirc = null, watchId = null, lastPos = null, routeBounds = null, tileErr = 0;
+let map = null, mkEls = {}, mkObjs = {}, homeMk = null, route = null, selected = 'A1', meDot = null, meCirc = null, rawDot = null,
+    watchId = null, lastPos = null, rawPos = null, routeBounds = null, tileErr = 0, editMode = false, pickMode = false, listOpen = false;
+const fixes = [];   // 최근 GPS 측정값(흔들림 줄이기용)
+const OFF_TTL = 30*60*1000;   // 위치 보정 유지 시간 30분
+
+/* 위치(옮긴 위치 저장) */
+function posOf(id){
+  const p = S.pos && S.pos[id];
+  if (p) return p;
+  const c = id === 'HOME' ? HOME : byId[id];
+  return [c.lat, c.lng];
+}
+function setPos(id, ll){ S.pos = S.pos || {}; S.pos[id] = [+ll[0].toFixed(7), +ll[1].toFixed(7)]; save(); }
+function routePts(){ return [posOf('HOME'), ...DEF.map(c => posOf(c.id))]; }
+function refreshRoute(){ if (route) route.setLatLngs(routePts()); routeBounds = L.latLngBounds(routePts()); }
+
 function initMap(){
   if (map) return;
   if (!window.L){ geoMsg('지도 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'); return; }
-  map = L.map('map', { zoomControl:true }).setView([HOME.lat, HOME.lng], 17);
+  map = L.map('map', { zoomControl:true }).setView(posOf('HOME'), 17);
   const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
   }).addTo(map);
   tiles.on('tileerror', () => {
     if (++tileErr === 6) geoMsg('지도 타일이 잘 안 불러와져요. 파일로 직접 열면 OSM이 막을 수 있어요 — https 주소(GitHub Pages 등)로 열어 보세요.');
   });
-  const pts = [[HOME.lat, HOME.lng], ...DEF.map(c => [c.lat, c.lng])];
-  L.polyline(pts, { color:'#4f46e5', weight:5, opacity:.75, dashArray:'2 9', lineCap:'round' }).addTo(map);
-  routeBounds = L.latLngBounds(pts);
-  L.marker([HOME.lat, HOME.lng], { icon: L.divIcon({ className:'mkwrap', iconSize:[0,0], html:'<div class="mk home">집</div>' }) }).addTo(map);
+  route = L.polyline(routePts(), { color:'#4f46e5', weight:5, opacity:.75, dashArray:'2 9', lineCap:'round' }).addTo(map);
+  routeBounds = L.latLngBounds(routePts());
+  homeMk = L.marker(posOf('HOME'), { draggable:false, icon: L.divIcon({ className:'mkwrap', iconSize:[0,0], html:'<div class="mk home">집</div>' }) }).addTo(map);
+  homeMk.on('drag', e => { S.pos = S.pos || {}; S.pos.HOME = [e.latlng.lat, e.latlng.lng]; refreshRoute(); });
+  homeMk.on('dragend', () => { setPos('HOME', [homeMk.getLatLng().lat, homeMk.getLatLng().lng]); toast('집 위치를 옮겼어요'); });
   DEF.forEach(c => {
-    const m = L.marker([c.lat, c.lng], { icon: L.divIcon({ className:'mkwrap', iconSize:[0,0], html:`<div class="mk" id="mk-${c.id}"><b>${c.id}</b> <span>-</span></div>` }), riseOnHover:true }).addTo(map);
-    m.on('click', () => { selected = c.id; buildMapCard(); tick(); });
+    const m = L.marker(posOf(c.id), { draggable:false, riseOnHover:true, icon: L.divIcon({ className:'mkwrap', iconSize:[0,0], html:`<div class="mk" id="mk-${c.id}"><b>${c.id}</b> <span>-</span></div>` }) }).addTo(map);
+    m.on('click', () => selectCross(c.id, false));
+    m.on('drag', e => { S.pos = S.pos || {}; S.pos[c.id] = [e.latlng.lat, e.latlng.lng]; refreshRoute(); });
+    m.on('dragend', () => { const ll = m.getLatLng(); setPos(c.id, [ll.lat, ll.lng]); selectCross(c.id, false); toast(`${c.id} 위치를 옮겼어요`); });
+    mkObjs[c.id] = m;
   });
   DEF.forEach(c => { const el = document.getElementById('mk-'+c.id); mkEls[c.id] = { el, sp: el.querySelector('span') }; });
+  map.on('click', e => {
+    if (!pickMode) return;
+    pickMode = false; updateModeBar();
+    if (!rawPos){ toast('아직 GPS 위치를 못 받았어요'); return; }
+    setGeoOffset([e.latlng.lat, e.latlng.lng], '지도에서 직접 찍은 위치');
+  });
   map.fitBounds(routeBounds.pad(0.15));
-  buildMapCard();
+  buildMapCard(); buildList(); updateModeBar();
 }
+function selectCross(id, fly){
+  selected = id; buildMapCard();
+  if (fly && map) map.setView(posOf(id), Math.max(map.getZoom(), 18), { animate:true });
+  tick();
+}
+
+/* 하단 카드 */
 let mcRefs = {};
 function buildMapCard(){
   const c = byId[selected];
@@ -662,48 +740,162 @@ function buildMapCard(){
     <div class="btns">
       <button class="btn on" data-act="on" data-id="${c.id}">지금 초록 켜짐</button>
       <button class="btn off" data-act="off" data-id="${c.id}">지금 초록 꺼짐</button>
-      <button class="btn" data-act="reset" data-id="${c.id}" style="flex:.6">초기화</button>
+    </div>
+    <div class="btns mt8">
+      <button class="btn sm" data-geo="here" data-id="${c.id}">나 지금 ${c.id}에 서 있어요</button>
+      ${editMode ? `<button class="btn sm" data-geo="move" data-id="${c.id}">${c.id}를 내 위치로</button>` : ''}
     </div>`;
   mcRefs = { el: mc };
   mc.querySelectorAll('[data-r]').forEach(x => mcRefs[x.dataset.r] = x);
 }
-$('#mapCard').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, b.dataset.id); });
+$('#mapCard').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (b){ act(b.dataset.act, b.dataset.id); return; }
+  const g = e.target.closest('[data-geo]'); if (!g) return;
+  const id = g.dataset.id;
+  if (g.dataset.geo === 'here'){
+    if (!rawPos){ toast('아직 GPS 위치를 못 받았어요'); return; }
+    setGeoOffset(posOf(id), `${id}에 서 있음`);
+  } else if (g.dataset.geo === 'move'){
+    if (!lastPos){ toast('아직 내 위치를 못 받았어요'); return; }
+    setPos(id, lastPos); mkObjs[id].setLatLng(lastPos); refreshRoute(); toast(`${id}를 지금 내 위치로 옮겼어요`); tick();
+  }
+});
+
+/* 목록 */
+function buildList(){
+  $('#mapList').innerHTML = `<div class="lhead"><b>횡단보도 목록</b><button id="listClose" class="btn sm">닫기</button></div>` +
+    DEF.map(c => `<div class="li" data-li="${c.id}"><span class="dot" data-r="dot">${c.id}</span>
+      <div class="info"><div class="t1">${c.name}</div><div class="t2 num" data-r="t2"></div></div>
+      <div class="rt"><div class="at num" data-r="at"></div><div class="t2 num" data-r="dist"></div></div></div>`).join('');
+  $('#listClose').onclick = () => toggleList(false);
+}
+$('#mapList').addEventListener('click', e => { const li = e.target.closest('[data-li]'); if (li){ toggleList(false); selectCross(li.dataset.li, true); } });
+function toggleList(v){ listOpen = v; $('#mapList').classList.toggle('hidden', !v); $('#mapCard').classList.toggle('hidden', v); $('#btnList').classList.toggle('on', v); tick(); }
+
+/* 모드 표시줄(편집·보정) */
+function geoOff(){ const o = S.geoOff; if (!o) return null; if (Date.now() - o.at > OFF_TTL){ delete S.geoOff; save(); return null; } return o; }
+function updateModeBar(){
+  const bar = $('#modeBar'), o = geoOff();
+  let h = '';
+  if (pickMode) h += `<div class="mb pick">지도에서 <b>실제 내 위치</b>를 눌러 주세요 <button data-mb="pickcancel">취소</button></div>`;
+  if (editMode) h += `<div class="mb edit">위치 편집 중 — 마커를 끌어서 옮기세요 <button data-mb="resetpos">원래 위치로</button> <button data-mb="editdone">완료</button></div>`;
+  if (o){
+    const m = Math.round(Math.hypot(o.dlat*111320, o.dlng*111320*Math.cos(o.lat0*Math.PI/180)));
+    const left = Math.max(0, Math.ceil((OFF_TTL - (Date.now() - o.at))/60000));
+    h += `<div class="mb off">위치 보정 중 · ${m}m 이동 (${o.why}) · ${left}분 남음 <button data-mb="offclear">해제</button></div>`;
+  }
+  bar.innerHTML = h; bar.classList.toggle('hidden', !h);
+  $('#btnEdit').classList.toggle('on', editMode);
+}
+$('#modeBar').addEventListener('click', e => {
+  const b = e.target.closest('[data-mb]'); if (!b) return;
+  const k = b.dataset.mb;
+  if (k === 'pickcancel'){ pickMode = false; }
+  else if (k === 'editdone'){ setEdit(false); return; }
+  else if (k === 'resetpos'){
+    if (!confirm('옮긴 횡단보도·집 위치를 모두 원래대로 돌릴까요?')) return;
+    delete S.pos; save();
+    homeMk.setLatLng(posOf('HOME')); DEF.forEach(c => mkObjs[c.id].setLatLng(posOf(c.id))); refreshRoute(); toast('위치를 원래대로 돌렸어요');
+  }
+  else if (k === 'offclear'){ delete S.geoOff; save(); applyPos(); toast('위치 보정을 해제했어요'); }
+  updateModeBar();
+});
+function setEdit(v){
+  editMode = v;
+  [homeMk, ...Object.values(mkObjs)].forEach(m => v ? m.dragging.enable() : m.dragging.disable());
+  buildMapCard(); updateModeBar(); tick();
+  if (v) toast('마커를 꾹 눌러 끌면 옮겨져요');
+}
+$('#btnEdit').onclick = () => { if (map) setEdit(!editMode); };
+$('#btnCal').onclick = () => {
+  startGeo();
+  if (!rawPos){ toast('GPS 위치를 받은 뒤에 보정할 수 있어요'); return; }
+  pickMode = true; updateModeBar();
+};
+$('#btnList').onclick = () => toggleList(!listOpen);
+
+/* 실시간 갱신 */
+function distTo(id){ return lastPos ? Math.round(map.distance(lastPos, posOf(id))) : null; }
 function updateMap(t){
   if (!map) return;
   for (const c of DEF){
     const v = view(c, t), m = mkEls[c.id]; if (!m) continue;
-    m.el.className = 'mk ' + (v.cls === 'unk' ? '' : v.cls) + (c.id === selected ? ' sel' : '');
+    m.el.className = 'mk ' + (v.cls === 'unk' ? '' : v.cls) + (c.id === selected ? ' sel' : '') + (editMode ? ' drag' : '');
     m.sp.textContent = v.short;
   }
   const c = byId[selected], v = view(c, t);
-  if (mcRefs.el){
+  if (mcRefs.el && !listOpen){
     mcRefs.el.className = 'mapcard ' + v.cls;
     mcRefs.st.textContent = v.label; mcRefs.big.textContent = v.big; mcRefs.sub.textContent = v.sub;
-    mcRefs.meta.textContent = metaText(c);
-    mcRefs.dist.textContent = lastPos ? `내 위치에서 약 ${Math.round(map.distance(lastPos, [c.lat, c.lng]))}m` : '';
+    mcRefs.meta.textContent = metaText(c, t);
+    const d = distTo(c.id);
+    mcRefs.dist.textContent = d != null ? `내 위치에서 약 ${d}m` : '';
   }
+  if (listOpen){
+    let near = null, nd = Infinity;
+    DEF.forEach(x => { const d = distTo(x.id); if (d != null && d < nd){ nd = d; near = x.id; } });
+    document.querySelectorAll('#mapList [data-li]').forEach(li => {
+      const x = byId[li.dataset.li], vv = view(x, t), d = distTo(x.id);
+      li.className = 'li' + (x.id === near ? ' near' : '') + (x.id === selected ? ' sel' : '');
+      li.querySelector('[data-r=dot]').className = 'dot ' + (vv.cls === 'g' ? 'g' : vv.cls === 'r' ? 'r' : vv.cls === 'warn' ? 'w' : '');
+      li.querySelector('[data-r=at]').textContent = vv.label + ' ' + (vv.big === '—' ? '' : vv.big);
+      li.querySelector('[data-r=t2]').textContent = vv.sub;
+      li.querySelector('[data-r=dist]').textContent = d != null ? (x.id === near ? '가장 가까움 · ' : '') + d + 'm' : '';
+    });
+  }
+  updateModeBar();
 }
+
+/* ===== 내 위치: 흔들림 줄이기 + 보정 ===== */
 function geoMsg(text){ const g = $('#geoMsg'); if (!text){ g.classList.add('hidden'); return; } g.textContent = text; g.classList.remove('hidden'); }
 function startGeo(){
   if (watchId != null) return;
   if (!('geolocation' in navigator)){ geoMsg('이 브라우저는 위치 기능을 지원하지 않아요.'); return; }
   if (!window.isSecureContext) geoMsg('파일(file://)로 열면 브라우저가 위치 권한을 막을 수 있어요. https 주소(GitHub Pages 등)나 localhost로 열면 내 위치가 보여요.');
-  watchId = navigator.geolocation.watchPosition(onPos, onGeoErr, { enableHighAccuracy:true, maximumAge:2000, timeout:20000 });
+  watchId = navigator.geolocation.watchPosition(onPos, onGeoErr, { enableHighAccuracy:true, maximumAge:0, timeout:20000 });
+}
+// 최근 8초 동안의 측정값을 정확도(오차 반경)로 가중 평균 → 튀는 값 완화
+function smooth(){
+  const now = Date.now();
+  while (fixes.length && now - fixes[0].t > 8000) fixes.shift();
+  const best = Math.min(...fixes.map(f => f.acc));
+  const use = fixes.filter(f => f.acc <= Math.max(best*2.5, 15));
+  let sw = 0, la = 0, ln = 0;
+  use.forEach(f => { const w = 1/(f.acc*f.acc); sw += w; la += w*f.lat; ln += w*f.lng; });
+  return { ll:[la/sw, ln/sw], acc: Math.max(3, best) };
+}
+function setGeoOffset(target, why){
+  S.geoOff = { dlat: target[0] - rawPos[0], dlng: target[1] - rawPos[1], lat0: rawPos[0], at: Date.now(), why };
+  save(); applyPos(); updateModeBar();
+  toast('내 위치를 보정했어요 (30분 동안 유지)');
+}
+let rawAcc = 0;
+function applyPos(){
+  if (!rawPos || !map) return;
+  const o = geoOff();
+  const ll = o ? [rawPos[0] + o.dlat, rawPos[1] + o.dlng] : rawPos;
+  lastPos = ll;
+  if (!meCirc){
+    meCirc = L.circle(ll, { radius: rawAcc, color:'#2563eb', weight:1, fillColor:'#3b82f6', fillOpacity:.15, interactive:false }).addTo(map);
+    rawDot = L.circleMarker(rawPos, { radius:4, color:'#94a3b8', weight:1, fillColor:'#94a3b8', fillOpacity:.8, interactive:false });
+    meDot = L.circleMarker(ll, { radius:8, color:'#fff', weight:3, fillColor:'#2563eb', fillOpacity:1, interactive:false }).addTo(map);
+  } else { meCirc.setLatLng(ll).setRadius(rawAcc); meDot.setLatLng(ll); rawDot.setLatLng(rawPos); }
+  if (o){ if (!map.hasLayer(rawDot)) rawDot.addTo(map); } else if (map.hasLayer(rawDot)) map.removeLayer(rawDot);
 }
 function onPos(p){
-  const ll = [p.coords.latitude, p.coords.longitude], acc = p.coords.accuracy || 0;
-  const first = !lastPos; lastPos = ll;
+  if (p.coords.accuracy > 150 && fixes.length) return;   // 너무 부정확한 값은 버림
+  fixes.push({ lat:p.coords.latitude, lng:p.coords.longitude, acc:p.coords.accuracy || 50, t:Date.now() });
+  const sm = smooth();
+  const first = !rawPos;
+  rawPos = sm.ll; rawAcc = sm.acc;
   if (!map) return;
-  if (!meCirc){
-    meCirc = L.circle(ll, { radius: acc, color:'#2563eb', weight:1, fillColor:'#3b82f6', fillOpacity:.15, interactive:false }).addTo(map);
-    meDot = L.circleMarker(ll, { radius:8, color:'#fff', weight:3, fillColor:'#2563eb', fillOpacity:1 }).addTo(map);
-  } else { meCirc.setLatLng(ll).setRadius(acc); meDot.setLatLng(ll); }
+  applyPos();
   if (first) geoMsg(null);
 }
 function onGeoErr(err){
   if (err.code === 1) geoMsg('위치 권한이 거부됐어요. 브라우저 설정에서 이 페이지의 위치 권한을 허용해 주세요.' + (window.isSecureContext ? '' : ' (file://로 열면 권한이 막힐 수 있어요 — https로 열어 보세요.)'));
   else if (err.code === 2) geoMsg('현재 위치를 찾을 수 없어요. GPS·위치 서비스가 켜져 있는지 확인해 주세요.');
-  else if (err.code === 3 && !lastPos) geoMsg('위치를 찾는 중이에요… (시간이 걸리고 있어요)');
+  else if (err.code === 3 && !rawPos) geoMsg('위치를 찾는 중이에요… (시간이 걸리고 있어요)');
 }
 $('#btnMe').onclick = () => {
   startGeo();
@@ -712,10 +904,11 @@ $('#btnMe').onclick = () => {
 };
 $('#btnFit').onclick = () => {
   if (!map) return;
-  const b = L.latLngBounds(routeBounds.getSouthWest(), routeBounds.getNorthEast());
+  const b = L.latLngBounds(routePts());
   if (lastPos) b.extend(lastPos);
   map.fitBounds(b.pad(0.15));
 };
+
 
 /* ========== 탭 ========== */
 let curTab = 'now';
