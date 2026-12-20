@@ -72,6 +72,9 @@ class TouchStream(private val svc: AccessibilityService) {
     private val main = Handler(Looper.getMainLooper())
     private val seg = 40L
 
+    /** 정수 좌표로: 이어지는 조각의 시작점이 앞 조각 끝점과 '정확히' 같아야 시스템이 이어 줌 */
+    private fun r(v: Float) = Math.round(v.coerceAtLeast(0f)).toFloat()
+
     fun down(x: Float, y: Float) { ops.addLast(Op.Down(x, y)); pump() }
     fun move(x: Float, y: Float) {
         // 이어진 이동은 마지막 것만 있으면 됨
@@ -89,19 +92,19 @@ class TouchStream(private val svc: AccessibilityService) {
             // 다음 '내림'까지 넘김
             while (ops.isNotEmpty() && ops.first() !is Op.Down) ops.removeFirst()
             val d = ops.removeFirstOrNull() as? Op.Down ?: return
-            down = true; stroke = null; lx = d.x; ly = d.y
+            down = true; stroke = null; lx = r(d.x); ly = r(d.y)
         }
         // 다음 목표점: 이동들은 합치고, 올림이 오면 거기서 끝
         var tx = lx; var ty = ly; var final = false
         while (ops.isNotEmpty()) {
             when (val o = ops.first()) {
-                is Op.Move -> { tx = o.x; ty = o.y; ops.removeFirst() }
-                is Op.Up -> { tx = o.x; ty = o.y; ops.removeFirst(); final = true; break }
+                is Op.Move -> { tx = r(o.x); ty = r(o.y); ops.removeFirst() }
+                is Op.Up -> { tx = r(o.x); ty = r(o.y); ops.removeFirst(); final = true; break }
                 is Op.Down -> { final = true; break } // 올림 없이 새로 내리면 지금 걸 끝냄
             }
             if (final) break
         }
-        val p = Path().apply { moveTo(lx.coerceAtLeast(0f), ly.coerceAtLeast(0f)); lineTo(tx.coerceAtLeast(0f), ty.coerceAtLeast(0f)) }
+        val p = Path().apply { moveTo(lx, ly); lineTo(tx, ty) }
         val prev = stroke
         val s = try {
             if (prev == null) GestureDescription.StrokeDescription(p, 0, seg, !final)

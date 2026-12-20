@@ -592,10 +592,10 @@ impl Engine {
             self.put_down(Finger::Press, c);
             self.push(Action::Haptic(0));
         }
-        // ▼ 누르고 있기 → 스크롤
+        // ▼ 누르고 있기 → 스크롤 (화면 끝에 붙어 있으면 안쪽에서 시작)
         if dn.down && !dn.used && !both && t - dn.t0 >= self.cfg.scroll_ms && self.finger == Finger::None {
             self.keys[KEY_DOWN as usize].used = true;
-            let c = self.cur;
+            let c = (self.cur.0.clamp(self.w * 0.15, self.w * 0.85), self.cur.1.clamp(self.h * 0.25, self.h * 0.75));
             self.put_down(Finger::Scroll, c);
             self.push(Action::Haptic(0));
         }
