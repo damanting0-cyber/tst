@@ -104,7 +104,11 @@ class TouchStream(private val svc: AccessibilityService) {
             }
             if (final) break
         }
-        val p = Path().apply { moveTo(lx, ly); lineTo(tx, ty) }
+        // 길이 0인 조각은 시스템이 '탭'으로 보고 이어 붙이기를 거부함 → 가만히 있을 땐 1px 왕복
+        val p = Path().apply {
+            moveTo(lx, ly)
+            if (tx == lx && ty == ly) { lineTo(lx + 1f, ly); lineTo(lx, ly) } else lineTo(tx, ty)
+        }
         val prev = stroke
         val s = try {
             if (prev == null) GestureDescription.StrokeDescription(p, 0, seg, !final)
