@@ -59,6 +59,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: KeyCursor-apk
@@ -76,32 +77,14 @@ jobs:
           target: google_apis
           disable-animations: true
           profile: pixel_6
-          script: |
-            mkdir -p shots
-            adb install -r apk/*.apk
-            adb logcat -c
-            adb shell am start -W -n com.daman.keycursor/.MainActivity; sleep 4; adb exec-out screencap -p > shots/0_app.png
-            adb shell settings put secure enabled_accessibility_services com.daman.keycursor/.KeyService; adb shell settings put secure accessibility_enabled 1; sleep 6
-            adb shell am start -W -n com.daman.keycursor/.MainActivity; sleep 3; adb exec-out screencap -p > shots/1_app_ready.png
-            adb shell input keyevent KEYCODE_HOME; sleep 3; adb exec-out screencap -p > shots/2_idle.png
-            adb shell input keyevent KEYCODE_VOLUME_UP; sleep 1.2; adb exec-out screencap -p > shots/3_sweep_x.png
-            adb shell input keyevent KEYCODE_VOLUME_UP; sleep 1.5; adb exec-out screencap -p > shots/4_sweep_y.png
-            adb shell input keyevent KEYCODE_VOLUME_UP; sleep 0.2; adb exec-out screencap -p > shots/5_tap.png
-            sleep 2; adb exec-out screencap -p > shots/6_after_tap.png
-            adb shell input keyevent KEYCODE_VOLUME_DOWN; sleep 0.8; adb shell input keyevent KEYCODE_VOLUME_DOWN; sleep 0.8; adb exec-out screencap -p > shots/7_menu.png
-            adb shell input keyevent --longpress KEYCODE_VOLUME_DOWN; sleep 1.5; adb exec-out screencap -p > shots/8_menu_closed.png
-            adb shell input keyevent --longpress KEYCODE_VOLUME_DOWN; sleep 2; adb exec-out screencap -p > shots/9_home.png
-            adb shell dumpsys accessibility | grep -iE 'keycursor|Bound|Enabled' | head -20 > shots/acc.txt || true
-            adb logcat -d -b crash > shots/crash.txt || true
-            adb logcat -d -s KeyCursor:* | tail -100 > shots/log.txt || true
-            adb logcat -d | grep -iE 'keycursor|AndroidRuntime' | tail -80 > shots/sys.txt || true
+          script: bash KeyCursor/test/run.sh
       - name: 시험 결과 올리기
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          { for f in acc crash log sys; do echo "## $f"; echo '```'; cat shots/$f.txt 2>/dev/null || true; echo '```'; done; } | head -c 60000 > notes.md
+          { for f in dev acc crash log sys; do echo "## $f"; echo '```'; cat shots/$f.txt 2>/dev/null || true; echo '```'; done; } | head -c 60000 > notes.md
           gh release delete keycursor-test --yes --cleanup-tag || true
           gh release create keycursor-test --prerelease --target "${GITHUB_SHA}" --title "KeyCursor test" --notes-file notes.md
           gh release upload keycursor-test shots/*.png --clobber || true

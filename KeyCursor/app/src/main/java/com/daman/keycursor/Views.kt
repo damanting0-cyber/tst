@@ -17,7 +17,9 @@ import kotlin.random.Random
  */
 class PreviewView(ctx: Context) : View(ctx) {
     private val dp = ctx.resources.displayMetrics.density
-    private val drawer = Drawer(dp).apply { compact = true; hints = false; corner = 14f * dp }
+    // 실제 펼친 화면(1080×2640, 밀도 2.625) 크기로 그린 뒤 축소 → 진짜 화면의 축소판
+    private val vw = 1080f; private val vh = 2640f; private val vdp = 2.625f
+    private val drawer = Drawer(vdp).apply { hints = true; corner = 34f * vdp; bottomInset = 40f * vdp }
     private var core: Core? = null
     private var frame: Frame? = null
     private var t0 = 0L
@@ -29,67 +31,64 @@ class PreviewView(ctx: Context) : View(ctx) {
     var onCaption: ((String) -> Unit)? = null
     var dim = false
 
-    private val body = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(28, 31, 40) }
-    private val frameP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(60, 64, 76); style = Paint.Style.STROKE; strokeWidth = 2f * dp }
-    private val block = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(44, 48, 60) }
-    private val dimP = Paint().apply { color = Color.argb(150, 11, 13, 18) }
+    private val body = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(8, 9, 12) }
+    private val frameP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(70, 74, 88); style = Paint.Style.STROKE; strokeWidth = 1.5f * dp }
+    private val screen = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(24, 27, 36) }
+    private val block = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(40, 44, 56) }
+    private val block2 = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(58, 63, 78) }
+    private val dimP = Paint().apply { color = Color.argb(160, 11, 13, 18) }
     private val r = RectF()
 
-    // 가짜 앱 화면(목록 칸)
-    private val rows = 6
-
-    // 순서: (시작 후 ms, 키, 누름/뗌, 설명)
     private val script = listOf(
-        Triple(600L, Core.KEY_UP, "① 위 키 → 세로선이 지나가요"),
-        Triple(1900L, Core.KEY_UP, "② 원하는 곳에서 위 키 → 가로선 출발"),
-        Triple(3300L, Core.KEY_UP, "③ 한 번 더 위 키 → 그 지점을 눌러요"),
-        Triple(5000L, Core.KEY_DOWN, "④ 아래 키 → 메뉴 (스크롤·뒤로·홈…)"),
-        Triple(5900L, Core.KEY_DOWN, "④ 아래 키 → 다음 항목"),
-        Triple(6800L, Core.KEY_UP, "⑤ 위 키 → 실행 (위로 스크롤)"),
+        Triple(700L, Core.KEY_UP, "① 위 키 → 세로선이 지나가요"),
+        Triple(2100L, Core.KEY_UP, "② 원하는 곳에서 위 키 → 가로선 출발"),
+        Triple(3600L, Core.KEY_UP, "③ 한 번 더 위 키 → 그 지점을 눌러요"),
+        Triple(5300L, Core.KEY_DOWN, "④ 아래 키 → 메뉴 (스크롤·뒤로·홈…)"),
+        Triple(6200L, Core.KEY_DOWN, "④ 아래 키 → 다음 항목으로"),
+        Triple(7100L, Core.KEY_UP, "⑤ 위 키 → 실행 (위로 스크롤)"),
     )
-    private val cycle = 8600L
-
-    private fun area(): RectF {
-        val h = height - 8 * dp
-        val w = h * 0.46f
-        return RectF((width - w) / 2, 4 * dp, (width + w) / 2, 4 * dp + h)
-    }
+    private val cycle = 9200L
 
     override fun onDetachedFromWindow() { super.onDetachedFromWindow(); core?.free(); core = null }
 
     override fun onDraw(c: Canvas) {
-        val a = area()
-        if (a.width() <= 0) return
+        val ah = height - 10 * dp
+        val aw = ah * vw / vh
+        if (aw <= 0) return
+        val left = (width - aw) / 2; val top = 5 * dp
         val now = SystemClock.uptimeMillis()
-        val cc = core ?: Core(a.width(), a.height()).also { core = it; it.config(1700f, 450); t0 = now; step = 0 }
-        cc.resize(a.width(), a.height())
+        val cc = core ?: Core(vw, vh).also { core = it; it.config(1500f, 450); t0 = now; step = 0 }
         val el = now - t0
-        if (el > cycle) { t0 = now; step = 0; cc.reset(); onCaption?.invoke("① 위 키 → 세로선이 지나가요") }
+        if (el > cycle) { t0 = now; step = 0; cc.reset(); onCaption?.invoke(script[0].third) }
         while (step < script.size && el >= script[step].first) {
             val (_, k, cap) = script[step]
-            cc.key(k, true, now); cc.key(k, false, now + 60)
+            cc.key(k, true, now); cc.key(k, false, now)
             onCaption?.invoke(cap)
             step++
         }
         frame = cc.tick(now) ?: frame
 
         // 폰 몸체
-        r.set(a.left - 5 * dp, a.top - 3 * dp, a.right + 5 * dp, a.bottom + 3 * dp)
-        c.drawRoundRect(r, 18 * dp, 18 * dp, body)
-        c.drawRoundRect(r, 18 * dp, 18 * dp, frameP)
+        r.set(left - 4 * dp, top - 4 * dp, left + aw + 4 * dp, top + ah + 4 * dp)
+        c.drawRoundRect(r, 14 * dp, 14 * dp, body)
+        c.drawRoundRect(r, 14 * dp, 14 * dp, frameP)
         c.save()
-        c.translate(a.left, a.top)
-        // 가짜 화면 내용
-        val pad = 8 * dp; val rh = (a.height() - pad * 2) / rows
-        for (i in 0 until rows) {
-            r.set(pad, pad + i * rh + 3 * dp, a.width() - pad, pad + (i + 1) * rh - 3 * dp)
-            c.drawRoundRect(r, 6 * dp, 6 * dp, block)
+        c.translate(left, top)
+        val s = aw / vw
+        c.scale(s, s)
+        c.clipRect(0f, 0f, vw, vh)
+        c.drawRoundRect(0f, 0f, vw, vh, 34 * vdp, 34 * vdp, screen)
+        // 가짜 앱 화면: 머리 + 목록
+        r.set(60f, 160f, 620f, 260f); c.drawRoundRect(r, 30f, 30f, block2)
+        for (i in 0 until 7) {
+            val y = 340f + i * 300f
+            r.set(60f, y, vw - 60f, y + 240f); c.drawRoundRect(r, 36f, 36f, block)
+            r.set(100f, y + 50f, 240f, y + 190f); c.drawRoundRect(r, 30f, 30f, block2)
+            r.set(280f, y + 70f, 760f, y + 110f); c.drawRoundRect(r, 20f, 20f, block2)
+            r.set(280f, y + 140f, 600f, y + 175f); c.drawRoundRect(r, 18f, 18f, block2)
         }
-        frame?.let { drawer.draw(c, it, a.width(), a.height(), now) }
-        // 접힌 자국
-        c.drawLine(0f, a.height() / 2, a.width(), a.height() / 2, frameP.apply { alpha = 70 })
-        frameP.alpha = 255
-        if (dim) c.drawRect(0f, 0f, a.width(), a.height(), dimP)
+        frame?.let { drawer.draw(c, it, vw, vh, now) }
+        if (dim) c.drawRect(0f, 0f, vw, vh, dimP)
         c.restore()
         postInvalidateOnAnimation()
     }

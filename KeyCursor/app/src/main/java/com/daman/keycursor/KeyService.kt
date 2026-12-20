@@ -191,6 +191,7 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
         val c = core ?: return false
         val down = event.action == KeyEvent.ACTION_DOWN
         val eaten = c.key(k, down, SystemClock.uptimeMillis())
+        Log.i(TAG, "키 ${if (k == 0) "위" else "아래"} ${if (down) "누름" else "뗌"} → ${if (eaten) "먹음" else "통과"}")
         pump()
         return eaten
     }
@@ -215,6 +216,7 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
     }
 
     private fun run(a: Act, mode: Mode) {
+        if (a.type != Act.HAPTIC) Log.i(TAG, "동작 ${a.type} (${a.a.toInt()}, ${a.b.toInt()}, ${a.c.toInt()}, ${a.d.toInt()}) 모드=$mode")
         when (a.type) {
             Act.TAP -> gesture(path(a.a, a.b), 45)
             Act.LONG -> gesture(path(a.a, a.b), 750)
@@ -252,7 +254,10 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
     private fun gesture(p: Path, ms: Long) {
         try {
             val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, ms)).build()
-            dispatchGesture(g, null, null)
+            dispatchGesture(g, object : GestureResultCallback() {
+                override fun onCompleted(d: GestureDescription?) { Log.i(TAG, "제스처 완료") }
+                override fun onCancelled(d: GestureDescription?) { Log.w(TAG, "제스처 취소됨") }
+            }, null)
         } catch (e: Throwable) { Log.e(TAG, "제스처 실패", e) }
     }
 

@@ -80,7 +80,7 @@ class MainActivity : Activity() {
         statusBody = TextView(this).apply { textSize = 12.5f; setTextColor(sub); setLineSpacing(0f, 1.2f) }
         status.addView(statusBody, lp(top = 4, bottom = 8))
         preview = PreviewView(this).apply { theme = Theme.ALL[Prefs.theme(prefs)] }
-        status.addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(190)))
+        status.addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(260)))
         caption = TextView(this).apply { textSize = 13f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; text = "① 위 키 → 세로선이 지나가요" }
         status.addView(caption, lp(top = 6))
         preview.onCaption = { s -> caption.text = s }
@@ -155,8 +155,11 @@ class MainActivity : Activity() {
         }, lp(top = 14))
     }
 
-    override fun onResume() { super.onResume(); refresh() }
-    override fun onPause() { super.onPause(); setPractice(false) }
+    private val ticker = object : Runnable {
+        override fun run() { refresh(); window.decorView.postDelayed(this, 1000) }
+    }
+    override fun onResume() { super.onResume(); window.decorView.post(ticker) }
+    override fun onPause() { super.onPause(); window.decorView.removeCallbacks(ticker); setPractice(false) }
 
     private fun setPractice(on: Boolean) {
         practice.running = on
