@@ -234,16 +234,17 @@ impl Engine {
             Some(p) => { let a = 0.35; (p.0 + (g.0 - p.0) * a, p.1 + (g.1 - p.1) * a, p.2 + (g.2 - p.2) * a) }
         });
         if self.neutral.is_none() {
-            let g = self.grav.unwrap();
-            self.neutral = Some((g.0, g.1));
+            self.neutral = Some(angles(self.grav.unwrap()));
         }
     }
 
     /// 기울기 → 속도 (px/s). 화면 아래로 굴러가는 구슬처럼
     fn tilt_vel(&self) -> (f32, f32) {
         let (Some(g), Some(n)) = (self.grav, self.neutral) else { return (0.0, 0.0) };
-        let dx = -(g.0 - n.0);
-        let dy = g.1 - n.1;
+        // 각도 차이로 계산 (세워 들어도, 눕혀 들어도 기울인 각도만큼 똑같이 반응)
+        let (pitch, roll) = angles(g);
+        let dx = -(roll - n.1).sin();
+        let dy = -wrap(pitch - n.0).sin();
         let base = self.w.min(self.h) * 1.7 * self.cfg.sens;
         (curve(dx) * base, curve(dy) * base)
     }
@@ -674,6 +675,21 @@ impl Engine {
     }
 }
 
+/// 중력 방향 → (앞뒤 각도, 좌우 각도) 라디안
+fn angles(g: (f32, f32, f32)) -> (f32, f32) {
+    let pitch = g.2.atan2(g.1);
+    let roll = g.0.atan2((g.1 * g.1 + g.2 * g.2).sqrt());
+    (pitch, roll)
+}
+
+fn wrap(a: f32) -> f32 {
+    let pi = std::f32::consts::PI;
+    let mut a = a;
+    while a > pi { a -= 2.0 * pi; }
+    while a < -pi { a += 2.0 * pi; }
+    a
+}
+
 /// 기울기(사인값) → 0..1 속도 비율. 2.5° 안쪽은 멈춤, 작게 기울이면 아주 천천히(정밀), 크게 기울이면 빠르게
 fn curve(d: f32) -> f32 {
     let dead = 0.045;
@@ -841,6 +857,24 @@ mod tests {
         tilted(&mut e, &mut t, -0.9, 4.0, 1000);
         let slow = e.cur.0 - x0;
         assert!(slow > 0.0 && slow < 200.0, "정밀 이동 {slow}");
+    }
+
+    #[test]
+    fn tilt_upright_pitch_is_sensitive() {
+        // 폰을 거의 세워 든 상태(에뮬레이터 기본)에서 위쪽을 약 25° 멀리 → 충분히 빨리 위로
+        let mut e = Engine::new(1080.0, 2400.0);
+        let mut t = 0;
+        let mut go = |e: &mut Engine, t: &mut i64, g: (f32, f32, f32), ms: i64| {
+            let mut x = 0; while x < ms { e.tilt(g.0, g.1, g.2); *t += 16; x += 16; e.tick(*t); }
+        };
+        go(&mut e, &mut t, (0.0, 9.776, 0.813), 200);
+        let y0 = e.cur.1;
+        go(&mut e, &mut t, (0.0, 8.6, 4.6), 500);
+        assert!(y0 - e.cur.1 > 200.0, "위로 {}", y0 - e.cur.1);
+        // 좌우도 같은 정도
+        let x0 = e.cur.0;
+        go(&mut e, &mut t, (-4.1, 8.9, 0.8), 500);
+        assert!(e.cur.0 - x0 > 200.0, "오른쪽 {}", e.cur.0 - x0);
     }
 
     #[test]

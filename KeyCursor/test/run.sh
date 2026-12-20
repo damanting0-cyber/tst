@@ -23,10 +23,14 @@ ev() { local z='\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0'; printf '%s\\%03o\\0\\%03o\\0\
 SYN=$(ev 0 0 0)
 kd() { echo "$(ev 1 $1 1)$SYN"; }
 ku() { echo "$(ev 1 $1 0)$SYN"; }
-key() {  # key <코드> <누르고 있을 초>
-  adb shell "printf '$(kd $1)' > $DEV; sleep $2; printf '$(ku $1)' > $DEV"
-}
 UP=115; DN=114
+# 누름/뗌 바이트를 파일로 만들어 폰에 올려 두고 cat으로 한 번에 써 넣음 (정확한 누름 시간)
+for c in $UP $DN; do printf "$(kd $c)" > kd_$c.bin; printf "$(ku $c)" > ku_$c.bin; adb push kd_$c.bin ku_$c.bin /data/local/tmp/; done
+press() { adb shell "cat /data/local/tmp/kd_$1.bin > $DEV"; }
+release() { adb shell "cat /data/local/tmp/ku_$1.bin > $DEV"; }
+key() {  # key <코드> <누르고 있을 초>
+  adb shell "cat /data/local/tmp/kd_$1.bin > $DEV; sleep $2; cat /data/local/tmp/ku_$1.bin > $DEV"
+}
 adb shell am start -W -a android.settings.SETTINGS; sleep 4; shot 2_idle
 # 오른쪽 아래로 기울임 → 커서 오른쪽
 tilt "-3.2:9.2:0.8"; sleep 0.5; shot 3_moving_right; sleep 0.4; tilt $G0; sleep 0.5; shot 3b_stopped
@@ -38,19 +42,19 @@ sleep 2.5; shot 6_after_click
 key $DN 0.03; sleep 0.5; shot 7_menu
 key $UP 0.03; sleep 2; shot 8_back
 # ▼ 누른 채 앞으로 기울이기 → 스크롤
-adb shell "printf '$(kd $DN)' > $DEV"; sleep 0.5
+press $DN; sleep 0.5
 tilt "0:8.0:5.6"; sleep 0.9; shot 9_scrolling; sleep 1.2
 tilt $G0; sleep 0.3
-adb shell "printf '$(ku $DN)' > $DEV"; sleep 1.5; shot 10_scrolled
+release $DN; sleep 1.5; shot 10_scrolled
 # 반대로 (위로 스크롤)
-adb shell "printf '$(kd $DN)' > $DEV"; sleep 0.5
+press $DN; sleep 0.5
 tilt "0:9.5:-2.4"; sleep 1.6; tilt $G0; sleep 0.2
-adb shell "printf '$(ku $DN)' > $DEV"; sleep 1.5; shot 11_scrolled_back
+release $DN; sleep 1.5; shot 11_scrolled_back
 # ▲ 누른 채 기울이기 → 끌기 (알림창 끌어내리기 흉내: 화면 위쪽으로 가서)
 tilt "0:8.0:5.6"; sleep 1.2; tilt $G0; sleep 0.4; shot 12_cursor_top
-adb shell "printf '$(kd $UP)' > $DEV"; sleep 0.5
+press $UP; sleep 0.5
 tilt "0:9.5:-2.4"; sleep 0.7; shot 13_dragging; sleep 0.5; tilt $G0; sleep 0.2
-adb shell "printf '$(ku $UP)' > $DEV"; sleep 1.5; shot 14_dragged
+release $UP; sleep 1.5; shot 14_dragged
 key $DN 0.03; sleep 0.3; key $UP 0.03; sleep 1
 # 스캔 방식으로 바꿔도 되는지
 adb shell am start -W -n com.daman.keycursor/.MainActivity; sleep 3
