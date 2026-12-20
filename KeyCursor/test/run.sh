@@ -4,6 +4,7 @@ set -x
 mkdir -p shots
 adb root; sleep 4; adb wait-for-device
 adb install -r apk/*.apk
+adb shell settings put global hide_error_dialogs 1; adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
 adb shell svc power stayon true; adb shell settings put system screen_off_timeout 1800000
 adb logcat -c
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
@@ -14,8 +15,9 @@ adb shell am start -W -n com.daman.keycursor/.MainActivity; sleep 5; shot 0_app
 adb shell settings put secure enabled_accessibility_services com.daman.keycursor/.KeyService
 adb shell settings put secure accessibility_enabled 1; sleep 6
 shot 1_app_ready
-adb shell input swipe 540 1800 540 600 400; sleep 1; shot 1b_app_settings
-adb shell input swipe 540 1800 540 600 400; sleep 1; shot 1c_app_settings2
+adb shell input swipe 540 2000 540 300 300; sleep 1; shot 1b_app_settings
+adb shell input swipe 540 2000 540 300 300; sleep 1; shot 1c_app_settings2
+adb shell input swipe 540 2000 540 300 300; sleep 1; shot 1d_app_settings3
 DEV=$(timeout 8 adb shell getevent -pl 2>/dev/null | tr -d '\r' | awk '/^add device/{d=$4} /KEY_VOLUMEUP/{print d; exit}')
 echo "키 장치: $DEV" | tee shots/dev.txt
 # input_event 24바이트 (시간 16 + 종류 2 + 코드 2 + 값 4)를 8진수 이스케이프로
@@ -31,6 +33,7 @@ release() { adb shell "cat /data/local/tmp/ku_$1.bin > $DEV"; }
 key() {  # key <코드> <누르고 있을 초>
   adb shell "cat /data/local/tmp/kd_$1.bin > $DEV; sleep $2; cat /data/local/tmp/ku_$1.bin > $DEV"
 }
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
 adb shell am start -W -a android.settings.SETTINGS; sleep 4; shot 2_idle
 # 오른쪽 아래로 기울임 → 커서 오른쪽
 tilt "-3.2:9.2:0.8"; sleep 0.5; shot 3_moving_right; sleep 0.4; tilt $G0; sleep 0.5; shot 3b_stopped
