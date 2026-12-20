@@ -70,6 +70,8 @@ struct KeyState {
     t0: i64,
     /// 길게 판정이 이미 났거나 동시 누르기에 쓰여서 뗄 때 아무 일도 안 함
     used: bool,
+    /// 누름을 시스템(볼륨)으로 흘려보냈음 → 뗌도 반드시 흘려보내야 볼륨 키가 안 꼬임
+    passed: bool,
 }
 
 pub struct Config {
@@ -163,8 +165,8 @@ impl Engine {
         let i = k as usize;
         let o = Self::other(k);
         if down {
-            if self.keys[i].down { return self.mode != Mode::Paused || self.keys[i].used; } // 반복 입력
-            self.keys[i] = KeyState { down: true, t0: t, used: false };
+            if self.keys[i].down { return !self.keys[i].passed; } // 반복 입력
+            self.keys[i] = KeyState { down: true, t0: t, used: false, passed: false };
             if self.keys[o].down && !self.keys[o].used && t - self.keys[o].t0 < self.cfg.long_ms * 2 {
                 // 두 키 동시 → 일시정지/재개
                 self.keys[i].used = true;
@@ -174,6 +176,7 @@ impl Engine {
             }
             if self.mode == Mode::Paused {
                 // 일시정지 중: 혹시 다른 키도 누르는지 지켜보되 볼륨은 그대로
+                self.keys[i].passed = true;
                 return false;
             }
             true
@@ -181,6 +184,7 @@ impl Engine {
             let st = self.keys[i];
             self.keys[i].down = false;
             if !st.down { return self.mode != Mode::Paused; }
+            if st.passed { return false; }
             if st.used { return true; }
             if self.mode == Mode::Paused { return false; }
             // 다른 키가 아직 눌려 있는데 그쪽이 동시 판정 대기 중이면 이 키는 짧게로 처리
@@ -555,11 +559,12 @@ mod tests {
         assert!(!e.key(KEY_UP, true, t + 100));
         assert!(!e.key(KEY_UP, false, t + 150));
         assert_eq!(e.mode, Mode::Paused);
-        // 다시 동시 → 재개
-        e.key(KEY_DOWN, true, t + 500);
+        // 다시 동시 → 재개 (먼저 누른 키는 볼륨으로 흘려보냈으니 뗌도 흘려보냄)
+        assert!(!e.key(KEY_DOWN, true, t + 500));
         assert!(e.key(KEY_UP, true, t + 520));
         assert_eq!(e.mode, Mode::Idle);
-        e.key(KEY_UP, false, t + 600); e.key(KEY_DOWN, false, t + 600);
+        assert!(e.key(KEY_UP, false, t + 600));
+        assert!(!e.key(KEY_DOWN, false, t + 600));
         assert_eq!(e.mode, Mode::Idle);
     }
 

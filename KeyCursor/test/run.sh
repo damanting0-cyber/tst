@@ -4,6 +4,7 @@ set -x
 mkdir -p shots
 adb root; sleep 4; adb wait-for-device
 adb install -r apk/*.apk
+adb shell svc power stayon true; adb shell settings put system screen_off_timeout 1800000
 adb logcat -c
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
 adb shell am start -W -n com.daman.keycursor/.MainActivity; sleep 5; shot 0_app
@@ -34,7 +35,8 @@ sleep 1; shot 9_paused
 key $UP 0.05; sleep 1.5; shot 9b_paused_volume
 adb shell "sendevent $DEV 1 $UP 1; sendevent $DEV 0 0 0; sendevent $DEV 1 $DN 1; sendevent $DEV 0 0 0; sleep 0.2; sendevent $DEV 1 $UP 0; sendevent $DEV 1 $DN 0; sendevent $DEV 0 0 0"
 sleep 1; shot 9c_resumed
-key $DN 0.9; sleep 2; shot 10_home_long
+key $DN 0.9; sleep 3; shot 10_home_long
+adb shell dumpsys activity activities | grep -iE 'topResumedActivity|ResumedActivity' | head -3 > shots/top.txt || true
 adb shell dumpsys accessibility | grep -iE 'Bound|Enabled services' | head -5 > shots/acc.txt || true
 adb logcat -d -b crash > shots/crash.txt || true
 adb logcat -d -s KeyCursor:* | tail -150 > shots/log.txt || true
