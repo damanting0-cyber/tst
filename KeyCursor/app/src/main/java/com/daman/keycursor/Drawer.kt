@@ -84,7 +84,7 @@ class Drawer(private val dp: Float) {
         val tr = (if (compact) 9f else 15f) * dp
 
         when (f.mode) {
-            Mode.IDLE -> {
+            Mode.IDLE -> if (f.tilt) pointer(c, f, tr, th, t, w) else {
                 ring.color = Color.argb(150, 255, 255, 255); ring.strokeWidth = 1.5f * dp
                 c.drawCircle(f.curX, f.curY, tr * 0.7f, ring)
             }
@@ -106,7 +106,7 @@ class Drawer(private val dp: Float) {
         }
 
         // 끌기 시작점
-        if (f.drag == 2) {
+        if (!f.tilt && f.drag == 2) {
             fill.color = th.b; fill.alpha = 230
             c.drawCircle(f.dragX, f.dragY, tr * 0.45f, fill)
             if (f.mode == Mode.SWEEP_Y) {
@@ -115,7 +115,7 @@ class Drawer(private val dp: Float) {
                 c.drawLine(f.dragX, f.dragY, f.curX, f.lineY, faint)
             }
         }
-        if ((f.mode == Mode.SWEEP_X || f.mode == Mode.SWEEP_Y) && (f.holdNext || f.drag > 0)) {
+        if (!f.tilt && (f.mode == Mode.SWEEP_X || f.mode == Mode.SWEEP_Y) && (f.holdNext || f.drag > 0)) {
             val label = when { f.holdNext -> "길게 누르기"; f.drag == 1 -> "끌기 · 시작점"; else -> "끌기 · 끝점" }
             val px = if (f.mode == Mode.SWEEP_X) f.lineX else f.curX
             val py = if (f.mode == Mode.SWEEP_Y) f.lineY else h * 0.18f
@@ -133,6 +133,52 @@ class Drawer(private val dp: Float) {
 
         if (f.mode == Mode.MENU) menu(c, f.menuIdx, w, h)
         if (hints) hint(c, f, w, h)
+    }
+
+    private val tail = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+
+    /** [기울기] 커서: 움직이면 꼬리, 누르는 중이면 채워짐, 스크롤 중이면 손가락 점 */
+    private fun pointer(c: Canvas, f: Frame, tr: Float, th: Theme, t: Long, w: Float) {
+        val x = f.curX; val y = f.curY
+        // 움직임 꼬리 (속도 방향 반대로)
+        val sp = kotlin.math.hypot(f.vx, f.vy)
+        if (sp > 1f && f.finger != 3) {
+            val k = min(0.12f, 90f * dp / sp)
+            val x0 = x - f.vx * k; val y0 = y - f.vy * k
+            tail.shader = LinearGradient(x0, y0, x, y, th.a and 0x00FFFFFF, th.a, Shader.TileMode.CLAMP)
+            tail.strokeWidth = tr * 0.9f
+            c.drawLine(x0, y0, x, y, tail)
+        }
+        if (f.finger == 3) {
+            // 스크롤: 커서는 흐리게, 손가락 점과 화살표
+            ring.color = Color.argb(110, 255, 255, 255); ring.strokeWidth = 1.5f * dp
+            c.drawCircle(x, y, tr * 0.8f, ring)
+            fill.color = th.b; fill.alpha = 200
+            c.drawCircle(f.fx, f.fy, tr * 0.75f, fill)
+            text.textSize = tr * 1.1f; text.color = Color.WHITE
+            val s = "⇅"; c.drawText(s, f.fx - text.measureText(s) / 2, f.fy + tr * 0.4f, text)
+            pill(c, "스크롤", f.fx, f.fy - tr * 2.4f, w, if (compact) 10f else 14f, th.a)
+            return
+        }
+        val pressed = f.finger == 1 || f.finger == 2
+        ring.color = Color.argb(120, 0, 0, 0); ring.strokeWidth = 5f * dp
+        c.drawCircle(x, y, tr, ring)
+        if (pressed) {
+            fill.color = th.a; fill.alpha = 150
+            c.drawCircle(x, y, tr, fill)
+        }
+        ring.color = th.b; ring.alpha = 255; ring.strokeWidth = 2.6f * dp
+        c.drawCircle(x, y, if (pressed) tr * 0.82f else tr, ring)
+        fill.color = Color.WHITE; fill.alpha = 255
+        c.drawCircle(x, y, 3.4f * dp, fill)
+        val label = when {
+            f.finger == 2 -> "끌기 잠금 · ▲로 놓기"
+            f.finger == 1 -> "누르는 중"
+            f.drag == 1 -> "▲로 잡기 (끌기)"
+            f.holdNext -> "다음 ▲ = 길게 누르기"
+            else -> null
+        }
+        if (label != null) pill(c, label, x, y - tr * 2.6f, w, if (compact) 10f else 14f, th.a)
     }
 
     private fun vBand(c: Canvas, x: Float, h: Float, th: Theme) {
@@ -222,7 +268,12 @@ class Drawer(private val dp: Float) {
         c.drawText(s, w / 2 - tw / 2, rect.centerY() + text.textSize * 0.36f, text)
     }
 
-    fun hintText(f: Frame): String = when (f.mode) {
+    fun hintText(f: Frame): String = if (f.tilt && f.mode == Mode.IDLE) when (f.finger) {
+        1 -> "기울여 끌기 · ▲ 떼면 놓기 (가만히 있으면 길게 누르기)"
+        2 -> "기울여 끌기 · ▲ 누르면 놓기"
+        3 -> "기울여 스크롤 · ▼ 떼면 멈춤"
+        else -> "기울여 이동   ▲ 클릭·누른 채 끌기   ▼ 메뉴·누른 채 스크롤"
+    } else when (f.mode) {
         Mode.IDLE -> "▲ 위치 고르기   ▼ 메뉴   길게 ▲ 뒤로 · ▼ 홈"
         Mode.SWEEP_X -> "▲ 이 세로줄로!   ▼ 방향 바꾸기   길게 = 취소"
         Mode.SWEEP_Y -> if (f.holdNext) "▲ 여기 길게 누르기   ▼ 방향 바꾸기" else "▲ 여기 누르기   길게 ▲ 길게 누르기   ▼ 방향"

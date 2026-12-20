@@ -12,6 +12,9 @@ object Prefs {
     const val HAPTIC = "haptic"
     const val HINTS = "hints"
     const val THEME = "theme"
+    const val METHOD = "method"     // 0 기울기, 1 스캔
+    const val SENS = "sens"         // 기울기 감도 % (100 = 기본)
+    const val INVERT = "invert"     // 스크롤 방향 반대
 
     fun get(c: Context): SharedPreferences = c.getSharedPreferences(NAME, Context.MODE_PRIVATE)
     fun enabled(p: SharedPreferences) = p.getBoolean(ENABLED, true)
@@ -19,6 +22,14 @@ object Prefs {
     fun long(p: SharedPreferences) = p.getInt(LONG, 450)
     fun haptic(p: SharedPreferences) = p.getBoolean(HAPTIC, true)
     fun hints(p: SharedPreferences) = p.getBoolean(HINTS, true)
+    fun method(p: SharedPreferences) = p.getInt(METHOD, 0).coerceIn(0, 1)
+    fun sens(p: SharedPreferences) = p.getInt(SENS, 100)
+    fun invert(p: SharedPreferences) = p.getBoolean(INVERT, false)
+    /** 두뇌에 설정 한 번에 넣기 */
+    fun apply(p: SharedPreferences, c: Core, sweepScale: Float = 1f) {
+        c.config(sweep(p) * sweepScale, long(p))
+        c.tiltConfig(method(p), sens(p) / 100f, invert(p))
+    }
     fun theme(p: SharedPreferences) = p.getInt(THEME, 0).coerceIn(0, Theme.ALL.size - 1)
 }
 

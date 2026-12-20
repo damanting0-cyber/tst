@@ -56,6 +56,8 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
     private var lastFrame: Frame? = null
     private var vib: Vibrator? = null
     private var frameCount = 0L
+    private lateinit var tilt: TiltSensor
+    private lateinit var touch: TouchStream
 
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) = evaluate()
@@ -74,6 +76,11 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
         prefs = Prefs.get(this)
         prefs.registerOnSharedPreferenceChangeListener(this)
         vib = (getSystemService(VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        touch = TouchStream(this)
+        tilt = TiltSensor(this,
+            display = { (getSystemService(DISPLAY_SERVICE) as DisplayManager).getDisplay(Display.DEFAULT_DISPLAY) },
+            onRotate = { core?.recenter() },
+            onSample = { x, y, z -> core?.tilt(x, y, z) })
         (getSystemService(DISPLAY_SERVICE) as DisplayManager).registerDisplayListener(displayListener, main)
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT)
@@ -133,6 +140,7 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
         val (w, h) = screenSize()
         val c = core ?: Core(w, h).also { core = it }
         c.resize(w, h); c.reset()
+        touch.reset()
         applyPrefs()
         val v = Overlay(this)
         val lp = WindowManager.LayoutParams(
@@ -152,12 +160,15 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
         try { wm.addView(v, lp) } catch (e: Throwable) { Log.e(TAG, "오버레이 실패", e); return }
         overlay = v
         active = true; activeNow = true
-        Log.i(TAG, "켜짐 ${w}x$h")
+        sensorOnOff()
+        Log.i(TAG, "켜짐 ${w}x$h 방식=${Prefs.method(prefs)}")
         if (!frameOn) { frameOn = true; Choreographer.getInstance().postFrameCallback(this) }
     }
 
     private fun deactivate() {
         active = false; activeNow = false
+        if (::tilt.isInitialized) tilt.stop()
+        if (::touch.isInitialized) touch.reset()
         overlay?.let { try { wm.removeView(it) } catch (_: Throwable) {} }
         overlay = null
         core?.reset()
@@ -176,8 +187,14 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
         }
     }
 
+    private fun sensorOnOff() {
+        if (!::tilt.isInitialized) return
+        if (active && Prefs.method(prefs) == 0) tilt.start() else tilt.stop()
+    }
+
     private fun applyPrefs() {
-        core?.config(Prefs.sweep(prefs).toFloat(), Prefs.long(prefs))
+        core?.let { Prefs.apply(prefs, it) }
+        sensorOnOff()
         overlay?.drawer?.apply { theme = Theme.ALL[Prefs.theme(prefs)]; hints = Prefs.hints(prefs) }
     }
 
@@ -207,17 +224,22 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
         val c = core ?: return
         val f = c.tick(SystemClock.uptimeMillis()) ?: return
         for (a in f.acts) run(a, f.mode)
+        touch.pump()
         lastFrame = f
         frameCount++
-        // 대기 중엔 30fps로 그려 배터리 아낌
-        if (f.mode != Mode.IDLE && f.mode != Mode.PAUSED || f.hitAgo < 600 || frameCount % 2 == 0L || f.acts.isNotEmpty()) {
+        // 가만히 있을 땐 30fps로 그려 배터리 아낌
+        val moving = f.tilt && (f.vx != 0f || f.vy != 0f || f.finger != 0)
+        if (moving || f.mode != Mode.IDLE && f.mode != Mode.PAUSED || f.hitAgo < 600 || frameCount % 2 == 0L || f.acts.isNotEmpty()) {
             overlay?.invalidate()
         }
     }
 
     private fun run(a: Act, mode: Mode) {
-        if (a.type != Act.HAPTIC) Log.i(TAG, "동작 ${a.type} (${a.a.toInt()}, ${a.b.toInt()}, ${a.c.toInt()}, ${a.d.toInt()}) 모드=$mode")
+        if (a.type != Act.HAPTIC && a.type != Act.MOVE) Log.i(TAG, "동작 ${a.type} (${a.a.toInt()}, ${a.b.toInt()}, ${a.c.toInt()}, ${a.d.toInt()}) 모드=$mode")
         when (a.type) {
+            Act.DOWN -> touch.down(a.a, a.b)
+            Act.MOVE -> touch.move(a.a, a.b)
+            Act.UP -> touch.up(a.a, a.b)
             Act.TAP -> gesture(path(a.a, a.b), 45)
             Act.LONG -> gesture(path(a.a, a.b), 750)
             Act.SWIPE -> {

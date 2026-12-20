@@ -24,6 +24,10 @@ class PreviewView(ctx: Context) : View(ctx) {
     private var frame: Frame? = null
     private var t0 = 0L
     private var step = 0
+    private var gx = 0f; private var gy = 6f
+    private var scrollY = 0f; private var lastFy = 0f
+    var method = 0
+        set(v) { if (field != v) { field = v; core?.free(); core = null } }
     var theme: Theme
         get() = drawer.theme
         set(v) { drawer.theme = v; invalidate() }
@@ -39,15 +43,36 @@ class PreviewView(ctx: Context) : View(ctx) {
     private val dimP = Paint().apply { color = Color.argb(160, 11, 13, 18) }
     private val r = RectF()
 
-    private val script = listOf(
-        Triple(700L, Core.KEY_UP, "① 위 키 → 세로선이 지나가요"),
-        Triple(2100L, Core.KEY_UP, "② 원하는 곳에서 위 키 → 가로선 출발"),
-        Triple(3600L, Core.KEY_UP, "③ 한 번 더 위 키 → 그 지점을 눌러요"),
-        Triple(5300L, Core.KEY_DOWN, "④ 아래 키 → 메뉴 (스크롤·뒤로·홈…)"),
-        Triple(6200L, Core.KEY_DOWN, "④ 아래 키 → 다음 항목으로"),
-        Triple(7100L, Core.KEY_UP, "⑤ 위 키 → 실행 (위로 스크롤)"),
+    /** 시간(ms), 할 일, 설명 */
+    private class Ev(val at: Long, val cap: String?, val run: (Core) -> Unit)
+    private fun key(c: Core, k: Int, d: Boolean) = c.key(k, d, SystemClock.uptimeMillis())
+
+    private val scanScript = listOf(
+        Ev(700, "① 위 키 → 세로선이 지나가요") { key(it, Core.KEY_UP, true); key(it, Core.KEY_UP, false) },
+        Ev(2100, "② 원하는 곳에서 위 키 → 가로선 출발") { key(it, Core.KEY_UP, true); key(it, Core.KEY_UP, false) },
+        Ev(3600, "③ 한 번 더 위 키 → 그 지점을 눌러요") { key(it, Core.KEY_UP, true); key(it, Core.KEY_UP, false) },
+        Ev(5300, "④ 아래 키 → 메뉴 (첫 칸 = 뒤로)") { key(it, Core.KEY_DOWN, true); key(it, Core.KEY_DOWN, false) },
+        Ev(6600, "⑤ 위 키 → 실행") { key(it, Core.KEY_UP, true); key(it, Core.KEY_UP, false) },
     )
-    private val cycle = 9200L
+    private val tiltScript = listOf(
+        Ev(0, "① 폰을 기울이면 커서가 굴러가요") { gx = 0f; gy = 6f },
+        Ev(500, null) { gx = -2.4f; gy = 5.0f },
+        Ev(1500, null) { gx = 0f; gy = 6f },
+        Ev(1800, "② ▲ 짧게 → 그 자리 클릭") { key(it, Core.KEY_UP, true) },
+        Ev(1880, null) { key(it, Core.KEY_UP, false) },
+        Ev(2900, "③ ▼ 누른 채 앞으로 기울이면 스크롤") { key(it, Core.KEY_DOWN, true) },
+        Ev(3200, null) { gy = 3.4f },
+        Ev(4700, null) { gy = 6f },
+        Ev(4900, null) { key(it, Core.KEY_DOWN, false) },
+        Ev(5600, "④ ▲ 누른 채 기울이면 끌기") { key(it, Core.KEY_UP, true) },
+        Ev(5950, null) { gx = 2.2f; gy = 6.8f },
+        Ev(6900, null) { gx = 0f; gy = 6f },
+        Ev(7050, null) { key(it, Core.KEY_UP, false) },
+        Ev(7800, "⑤ ▼ 짧게 → 메뉴 (첫 칸 = 뒤로)") { key(it, Core.KEY_DOWN, true) },
+        Ev(7880, null) { key(it, Core.KEY_DOWN, false) },
+        Ev(8900, "⑥ ▲ → 뒤로") { key(it, Core.KEY_UP, true) },
+        Ev(8980, null) { key(it, Core.KEY_UP, false) },
+    )
 
     override fun onDetachedFromWindow() { super.onDetachedFromWindow(); core?.free(); core = null }
 
@@ -57,16 +82,28 @@ class PreviewView(ctx: Context) : View(ctx) {
         if (aw <= 0) return
         val left = (width - aw) / 2; val top = 5 * dp
         val now = SystemClock.uptimeMillis()
-        val cc = core ?: Core(vw, vh).also { core = it; it.config(1500f, 450); t0 = now; step = 0 }
+        val script = if (method == 0) tiltScript else scanScript
+        val cycle = if (method == 0) 10_200L else 8_400L
+        if (core != null && now - t0 > cycle) { core?.free(); core = null }
+        val cc = core ?: Core(vw, vh).also {
+            core = it; it.config(1500f, 450); it.tiltConfig(method, 1f, false)
+            t0 = now; step = 0; gx = 0f; gy = 6f; scrollY = 0f
+        }
         val el = now - t0
-        if (el > cycle) { t0 = now; step = 0; cc.reset(); onCaption?.invoke(script[0].third) }
-        while (step < script.size && el >= script[step].first) {
-            val (_, k, cap) = script[step]
-            cc.key(k, true, now); cc.key(k, false, now)
-            onCaption?.invoke(cap)
+        while (step < script.size && el >= script[step].at) {
+            script[step].cap?.let { onCaption?.invoke(it) }
+            script[step].run(cc)
             step++
         }
-        frame = cc.tick(now) ?: frame
+        if (method == 0) cc.tilt(gx, gy, 7.8f)
+        val f = cc.tick(now)
+        if (f != null) {
+            for (a in f.acts) when (a.type) {
+                Act.DOWN -> lastFy = a.b
+                Act.MOVE -> if (f.finger == 3) { scrollY += a.b - lastFy; lastFy = a.b } else lastFy = a.b
+            }
+            frame = f
+        }
 
         // 폰 몸체
         r.set(left - 4 * dp, top - 4 * dp, left + aw + 4 * dp, top + ah + 4 * dp)
@@ -78,10 +115,12 @@ class PreviewView(ctx: Context) : View(ctx) {
         c.scale(s, s)
         c.clipRect(0f, 0f, vw, vh)
         c.drawRoundRect(0f, 0f, vw, vh, 34 * vdp, 34 * vdp, screen)
-        // 가짜 앱 화면: 머리 + 목록
+        // 가짜 앱 화면: 머리 + 목록 (스크롤되면 같이 움직임)
         r.set(60f, 160f, 620f, 260f); c.drawRoundRect(r, 30f, 30f, block2)
-        for (i in 0 until 7) {
-            val y = 340f + i * 300f
+        val off = ((scrollY % 300f) + 300f) % 300f
+        for (i in -1 until 9) {
+            val y = 340f + i * 300f + off
+            if (y < 300f || y > vh) continue
             r.set(60f, y, vw - 60f, y + 240f); c.drawRoundRect(r, 36f, 36f, block)
             r.set(100f, y + 50f, 240f, y + 190f); c.drawRoundRect(r, 30f, 30f, block2)
             r.set(280f, y + 70f, 760f, y + 110f); c.drawRoundRect(r, 20f, 20f, block2)
@@ -115,8 +154,12 @@ class PracticeView(ctx: Context) : View(ctx) {
     private val tgt = Paint(Paint.ANTI_ALIAS_FLAG)
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
 
-    fun config(sweep: Int, long: Int) { core?.config(sweep.toFloat(), long); pendingCfg = sweep to long }
-    private var pendingCfg: Pair<Int, Int>? = null
+    private var prefs: android.content.SharedPreferences? = null
+    fun config(p: android.content.SharedPreferences) { prefs = p; core?.let { Prefs.apply(p, it) } }
+    fun tilt(x: Float, y: Float, z: Float) { if (running) core?.tilt(x, y, z) }
+    fun recenter() { core?.recenter() }
+    private var gridOff = 0f; private var lastFy = 0f
+    private var grabbed = false
 
     fun key(k: Int, down: Boolean): Boolean {
         if (!running) return false
@@ -144,11 +187,11 @@ class PracticeView(ctx: Context) : View(ctx) {
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         val now = SystemClock.uptimeMillis()
-        val cc = core ?: Core(w, h).also { core = it; pendingCfg?.let { p -> it.config(p.first.toFloat(), p.second) } }
+        val cc = core ?: Core(w, h).also { core = it; prefs?.let { p -> Prefs.apply(p, it) } }
         c.drawRoundRect(0f, 0f, w, h, 16 * dp, 16 * dp, bg)
         var gx = 24 * dp
         while (gx < w) { c.drawLine(gx, 0f, gx, h, grid); gx += 24 * dp }
-        var gy = 24 * dp
+        var gy = ((gridOff % (24 * dp)) + 24 * dp) % (24 * dp)
         while (gy < h) { c.drawLine(0f, gy, w, gy, grid); gy += 24 * dp }
 
         if (!running) {
@@ -167,6 +210,20 @@ class PracticeView(ctx: Context) : View(ctx) {
                     else say("빗나감 — ${(d / dp).toInt()}dp 차이")
                 }
                 Act.SWIPE -> say(if (f.mode == Mode.MENU) "스크롤했어요" else "끌었어요")
+                Act.DOWN -> {
+                    lastFy = a.b
+                    grabbed = f.finger != 3 && hypot(a.a - tx, a.b - ty) < 30 * dp
+                    if (f.finger == 3) say("스크롤 — 기울여 보세요") else if (grabbed) say("과녁을 잡았어요 — 기울여 옮겨 보세요")
+                }
+                Act.MOVE -> {
+                    if (f.finger == 3) { gridOff += a.b - lastFy; ty = (ty + a.b - lastFy).coerceIn(-40 * dp, h + 40 * dp) }
+                    else if (grabbed) { tx = a.a; ty = a.b }
+                    lastFy = a.b
+                }
+                Act.UP -> {
+                    if (grabbed) { score++; say("끌어서 옮기기 성공! +1"); grabbed = false; newTarget() }
+                    else if (ty < 0 || ty > h) newTarget()
+                }
                 Act.GLOBAL -> say("‘${Core.MENU[a.a.toInt().coerceIn(0, Core.MENU.size - 1)]}’ 실행 (연습이라 실제론 안 함)")
             }
         }

@@ -46,6 +46,11 @@ class MainActivity : Activity() {
     private lateinit var practice: PracticeView
     private lateinit var practiceBtn: Button
     private val swatches = ArrayList<View>()
+    private lateinit var guide: LinearLayout
+    private lateinit var methodBtns: List<Button>
+    private lateinit var tiltOnly: List<View>
+    private lateinit var scanOnly: List<View>
+    private lateinit var tiltSensor: TiltSensor
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -79,9 +84,9 @@ class MainActivity : Activity() {
         status.addView(row)
         statusBody = TextView(this).apply { textSize = 12.5f; setTextColor(sub); setLineSpacing(0f, 1.2f) }
         status.addView(statusBody, lp(top = 4, bottom = 8))
-        preview = PreviewView(this).apply { theme = Theme.ALL[Prefs.theme(prefs)] }
+        preview = PreviewView(this).apply { theme = Theme.ALL[Prefs.theme(prefs)]; method = Prefs.method(prefs) }
         status.addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(260)))
-        caption = TextView(this).apply { textSize = 13f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; text = "① 위 키 → 세로선이 지나가요" }
+        caption = TextView(this).apply { textSize = 13f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; text = " " }
         status.addView(caption, lp(top = 6))
         preview.onCaption = { s -> caption.text = s }
 
@@ -102,33 +107,45 @@ class MainActivity : Activity() {
         // ── 연습
         val prac = card(root)
         prac.addView(h2("연습해 보기"))
-        prac.addView(body("폰을 접은 채로 볼륨키를 눌러 과녁을 맞혀 보세요. 펼쳤을 때와 똑같이 움직여요."), lp(top = 4, bottom = 8))
-        practice = PracticeView(this).apply { drawer.theme = Theme.ALL[Prefs.theme(prefs)]; config(Prefs.sweep(prefs), Prefs.long(prefs)) }
+        prac.addView(body("폰을 접은 채로 기울이고 볼륨키를 눌러 과녁을 맞혀 보세요. 과녁을 ▲로 잡아 끌어 옮겨도 점수! 펼쳤을 때와 똑같이 움직여요."), lp(top = 4, bottom = 8))
+        practice = PracticeView(this).apply { drawer.theme = Theme.ALL[Prefs.theme(prefs)]; config(prefs) }
+        tiltSensor = TiltSensor(this, display = { display }, onRotate = { practice.recenter() }, onSample = { x, y, z -> practice.tilt(x, y, z) })
         prac.addView(practice, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(230)))
         practiceBtn = pillButton("연습 시작", accent = true) { setPractice(!practice.running) }
         prac.addView(practiceBtn, lp(top = 8))
 
-        // ── 키 안내
-        val guide = card(root)
-        guide.addView(h2("키 안내  (▲ 볼륨 위 · ▼ 볼륨 아래)"))
-        guideRow(guide, "평소", "▲ 위치 고르기 시작", "▼ 메뉴 열기", "길게: ▲ 뒤로 · ▼ 홈")
-        guideRow(guide, "세로선 이동 중", "▲ 이 줄로 결정", "▼ 방향 바꾸기", "길게: 취소")
-        guideRow(guide, "가로선 이동 중", "▲ 그 지점 누르기", "▼ 방향 바꾸기", "길게 ▲: 길게 누르기")
-        guideRow(guide, "메뉴", "▲ 실행", "▼ 다음 항목", "길게: 닫기")
-        guideRow(guide, "▲▼ 같이", "일시정지 / 다시 시작", "", "일시정지 중엔 볼륨 조절 가능")
-        guide.addView(body("메뉴: 아래로·위로 스크롤(계속 누르면 계속 스크롤), 뒤로, 홈, 최근 앱, 알림창, 볼륨 +/−, 길게 누르기, 끌기(두 점), 일시정지"), lp(top = 8))
-        guide.addView(body("테두리 색: 평소 = 고른 색이 천천히 흐름 · 선 이동 중 = 밝고 빠르게 · 메뉴 = 주황 · 일시정지 = 흐린 회색"), lp(top = 6))
+        // ── 키 안내 (방식에 따라 바뀜)
+        guide = card(root)
+        fillGuide()
 
         // ── 설정
         val set = card(root)
         set.addView(h2("설정"))
+        set.addView(body("조작 방식"), lp(top = 8))
+        val mrow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        methodBtns = listOf("기울기 (빠름)", "스캔 (선 기다리기)").mapIndexed { i, label ->
+            pillButton(label) { prefs.edit().putInt(Prefs.METHOD, i).apply(); onMethod() }.also {
+                mrow.addView(it, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i == 0) rightMargin = px(6) })
+            }
+        }
+        set.addView(mrow, lp(top = 6))
         set.addView(switchRow("펴면 자동으로 시작", Prefs.enabled(prefs)) { prefs.edit().putBoolean(Prefs.ENABLED, it).apply(); refresh() }, lp(top = 6))
-        set.addView(seekRow("선 속도", 1200, 5000, Prefs.sweep(prefs), invert = true, fmt = { "한 번 지나는 데 ${"%.1f".format(it / 1000f)}초" }) {
-            prefs.edit().putInt(Prefs.SWEEP, it).apply(); practice.config(it, Prefs.long(prefs))
-        }, lp(top = 10))
-        set.addView(seekRow("길게 누르기 판정", 300, 900, Prefs.long(prefs), fmt = { "${it}ms" }) {
-            prefs.edit().putInt(Prefs.LONG, it).apply(); practice.config(Prefs.sweep(prefs), it)
-        }, lp(top = 10))
+        val sensRow = seekRow("기울기 감도", 40, 250, Prefs.sens(prefs), step = 5, fmt = { "$it%" }) {
+            prefs.edit().putInt(Prefs.SENS, it).apply(); practice.config(prefs)
+        }
+        set.addView(sensRow, lp(top = 10))
+        val invRow = switchRow("스크롤 방향 반대로", Prefs.invert(prefs)) { prefs.edit().putBoolean(Prefs.INVERT, it).apply(); practice.config(prefs) }
+        set.addView(invRow, lp(top = 6))
+        val sweepRow = seekRow("선 속도", 1200, 5000, Prefs.sweep(prefs), invert = true, fmt = { "한 번 지나는 데 ${"%.1f".format(it / 1000f)}초" }) {
+            prefs.edit().putInt(Prefs.SWEEP, it).apply(); practice.config(prefs)
+        }
+        set.addView(sweepRow, lp(top = 10))
+        val longRow = seekRow("길게 누르기 판정", 300, 900, Prefs.long(prefs), fmt = { "${it}ms" }) {
+            prefs.edit().putInt(Prefs.LONG, it).apply(); practice.config(prefs)
+        }
+        set.addView(longRow, lp(top = 10))
+        tiltOnly = listOf(sensRow, invRow)
+        scanOnly = listOf(sweepRow, longRow)
         set.addView(switchRow("진동으로 알려주기", Prefs.haptic(prefs)) { prefs.edit().putBoolean(Prefs.HAPTIC, it).apply() }, lp(top = 10))
         set.addView(switchRow("화면 아래 키 안내 보이기", Prefs.hints(prefs)) {
             prefs.edit().putBoolean(Prefs.HINTS, it).apply(); practice.drawer.hints = it
@@ -149,6 +166,7 @@ class MainActivity : Activity() {
         }
         set.addView(sw, lp(top = 6))
         paintSwatches()
+        onMethod()
 
         root.addView(TextView(this).apply {
             text = "펼친 화면 터치가 안 될 때를 위한 앱 · 개인용"; textSize = 11f; setTextColor(Color.rgb(90, 95, 108)); gravity = Gravity.CENTER
@@ -163,6 +181,7 @@ class MainActivity : Activity() {
 
     private fun setPractice(on: Boolean) {
         practice.running = on
+        if (on && Prefs.method(prefs) == 0) tiltSensor.start() else tiltSensor.stop()
         practiceBtn.text = if (on) "연습 끝내기 (볼륨키 원래대로)" else "연습 시작"
         if (on) practice.requestFocus()
     }
@@ -176,6 +195,44 @@ class MainActivity : Activity() {
             return true
         }
         return super.dispatchKeyEvent(e)
+    }
+
+    private fun onMethod() {
+        val m = Prefs.method(prefs)
+        methodBtns.forEachIndexed { i, b ->
+            b.background = GradientDrawable().apply {
+                cornerRadius = 21 * dp
+                if (i == m) { orientation = GradientDrawable.Orientation.LEFT_RIGHT; colors = intArrayOf(Theme.ALL[0].a, Theme.ALL[0].b) }
+                else setColor(Color.rgb(38, 42, 54))
+            }
+        }
+        tiltOnly.forEach { it.visibility = if (m == 0) View.VISIBLE else View.GONE }
+        scanOnly.forEach { it.visibility = if (m == 1) View.VISIBLE else View.GONE }
+        preview.method = m
+        practice.config(prefs)
+        if (practice.running) setPractice(true)
+        fillGuide()
+    }
+
+    private fun fillGuide() {
+        guide.removeAllViews()
+        guide.addView(h2("키 안내  (▲ 볼륨 위 · ▼ 볼륨 아래)"))
+        if (Prefs.method(prefs) == 0) {
+            guideRow(guide, "커서 움직이기", "폰을 기울이기", "", "조금 = 천천히(정밀) · 많이 = 빠르게")
+            guideRow(guide, "▲ 마우스 버튼", "짧게 = 클릭", "누른 채 기울이기 = 끌기", "가만히 누르고 있기 = 길게 누르기")
+            guideRow(guide, "▼ 스크롤·메뉴", "누른 채 앞으로 기울이기 = 아래로", "뒤로 기울이기 = 위로", "짧게 = 메뉴")
+            guideRow(guide, "메뉴", "▲ 실행", "▼ 다음 항목", "첫 칸이 ‘뒤로’ → ▼▲ 두 번이면 뒤로")
+            guideRow(guide, "▲▼ 같이", "일시정지 / 다시 시작", "", "일시정지 중엔 볼륨 조절 가능")
+            guide.addView(body("커서가 혼자 흘러가면 메뉴 → ‘기울기 기준 맞추기’ (지금 들고 있는 자세가 ‘멈춤’이 돼요). 폰을 펼 때와 일시정지를 풀 때도 자동으로 다시 맞춰요."), lp(top = 8))
+        } else {
+            guideRow(guide, "평소", "▲ 위치 고르기 시작", "▼ 메뉴 열기", "길게: ▲ 뒤로 · ▼ 홈")
+            guideRow(guide, "세로선 이동 중", "▲ 이 줄로 결정", "▼ 방향 바꾸기", "길게: 취소")
+            guideRow(guide, "가로선 이동 중", "▲ 그 지점 누르기", "▼ 방향 바꾸기", "길게 ▲: 길게 누르기")
+            guideRow(guide, "메뉴", "▲ 실행", "▼ 다음 항목", "길게: 닫기")
+            guideRow(guide, "▲▼ 같이", "일시정지 / 다시 시작", "", "일시정지 중엔 볼륨 조절 가능")
+        }
+        guide.addView(body("메뉴: 뒤로, 홈, 최근 앱, 알림창, 아래로·위로 스크롤, 볼륨 +/−, 길게 누르기, 끌기, 일시정지, 기울기 기준 맞추기"), lp(top = 8))
+        guide.addView(body("테두리 색: 평소 = 고른 색이 천천히 흐름 · 움직이는 중 = 밝고 빠르게 · 메뉴 = 주황 · 일시정지 = 흐린 회색"), lp(top = 6))
     }
 
     private fun accEnabled(): Boolean {
@@ -258,7 +315,7 @@ class MainActivity : Activity() {
         return r
     }
 
-    private fun seekRow(label: String, min: Int, max: Int, value: Int, invert: Boolean = false, fmt: (Int) -> String, onChange: (Int) -> Unit): View {
+    private fun seekRow(label: String, min: Int, max: Int, value: Int, invert: Boolean = false, step: Int = 50, fmt: (Int) -> String, onChange: (Int) -> Unit): View {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val top = FrameLayout(this)
         val valueT = TextView(this).apply { textSize = 12f; setTextColor(sub); text = fmt(value) }
@@ -273,7 +330,7 @@ class MainActivity : Activity() {
             this.max = range; progress = toProg(value)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, user: Boolean) {
-                    val v = (fromProg(p) / 50) * 50
+                    val v = (fromProg(p) / step) * step
                     valueT.text = fmt(v)
                     if (user) onChange(v)
                 }

@@ -1,5 +1,5 @@
 #!/bin/bash
-# 에뮬레이터 시험: 실제 하드웨어 키처럼 커널 입력(sendevent)으로 볼륨키를 눌러 봄
+# 에뮬레이터 시험: 실제 하드웨어 키처럼 커널 입력으로 볼륨키를 누르고, 가속도 값을 바꿔 기울기를 흉내냄
 set -x
 mkdir -p shots
 adb root; sleep 4; adb wait-for-device
@@ -7,38 +7,56 @@ adb install -r apk/*.apk
 adb shell svc power stayon true; adb shell settings put system screen_off_timeout 1800000
 adb logcat -c
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
+G0="0:9.776:0.813"   # 에뮬레이터 기본 자세
+tilt() { adb emu sensor set acceleration "$1"; }
+tilt $G0
 adb shell am start -W -n com.daman.keycursor/.MainActivity; sleep 5; shot 0_app
 adb shell settings put secure enabled_accessibility_services com.daman.keycursor/.KeyService
 adb shell settings put secure accessibility_enabled 1; sleep 6
 shot 1_app_ready
+adb shell input swipe 540 1800 540 600 400; sleep 1; shot 1b_app_settings
+adb shell input swipe 540 1800 540 600 400; sleep 1; shot 1c_app_settings2
 DEV=$(timeout 8 adb shell getevent -pl 2>/dev/null | tr -d '\r' | awk '/^add device/{d=$4} /KEY_VOLUMEUP/{print d; exit}')
 echo "키 장치: $DEV" | tee shots/dev.txt
+# input_event 24바이트 (시간 16 + 종류 2 + 코드 2 + 값 4)를 8진수 이스케이프로
+ev() { local z='\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0'; printf '%s\\%03o\\0\\%03o\\0\\%03o\\0\\0\\0' "$z" "$1" "$2" "$3"; }
+SYN=$(ev 0 0 0)
+kd() { echo "$(ev 1 $1 1)$SYN"; }
+ku() { echo "$(ev 1 $1 0)$SYN"; }
 key() {  # key <코드> <누르고 있을 초>
-  adb shell "sendevent $DEV 1 $1 1; sendevent $DEV 0 0 0; sleep $2; sendevent $DEV 1 $1 0; sendevent $DEV 0 0 0"
+  adb shell "printf '$(kd $1)' > $DEV; sleep $2; printf '$(ku $1)' > $DEV"
 }
 UP=115; DN=114
-# 설정 앱 목록에서 시험 (스크롤·클릭 결과가 눈에 보이게)
 adb shell am start -W -a android.settings.SETTINGS; sleep 4; shot 2_idle
-key $UP 0.05; sleep 1.0; shot 3_sweep_x
-key $DN 0.05; sleep 0.5; shot 3b_reversed
-key $UP 0.05; sleep 1.2; shot 4_sweep_y
-key $UP 0.05; sleep 0.15; shot 5_tap
-sleep 2.5; shot 6_after_tap
-key $UP 0.9; sleep 2; shot 6b_back_long
-key $DN 0.05; sleep 0.6; shot 7_menu
-key $UP 0.05; sleep 1.2; shot 7b_scrolled
-key $DN 0.05; sleep 0.4; key $DN 0.05; sleep 0.4; shot 7c_menu_back
-key $DN 0.9; sleep 1; shot 8_menu_closed
-# 두 키 같이 → 일시정지
-adb shell "sendevent $DEV 1 $UP 1; sendevent $DEV 0 0 0; sendevent $DEV 1 $DN 1; sendevent $DEV 0 0 0; sleep 0.2; sendevent $DEV 1 $UP 0; sendevent $DEV 1 $DN 0; sendevent $DEV 0 0 0"
-sleep 1; shot 9_paused
-key $UP 0.05; sleep 1.5; shot 9b_paused_volume
-adb shell "sendevent $DEV 1 $UP 1; sendevent $DEV 0 0 0; sendevent $DEV 1 $DN 1; sendevent $DEV 0 0 0; sleep 0.2; sendevent $DEV 1 $UP 0; sendevent $DEV 1 $DN 0; sendevent $DEV 0 0 0"
-sleep 1; shot 9c_resumed
-key $DN 0.9; sleep 3; shot 10_home_long
-adb shell dumpsys activity activities | grep -iE 'topResumedActivity|ResumedActivity' | head -3 > shots/top.txt || true
+# 오른쪽 아래로 기울임 → 커서 오른쪽
+tilt "-3.2:9.2:0.8"; sleep 0.5; shot 3_moving_right; sleep 0.4; tilt $G0; sleep 0.5; shot 3b_stopped
+# 위쪽을 멀리 → 커서 위로
+tilt "0:8.6:4.6"; sleep 0.35; tilt $G0; sleep 0.5; shot 4_moved_up
+key $UP 0.03; sleep 0.15; shot 5_click
+sleep 2.5; shot 6_after_click
+# 메뉴 → 첫 칸 '뒤로'
+key $DN 0.03; sleep 0.5; shot 7_menu
+key $UP 0.03; sleep 2; shot 8_back
+# ▼ 누른 채 앞으로 기울이기 → 스크롤
+adb shell "printf '$(kd $DN)' > $DEV"; sleep 0.5
+tilt "0:8.0:5.6"; sleep 0.9; shot 9_scrolling; sleep 1.2
+tilt $G0; sleep 0.3
+adb shell "printf '$(ku $DN)' > $DEV"; sleep 1.5; shot 10_scrolled
+# 반대로 (위로 스크롤)
+adb shell "printf '$(kd $DN)' > $DEV"; sleep 0.5
+tilt "0:9.5:-2.4"; sleep 1.6; tilt $G0; sleep 0.2
+adb shell "printf '$(ku $DN)' > $DEV"; sleep 1.5; shot 11_scrolled_back
+# ▲ 누른 채 기울이기 → 끌기 (알림창 끌어내리기 흉내: 화면 위쪽으로 가서)
+tilt "0:8.0:5.6"; sleep 1.2; tilt $G0; sleep 0.4; shot 12_cursor_top
+adb shell "printf '$(kd $UP)' > $DEV"; sleep 0.5
+tilt "0:9.5:-2.4"; sleep 0.7; shot 13_dragging; sleep 0.5; tilt $G0; sleep 0.2
+adb shell "printf '$(ku $UP)' > $DEV"; sleep 1.5; shot 14_dragged
+key $DN 0.03; sleep 0.3; key $UP 0.03; sleep 1
+# 스캔 방식으로 바꿔도 되는지
+adb shell am start -W -n com.daman.keycursor/.MainActivity; sleep 3
 adb shell dumpsys accessibility | grep -iE 'Bound|Enabled services' | head -5 > shots/acc.txt || true
 adb logcat -d -b crash > shots/crash.txt || true
 adb logcat -d -s KeyCursor:* | tail -150 > shots/log.txt || true
 adb logcat -d | grep -iE 'AndroidRuntime|FATAL' | tail -40 > shots/sys.txt || true
+adb shell dumpsys sensorservice | grep -iE 'gravity|accel' | head -8 > shots/sensors.txt || true
 true

@@ -35,6 +35,25 @@ pub extern "system" fn Java_com_daman_keycursor_Core_nativeConfig(_e: JNIEnv, _c
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_daman_keycursor_Core_nativeTiltConfig(_e: JNIEnv, _c: JClass, h: jlong, method: jint, sens: jfloat, invert: jboolean) {
+    if let Some(e) = eng(h) {
+        e.set_method(if method == 1 { engine::Method::Scan } else { engine::Method::Tilt });
+        e.cfg.sens = sens.clamp(0.3, 3.0);
+        e.cfg.scroll_invert = invert != 0;
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_daman_keycursor_Core_nativeTilt(_e: JNIEnv, _c: JClass, h: jlong, x: jfloat, y: jfloat, z: jfloat) {
+    if let Some(e) = eng(h) { e.tilt(x, y, z); }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_daman_keycursor_Core_nativeRecenter(_e: JNIEnv, _c: JClass, h: jlong) {
+    if let Some(e) = eng(h) { e.recenter(); }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_daman_keycursor_Core_nativeReset(_e: JNIEnv, _c: JClass, h: jlong) {
     if let Some(e) = eng(h) { e.reset(); }
 }

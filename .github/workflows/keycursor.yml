@@ -84,7 +84,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          { for f in dev top acc crash log sys; do echo "## $f"; echo '```'; cat shots/$f.txt 2>/dev/null || true; echo '```'; done; } | head -c 60000 > notes.md
+          { for f in dev sensors acc crash log sys; do echo "## $f"; echo '```'; cat shots/$f.txt 2>/dev/null || true; echo '```'; done; } | head -c 60000 > notes.md
           gh release delete keycursor-test --yes --cleanup-tag || true
           gh release create keycursor-test --prerelease --target "${GITHUB_SHA}" --title "KeyCursor test" --notes-file notes.md
           gh release upload keycursor-test shots/*.png --clobber || true
