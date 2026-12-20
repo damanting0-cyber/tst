@@ -1,0 +1,17 @@
+[package]
+name = "keycursor_core"
+version = "0.1.0"
+edition = "2021"
+
+# 키커서 두뇌: 볼륨키 입력(짧게/길게/동시) → 스캔선 위치·커서·실행할 동작 계산
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
+
+[profile.release]
+opt-level = 3
+lto = true
+panic = "abort"
+codegen-units = 1

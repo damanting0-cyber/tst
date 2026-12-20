@@ -1,0 +1,6 @@
+KeyCursor/app/src/main/jniLibs/
+KeyCursor/core/target/
+KeyCursor/.gradle/
+KeyCursor/app/build/
+KeyCursor/build/
+KeyCursor/local.properties

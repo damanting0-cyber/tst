@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">키커서</string>
+    <string name="service_label">키커서</string>
+    <string name="service_desc">폰을 펴면 볼륨 위·아래 키로 펼친 화면을 누를 수 있게 해 줘요. 세로선과 가로선이 지나갈 때 위 키를 눌러 위치를 고르고, 아래 키로 메뉴(스크롤·뒤로·홈 등)를 열어요. 두 키를 같이 누르면 일시정지돼요.</string>
+</resources>

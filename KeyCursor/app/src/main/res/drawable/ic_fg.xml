@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- 둥근 화면 테두리(그라데이션) -->
+    <path android:strokeWidth="4" android:fillColor="#00000000"
+        android:pathData="M40,30 h28 a8,8 0 0 1 8,8 v32 a8,8 0 0 1 -8,8 h-28 a8,8 0 0 1 -8,-8 v-32 a8,8 0 0 1 8,-8 z">
+        <aapt:attr xmlns:aapt="http://schemas.android.com/aapt" name="android:strokeColor">
+            <gradient android:type="linear" android:startX="32" android:startY="30" android:endX="76" android:endY="78"
+                android:startColor="#8B6BFF" android:endColor="#22D3FF" />
+        </aapt:attr>
+    </path>
+    <!-- 세로선·가로선이 만나는 점 -->
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2.5" android:strokeAlpha="0.85" android:pathData="M60,36 V72" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2.5" android:strokeAlpha="0.85" android:pathData="M38,58 H70" />
+    <path android:fillColor="#22D3FF" android:pathData="M60,58 m-5,0 a5,5 0 1 0 10,0 a5,5 0 1 0 -10,0" />
+</vector>

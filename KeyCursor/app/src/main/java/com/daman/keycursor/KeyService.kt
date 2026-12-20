@@ -1,0 +1,278 @@
+package com.daman.keycursor
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.util.Log
+import android.view.Choreographer
+import android.view.Display
+import android.view.KeyEvent
+import android.view.RoundedCorner
+import android.view.View
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * 키커서 본체.
+ *  - 폰이 펼쳐져 있고(세로로 긴 화면) 화면이 켜져 있으면 자동으로 켜짐 → 베젤 그라데이션 + 볼륨키 가로채기
+ *  - 접으면 꺼짐 → 볼륨키 원래대로 (커버 화면에서는 아무 영향 없음)
+ *  - 판단은 Rust 두뇌가 하고, 여기선 키 전달·그리기·실제 동작(터치 흉내, 뒤로/홈, 볼륨)만 함
+ */
+class KeyService : AccessibilityService(), Choreographer.FrameCallback,
+    SharedPreferences.OnSharedPreferenceChangeListener {
+
+    companion object {
+        const val TAG = "KeyCursor"
+        @Volatile var running = false
+        @Volatile var activeNow = false
+    }
+
+    private lateinit var wm: WindowManager
+    private lateinit var prefs: SharedPreferences
+    private val main = Handler(Looper.getMainLooper())
+    private var core: Core? = null
+    private var overlay: Overlay? = null
+    private var active = false
+    private var frameOn = false
+    private var lastFrame: Frame? = null
+    private var vib: Vibrator? = null
+    private var frameCount = 0L
+
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) = evaluate()
+        override fun onDisplayRemoved(id: Int) = evaluate()
+        override fun onDisplayChanged(id: Int) = evaluate()
+    }
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) = evaluate()
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        running = true
+        wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        prefs = Prefs.get(this)
+        prefs.registerOnSharedPreferenceChangeListener(this)
+        vib = (getSystemService(VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        (getSystemService(DISPLAY_SERVICE) as DisplayManager).registerDisplayListener(displayListener, main)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT)
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, filter, RECEIVER_EXPORTED)
+        else registerReceiver(screenReceiver, filter)
+        evaluate()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onInterrupt() {}
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        main.post { evaluate() }
+    }
+
+    override fun onSharedPreferenceChanged(p: SharedPreferences?, key: String?) {
+        applyPrefs()
+        evaluate()
+    }
+
+    override fun onDestroy() {
+        running = false
+        deactivate()
+        try { prefs.unregisterOnSharedPreferenceChangeListener(this) } catch (_: Throwable) {}
+        try { (getSystemService(DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(displayListener) } catch (_: Throwable) {}
+        try { unregisterReceiver(screenReceiver) } catch (_: Throwable) {}
+        core?.free(); core = null
+        super.onDestroy()
+    }
+
+    /** 펼친 화면이 켜져 있나? (커버 화면은 거의 정사각형, 펼친 화면은 세로로 김) */
+    private fun innerScreenOn(): Boolean {
+        val d = (getSystemService(DISPLAY_SERVICE) as DisplayManager).getDisplay(Display.DEFAULT_DISPLAY) ?: return false
+        if (d.state != Display.STATE_ON) return false
+        val b = wm.currentWindowMetrics.bounds
+        val lo = min(b.width(), b.height()).toFloat(); val hi = max(b.width(), b.height()).toFloat()
+        return lo > 0 && hi / lo > 1.4f
+    }
+
+    private fun evaluate() {
+        if (!running) return
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        val want = Prefs.enabled(prefs) && pm.isInteractive && innerScreenOn()
+        if (want && !active) activate() else if (!want && active) deactivate()
+        else if (active) resize()
+    }
+
+    private fun screenSize(): Pair<Float, Float> {
+        val b = wm.currentWindowMetrics.bounds
+        return b.width().toFloat() to b.height().toFloat()
+    }
+
+    private fun activate() {
+        if (!Core.loaded) { Log.e(TAG, "Rust 라이브러리 없음"); return }
+        val (w, h) = screenSize()
+        val c = core ?: Core(w, h).also { core = it }
+        c.resize(w, h); c.reset()
+        applyPrefs()
+        val v = Overlay(this)
+        val lp = WindowManager.LayoutParams(
+            w.toInt(), h.toInt(),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            x = 0; y = 0
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            fitInsetsTypes = 0
+            title = "KeyCursor"
+        }
+        try { wm.addView(v, lp) } catch (e: Throwable) { Log.e(TAG, "오버레이 실패", e); return }
+        overlay = v
+        active = true; activeNow = true
+        Log.i(TAG, "켜짐 ${w}x$h")
+        if (!frameOn) { frameOn = true; Choreographer.getInstance().postFrameCallback(this) }
+    }
+
+    private fun deactivate() {
+        active = false; activeNow = false
+        overlay?.let { try { wm.removeView(it) } catch (_: Throwable) {} }
+        overlay = null
+        core?.reset()
+        Log.i(TAG, "꺼짐")
+    }
+
+    private fun resize() {
+        val (w, h) = screenSize()
+        core?.resize(w, h)
+        overlay?.let { v ->
+            val lp = v.layoutParams as? WindowManager.LayoutParams ?: return
+            if (lp.width != w.toInt() || lp.height != h.toInt()) {
+                lp.width = w.toInt(); lp.height = h.toInt()
+                try { wm.updateViewLayout(v, lp) } catch (_: Throwable) {}
+            }
+        }
+    }
+
+    private fun applyPrefs() {
+        core?.config(Prefs.sweep(prefs).toFloat(), Prefs.long(prefs))
+        overlay?.drawer?.apply { theme = Theme.ALL[Prefs.theme(prefs)]; hints = Prefs.hints(prefs) }
+    }
+
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (!active) return false
+        val k = when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> Core.KEY_UP
+            KeyEvent.KEYCODE_VOLUME_DOWN -> Core.KEY_DOWN
+            else -> return false
+        }
+        val c = core ?: return false
+        val down = event.action == KeyEvent.ACTION_DOWN
+        val eaten = c.key(k, down, SystemClock.uptimeMillis())
+        pump()
+        return eaten
+    }
+
+    override fun doFrame(frameTimeNanos: Long) {
+        if (!active) { frameOn = false; return }
+        pump()
+        Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    /** 두뇌 한 번 돌리고 → 동작 실행 → 그리기 */
+    private fun pump() {
+        val c = core ?: return
+        val f = c.tick(SystemClock.uptimeMillis()) ?: return
+        for (a in f.acts) run(a, f.mode)
+        lastFrame = f
+        frameCount++
+        // 대기 중엔 30fps로 그려 배터리 아낌
+        if (f.mode != Mode.IDLE && f.mode != Mode.PAUSED || f.hitAgo < 600 || frameCount % 2 == 0L || f.acts.isNotEmpty()) {
+            overlay?.invalidate()
+        }
+    }
+
+    private fun run(a: Act, mode: Mode) {
+        when (a.type) {
+            Act.TAP -> gesture(path(a.a, a.b), 45)
+            Act.LONG -> gesture(path(a.a, a.b), 750)
+            Act.SWIPE -> {
+                val p = Path().apply { moveTo(a.a, a.b); lineTo(a.c, a.d) }
+                // 메뉴 스크롤은 짧고 빠르게, 끌기는 천천히
+                gesture(p, if (mode == Mode.MENU) 280 else 650)
+            }
+            Act.GLOBAL -> when (a.a.toInt()) {
+                Core.ITEM_BACK -> performGlobalAction(GLOBAL_ACTION_BACK)
+                Core.ITEM_HOME -> performGlobalAction(GLOBAL_ACTION_HOME)
+                Core.ITEM_RECENTS -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+                Core.ITEM_NOTIF -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+                Core.ITEM_VOL_UP, Core.ITEM_VOL_DOWN -> {
+                    val am = getSystemService(AUDIO_SERVICE) as AudioManager
+                    am.adjustSuggestedStreamVolume(
+                        if (a.a.toInt() == Core.ITEM_VOL_UP) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
+                        AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI
+                    )
+                }
+            }
+            Act.HAPTIC -> if (Prefs.haptic(prefs)) {
+                val e = when (a.a.toInt()) {
+                    0 -> VibrationEffect.EFFECT_TICK
+                    1 -> VibrationEffect.EFFECT_CLICK
+                    else -> VibrationEffect.EFFECT_DOUBLE_CLICK
+                }
+                try { vib?.vibrate(VibrationEffect.createPredefined(e)) } catch (_: Throwable) {}
+            }
+        }
+    }
+
+    private fun path(x: Float, y: Float) = Path().apply { moveTo(max(0f, x), max(0f, y)) }
+
+    private fun gesture(p: Path, ms: Long) {
+        try {
+            val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, ms)).build()
+            dispatchGesture(g, null, null)
+        } catch (e: Throwable) { Log.e(TAG, "제스처 실패", e) }
+    }
+
+    /** 화면 전체를 덮는 '터치 통과' 그림층 */
+    inner class Overlay(ctx: Context) : View(ctx) {
+        val drawer = Drawer(ctx.resources.displayMetrics.density).apply {
+            theme = Theme.ALL[Prefs.theme(prefs)]; hints = Prefs.hints(prefs)
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            val r = rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
+            if (r > 0) drawer.corner = r.toFloat()
+            val nav = rootWindowInsets?.getInsets(android.view.WindowInsets.Type.navigationBars())?.bottom ?: 0
+            drawer.bottomInset = nav + 28f * resources.displayMetrics.density
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val f = lastFrame ?: return
+            drawer.draw(canvas, f, width.toFloat(), height.toFloat(), SystemClock.uptimeMillis())
+        }
+    }
+}
