@@ -1,0 +1,46 @@
+# 키커서 (KeyCursor) — 인수인계
+
+사용자: 한국어로 답할 것 (진행 메시지·요약 모두). PC 사용은 최소화하고 싶어함 → 빌드·시험은 GitHub Actions로.
+
+## 무엇
+Galaxy Z Flip 5의 **펼친 화면(내부) 터치가 완전히 고장**. 커버 화면 터치는 정상.
+→ 커버 화면에서 설치·설정만 하고, 폰을 펴면 **볼륨키 + 기울기**로 펼친 화면을 조작하는 안드로이드 앱.
+- 펴짐 판단: 기본 디스플레이가 켜져 있고 세로/가로 비율 > 1.4 (커버는 거의 정사각형)
+- 접으면 꺼짐 → 볼륨키 원래대로
+- 작동 중엔 오버레이로 화면 가장자리(베젤)에 흐르는 그라데이션
+
+## 조작 (기본: 기울기 방식)
+- 기울이면 커서가 굴러감 (각도 기반, 데드존 ~2.5°, 작게 = 정밀)
+- ▲(볼륨 위) = 마우스 버튼: 짧게 클릭 / 누른 채 기울이기 끌기 / 가만히 누르기 = 길게 누르기
+- ▼ 누른 채 기울이기 = 스크롤 (앞으로 기울이면 아래 내용), ▼ 짧게 = 메뉴 (첫 칸 '뒤로')
+- ▲▼ 동시 = 일시정지/재개 (일시정지 중엔 볼륨키 통과)
+- 스캔 방식(세로선→가로선)도 설정에서 선택 가능
+
+## 구조
+- `core/` Rust 두뇌 (`engine.rs`: 키·기울기 → 커서/동작 계산, 상태기계. `lib.rs`: JNI). `cargo test --release` 로 단위 시험 12개
+- `app/src/main/java/com/daman/keycursor/`
+  - `KeyService.kt` 접근성 서비스: 볼륨키 가로채기(onKeyEvent), 오버레이, Choreographer 루프, 동작 실행
+  - `Input.kt` `TiltSensor`(중력 센서, 화면 회전 반영) / `TouchStream`(continueStroke로 끌기·스크롤을 이어지는 한 번의 터치로)
+  - `Drawer.kt` 그라데이션·커서·선·메뉴·안내 그리기 (오버레이·미리보기·연습 공용)
+  - `Views.kt` 앱 화면 미리보기(실제 화면 축소판 자동 시연) / 연습 화면(과녁)
+  - `MainActivity.kt` 커버 화면용 설정 화면, `Core.kt` JNI 래퍼·프레임 해석, `Prefs.kt` 설정
+- Rust ↔ 코틀린 약속: `encode()` 배열 레이아웃, 메뉴 순서(`MENU`)가 양쪽에서 같아야 함
+
+## 꼭 알아야 할 함정 (이미 해결함)
+- `continueStroke` 이어 붙이기는 앞 조각 끝점과 다음 시작점이 **정확히 같아야** 함 → 좌표를 정수로 반올림
+- **길이 0 조각은 탭으로 처리돼 이어 붙이기 거부** → 가만히 있을 땐 1px 왕복 경로
+- 중력 성분 차이로 기울기를 재면 세워 들 때 위아래가 둔함 → 각도(atan2)로 계산
+- 일시정지 중 볼륨키 누름을 흘려보냈으면 뗌도 흘려보내야 함 (`passed` 플래그)
+- `adb input keyevent`는 접근성 키 필터를 안 거침 → 시험은 /dev/input 에 직접 이벤트 쓰기
+
+## 빌드·배포·시험
+- 브랜치 `keycursor`에 푸시하면 `.github/workflows/keycursor.yml` 실행
+  - build: Rust 시험 → cargo-ndk(arm64 + x86_64) → APK → 릴리스 `keycursor-latest`
+  - test: 에뮬레이터(API 34, pixel_6)에서 `test/run.sh` (실제 키 경로 + `adb emu sensor`로 기울기) → 스크린샷·로그를 릴리스 `keycursor-test`에
+- 설치 주소: https://github.com/damanting0-cyber/tst/releases/download/keycursor-latest/KeyCursor.apk
+- 서명 키 `app/keycursor.jks` 고정 (덮어 설치용, 개인용)
+- 로컬 확인: `ANDROID_HOME` 있으면 `gradle :app:assembleRelease` (Rust .so 없이도 컴파일 확인 가능)
+
+## 상태
+- 에뮬레이터에서 클릭·뒤로·메뉴·스크롤·끌기(알림창 끌어내리기)·일시정지·홈 확인
+- **실제 Z Flip 5에서는 아직 미확인** — 펴짐 감지, 기울기 감도·방향, 끌기/스크롤 느낌을 사용자 피드백으로 다듬을 차례
