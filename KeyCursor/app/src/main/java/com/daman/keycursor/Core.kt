@@ -26,14 +26,14 @@ class Core(w: Float, h: Float) {
 
         /** Rust의 메뉴 순서와 같아야 함 */
         val MENU = arrayOf(
-            "뒤로", "홈", "최근 앱", "스크린샷 (전원+볼륨↓)", "알림창", "빠른 설정", "전원 메뉴 (전원 길게)", "화면 잠금",
+            "뒤로", "홈", "최근 앱", "스크린샷 (전원+볼륨↓)", "알림창", "빠른 설정", "핫스팟 켜기/끄기", "전원 메뉴 (전원 길게)", "화면 잠금",
             "아래로 스크롤", "위로 스크롤", "볼륨 +", "볼륨 −", "길게 누르기", "끌기", "음성 명령", "일시정지", "기울기 기준 맞추기", "닫기"
         )
-        val MENU_ICON = arrayOf("←", "⌂", "▢", "◰", "☰", "☷", "⏻", "☾", "⇣", "⇡", "+", "−", "◉", "⤳", "♪", "Ⅱ", "◎", "✕")
+        val MENU_ICON = arrayOf("←", "⌂", "▢", "◰", "☰", "☷", "◍", "⏻", "☾", "⇣", "⇡", "+", "−", "◉", "⤳", "♪", "Ⅱ", "◎", "✕")
 
         const val ITEM_BACK = 0; const val ITEM_HOME = 1; const val ITEM_RECENTS = 2
         const val ITEM_NOTIF = 3; const val ITEM_VOL_UP = 6; const val ITEM_VOL_DOWN = 7
-        const val ITEM_SHOT = 13; const val ITEM_POWER = 14; const val ITEM_LOCK = 15; const val ITEM_QUICK = 16; const val ITEM_VOICE = 17
+        const val ITEM_SHOT = 13; const val ITEM_POWER = 14; const val ITEM_LOCK = 15; const val ITEM_QUICK = 16; const val ITEM_VOICE = 17; const val ITEM_HOTSPOT = 18
     }
 
     private var h: Long = if (loaded) nativeNew(w, h) else 0L

@@ -4,6 +4,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
     </queries>
@@ -32,6 +33,17 @@
                 <action android:name="com.daman.keycursor.UPDATE_RESULT" />
             </intent-filter>
         </receiver>
+
+        <service
+            android:name=".HotspotTile"
+            android:exported="true"
+            android:icon="@drawable/ic_hotspot"
+            android:label="핫스팟 켜기/끄기"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <service
             android:name=".KeyService"

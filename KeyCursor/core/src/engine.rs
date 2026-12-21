@@ -67,10 +67,12 @@ pub enum Item {
     QuickSettings = 16,
     /// 말로 명령 (여러 개를 이어서 말할 수 있음)
     Voice = 17,
+    /// 빠른 설정의 핫스팟 버튼을 대신 누름
+    Hotspot = 18,
 }
-pub const MENU: [Item; 18] = [
+pub const MENU: [Item; 19] = [
     Item::Back, Item::Home, Item::Recents, Item::Screenshot, Item::Notifications, Item::QuickSettings,
-    Item::PowerMenu, Item::LockScreen, Item::ScrollDown, Item::ScrollUp,
+    Item::Hotspot, Item::PowerMenu, Item::LockScreen, Item::ScrollDown, Item::ScrollUp,
     Item::VolUp, Item::VolDown, Item::LongPress, Item::Drag, Item::Voice, Item::Pause, Item::Recenter, Item::Close,
 ];
 
@@ -559,7 +561,7 @@ impl Engine {
                 return;
             }
             Item::Back | Item::Home | Item::Recents | Item::Notifications
-            | Item::Screenshot | Item::PowerMenu | Item::LockScreen | Item::QuickSettings | Item::Voice => {
+            | Item::Screenshot | Item::PowerMenu | Item::LockScreen | Item::QuickSettings | Item::Voice | Item::Hotspot => {
                 self.push(Action::Global(it));
             }
         }

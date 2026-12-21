@@ -116,6 +116,10 @@ class MainActivity : Activity() {
         setupCard.addView(pillButton("마이크 허용 (음성 명령용)") {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 7)
         }, lp(top = 6))
+        setupCard.addView(body("(선택) 핫스팟 버튼: 알림을 허용하면 알림창에 ‘핫스팟 켜기/끄기’ 버튼이 생겨요. 빠른 설정 편집에서 키커서의 핫스팟 타일을 추가할 수도 있어요."), lp(top = 12))
+        setupCard.addView(pillButton("알림 허용 (핫스팟 버튼용)") {
+            if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 8)
+        }, lp(top = 6))
         setupCard.addView(body("3. 끝! 폰을 펴면 테두리가 빛나면서 바로 시작돼요. 접으면 볼륨키는 원래대로."), lp(top = 12))
 
         // ── 연습
@@ -193,8 +197,14 @@ class MainActivity : Activity() {
     private val ticker = object : Runnable {
         override fun run() { refresh(); window.decorView.postDelayed(this, 1000) }
     }
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, perms, results)
+        if (code == 8 && KeyService.running) Hotspot.showButton(this)
+    }
+
     override fun onResume() {
         super.onResume(); window.decorView.post(ticker)
+        if (KeyService.running) Hotspot.showButton(this)
         if (!updating) checkUpdate(false)
     }
 

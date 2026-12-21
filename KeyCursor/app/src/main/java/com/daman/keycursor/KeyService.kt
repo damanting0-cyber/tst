@@ -66,6 +66,12 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
         override fun onDisplayChanged(id: Int) = evaluate()
     }
 
+    private val hotspot by lazy { Hotspot(this) }
+    private val hotspotReceiver = object : BroadcastReceiver() {
+        // 알림창이 닫힐 틈을 조금 주고 시작
+        override fun onReceive(c: Context, i: Intent) { main.postDelayed({ hotspot.toggle() }, 300) }
+    }
+
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) = evaluate()
     }
@@ -88,6 +94,10 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
         }
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, filter, RECEIVER_EXPORTED)
         else registerReceiver(screenReceiver, filter)
+        val hs = IntentFilter(Hotspot.ACTION)
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(hotspotReceiver, hs, RECEIVER_NOT_EXPORTED)
+        else registerReceiver(hotspotReceiver, hs)
+        Hotspot.showButton(this)
         evaluate()
     }
 
@@ -110,6 +120,9 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
         try { prefs.unregisterOnSharedPreferenceChangeListener(this) } catch (_: Throwable) {}
         try { (getSystemService(DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(displayListener) } catch (_: Throwable) {}
         try { unregisterReceiver(screenReceiver) } catch (_: Throwable) {}
+        try { unregisterReceiver(hotspotReceiver) } catch (_: Throwable) {}
+        hotspot.cancel()
+        Hotspot.hideButton(this)
         try { voice.stop() } catch (_: Throwable) {}
         core?.free(); core = null
         super.onDestroy()
@@ -317,6 +330,7 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
                 // 메뉴·테두리가 사라진 뒤에 찍히도록 잠깐 기다림
                 Core.ITEM_SHOT -> main.postDelayed({ performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT) }, 500)
                 Core.ITEM_VOICE -> main.post { voice.start() }
+                Core.ITEM_HOTSPOT -> main.postDelayed({ hotspot.toggle() }, 300)
                 Core.ITEM_VOL_UP, Core.ITEM_VOL_DOWN -> {
                     val am = getSystemService(AUDIO_SERVICE) as AudioManager
                     am.adjustSuggestedStreamVolume(
