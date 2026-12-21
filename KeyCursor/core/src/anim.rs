@@ -130,12 +130,12 @@ impl Anim {
         let menu = mode == 3;
 
         // 메뉴: 열릴 땐 빠르게, 닫힐 땐 더 빠르게 (ease-out)
-        self.menu_open = approach(self.menu_open, if menu { 1.0 } else { 0.0 }, dt, if menu { 70.0 } else { 55.0 });
+        self.menu_open = approach(self.menu_open, if menu { 1.0 } else { 0.0 }, dt, if menu { 40.0 } else { 32.0 });
         if self.menu_open < 0.004 && !menu { self.menu_open = 0.0; }
         if self.menu_open > 0.996 && menu { self.menu_open = 1.0; }
         // 선택 칸은 미끄러지듯 (처음 열릴 땐 바로 그 자리)
         if self.menu_open < 0.05 { self.menu_pos = menu_idx as f32; }
-        self.menu_pos = approach(self.menu_pos, menu_idx as f32, dt, 65.0);
+        self.menu_pos = approach(self.menu_pos, menu_idx as f32, dt, 35.0);
         if (self.menu_pos - menu_idx as f32).abs() < 0.003 { self.menu_pos = menu_idx as f32; }
 
         // 테두리: 모드마다 목표 밝기·회전 속도, 색은 섞어서 바꿈
@@ -159,7 +159,7 @@ impl Anim {
             self.hint_t0 = if self.hint_id == i32::MIN { t - 1000 } else { t };
             self.hint_id = hint_id;
         }
-        let raw = ((t - self.hint_t0) as f32 / 280.0).clamp(0.0, 1.0);
+        let raw = ((t - self.hint_t0) as f32 / 160.0).clamp(0.0, 1.0);
         self.hint_p = ease_out_cubic(raw);
 
         // 다시 그릴까?

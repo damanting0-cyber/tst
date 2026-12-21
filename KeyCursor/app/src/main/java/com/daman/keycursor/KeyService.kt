@@ -104,7 +104,13 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
         evaluate()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    /** 지금 앞에 있는 창의 앱 (설치·설정 창인지 볼 때만 씀) */
+    private var frontPkg = ""
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val p = event?.packageName?.toString() ?: return
+        if (p != packageName) frontPkg = p
+    }
     override fun onInterrupt() {}
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -298,7 +304,7 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
     /** 메뉴가 열리면 뒤 화면도 같이 번짐 (안드로이드 12+, 기기가 허용할 때) */
     private fun blurBehind(open: Float) {
         if (android.os.Build.VERSION.SDK_INT < 31) return
-        val level = (open * 12).toInt()   // 0..12 → 최대 24px, 2px 단위로만 바꿔 레이아웃 갱신 줄임
+        val level = if (open > 0.5f) 12 else 0   // 창 다시 배치는 열릴 때·닫힐 때 한 번씩만
         if (level == blurLevel) return
         blurLevel = level
         val v = overlay ?: return
@@ -355,8 +361,12 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
 
     /** 클릭. 설치 확인·설정 창은 흉내 낸 터치를 무시할 수 있어서 그 자리의 버튼을 직접 누름 */
     private fun tap(x: Float, y: Float) {
-        if (!clickSecure(x.toInt(), y.toInt())) gesture(path(x, y), 45)
+        // 창 조회는 느려서 설치·권한·설정 창일 때만. 평소 클릭은 바로 보냄
+        if (!(isSecurePkg(frontPkg) && clickSecure(x.toInt(), y.toInt()))) gesture(path(x, y), 30)
     }
+
+    private fun isSecurePkg(p: String) =
+        p.contains("packageinstaller") || p.contains("permissioncontroller") || p == "com.android.settings"
 
     private fun clickSecure(x: Int, y: Int): Boolean {
         val r = Rect()
@@ -366,7 +376,7 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
             .firstOrNull { it.getBoundsInScreen(r); r.contains(x, y) } ?: return false
         val root = win.root ?: return false
         val pkg = root.packageName?.toString() ?: return false
-        if (!(pkg.contains("packageinstaller") || pkg.contains("permissioncontroller") || pkg == "com.android.settings")) return false
+        if (!isSecurePkg(pkg)) return false
 
         // 그 자리를 덮는 누를 수 있는 것 중 가장 작은(안쪽) 것
         var best: AccessibilityNodeInfo? = null
