@@ -11,6 +11,7 @@ import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.os.Handler
@@ -28,6 +29,8 @@ import android.view.RoundedCorner
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import kotlin.math.max
 import kotlin.math.min
 
@@ -286,7 +289,7 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
             }
             Voice.Cmd.SCROLL_DOWN -> gesture(Path().apply { moveTo(x.coerceIn(0f, w - 1), mid + span); lineTo(x.coerceIn(0f, w - 1), mid - span) }, 280)
             Voice.Cmd.SCROLL_UP -> gesture(Path().apply { moveTo(x.coerceIn(0f, w - 1), mid - span); lineTo(x.coerceIn(0f, w - 1), mid + span) }, 280)
-            Voice.Cmd.CLICK -> gesture(path(x, y), 45)
+            Voice.Cmd.CLICK -> tap(x, y)
             Voice.Cmd.LONG -> gesture(path(x, y), 750)
             Voice.Cmd.RECENTER -> core?.recenter()
         }
@@ -312,7 +315,7 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
             Act.DOWN -> touch.down(a.a, a.b)
             Act.MOVE -> touch.move(a.a, a.b)
             Act.UP -> touch.up(a.a, a.b)
-            Act.TAP -> gesture(path(a.a, a.b), 45)
+            Act.TAP -> tap(a.a, a.b)
             Act.LONG -> gesture(path(a.a, a.b), 750)
             Act.SWIPE -> {
                 val p = Path().apply { moveTo(a.a, a.b); lineTo(a.c, a.d) }
@@ -348,6 +351,41 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
                 try { vib?.vibrate(VibrationEffect.createPredefined(e)) } catch (_: Throwable) {}
             }
         }
+    }
+
+    /** 클릭. 설치 확인·설정 창은 흉내 낸 터치를 무시할 수 있어서 그 자리의 버튼을 직접 누름 */
+    private fun tap(x: Float, y: Float) {
+        if (!clickSecure(x.toInt(), y.toInt())) gesture(path(x, y), 45)
+    }
+
+    private fun clickSecure(x: Int, y: Int): Boolean {
+        val r = Rect()
+        val win = windows
+            .filter { it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
+            .sortedByDescending { it.layer }
+            .firstOrNull { it.getBoundsInScreen(r); r.contains(x, y) } ?: return false
+        val root = win.root ?: return false
+        val pkg = root.packageName?.toString() ?: return false
+        if (!(pkg.contains("packageinstaller") || pkg.contains("permissioncontroller") || pkg == "com.android.settings")) return false
+
+        // 그 자리를 덮는 누를 수 있는 것 중 가장 작은(안쪽) 것
+        var best: AccessibilityNodeInfo? = null
+        var area = Long.MAX_VALUE
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var seen = 0
+        while (queue.isNotEmpty() && seen++ < 2000) {
+            val n = queue.removeFirst()
+            n.getBoundsInScreen(r)
+            if (n.isVisibleToUser && n.isClickable && n.isEnabled && r.contains(x, y)) {
+                val a = r.width().toLong() * r.height()
+                if (a < area) { area = a; best = n }
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it) }
+        }
+        val ok = best?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        if (ok) Log.i(TAG, "직접 누름 ($pkg)")
+        return ok
     }
 
     private fun path(x: Float, y: Float) = Path().apply { moveTo(max(0f, x), max(0f, y)) }
