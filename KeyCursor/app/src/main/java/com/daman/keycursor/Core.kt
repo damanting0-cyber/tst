@@ -18,6 +18,8 @@ class Core(w: Float, h: Float) {
         @JvmStatic external fun nativeRecenter(h: Long)
         @JvmStatic external fun nativeKey(h: Long, key: Int, down: Boolean, t: Long): Boolean
         @JvmStatic external fun nativeTick(h: Long, t: Long): FloatArray?
+        @JvmStatic external fun nativeTickInto(h: Long, t: Long, buf: FloatArray): Int
+        @JvmStatic external fun nativeAnim(h: Long, t: Long, hintId: Int, busy: Boolean, out: FloatArray)
 
         const val KEY_UP = 0
         const val KEY_DOWN = 1
@@ -44,8 +46,35 @@ class Core(w: Float, h: Float) {
     fun recenter() { if (h != 0L) nativeRecenter(h) }
     /** 돌려주는 값: 이 키를 먹었는지 (false면 원래 볼륨 동작) */
     fun key(k: Int, down: Boolean, t: Long): Boolean = if (h != 0L) nativeKey(h, k, down, t) else false
-    fun tick(t: Long): Frame? = if (h != 0L) nativeTick(h, t)?.let { Frame.from(it) } else null
+    /** 매 화면 쓰는 배열을 재사용 → 가비지 없음 */
+    private val buf = FloatArray(20 + 5 * 24)
+    private val animOut = FloatArray(16)
+    val anim = AnimState()
+
+    fun tick(t: Long): Frame? {
+        if (h == 0L) return null
+        val n = nativeTickInto(h, t, buf)
+        return if (n >= 20) Frame.from(buf) else null
+    }
+
+    /** 애니메이션 값(메뉴 열림·선택 이동·테두리 색/밝기·안내 전환)과 자원 사용량. 그리기 전에 호출 */
+    fun animate(t: Long, hintId: Int, busy: Boolean): AnimState {
+        if (h != 0L) { nativeAnim(h, t, hintId, busy, animOut); anim.load(animOut) }
+        return anim
+    }
     fun free() { if (h != 0L) { nativeFree(h); h = 0L } }
+}
+
+/** Rust가 계산한 그리기용 값 (ease-out 처리 끝난 상태) */
+class AnimState {
+    var menuOpen = 0f; var menuPos = 0f; var glowAlpha = 0.7f; var phase = 0f
+    var toMenu = 0f; var toPaused = 0f; var hintP = 1f; var draw = true
+    var cpu = 0f; var memMb = 0f; var fps = 0f; var pulse = 1f
+    fun load(a: FloatArray) {
+        menuOpen = a[0]; menuPos = a[1]; glowAlpha = a[2]; phase = a[3]
+        toMenu = a[4]; toPaused = a[5]; hintP = a[6]; draw = a[7] > 0.5f
+        cpu = a[8]; memMb = a[9]; fps = a[10]; pulse = a[11]
+    }
 }
 
 enum class Mode { IDLE, SWEEP_X, SWEEP_Y, MENU, PAUSED }
@@ -71,7 +100,7 @@ class Frame(
     companion object {
         fun from(a: FloatArray): Frame? {
             if (a.size < 20) return null
-            val n = a[19].toInt()
+            val n = a[19].toInt().coerceIn(0, (a.size - 20) / 5)
             val acts = ArrayList<Act>(n)
             var i = 20
             repeat(n) { if (i + 4 < a.size) acts.add(Act(a[i].toInt(), a[i + 1], a[i + 2], a[i + 3], a[i + 4])); i += 5 }

@@ -147,8 +147,11 @@ class MainActivity : Activity() {
         tiltOnly = listOf(sensRow, invRow)
         scanOnly = listOf(sweepRow, longRow)
         set.addView(switchRow("진동으로 알려주기", Prefs.haptic(prefs)) { prefs.edit().putBoolean(Prefs.HAPTIC, it).apply() }, lp(top = 10))
-        set.addView(switchRow("화면 아래 키 안내 보이기", Prefs.hints(prefs)) {
+        set.addView(switchRow("화면 위 키 안내 보이기", Prefs.hints(prefs)) {
             prefs.edit().putBoolean(Prefs.HINTS, it).apply(); practice.drawer.hints = it
+        }, lp(top = 6))
+        set.addView(switchRow("화면 위 CPU·메모리 사용량 보이기", Prefs.stats(prefs)) {
+            prefs.edit().putBoolean(Prefs.STATS, it).apply()
         }, lp(top = 6))
         set.addView(body("테두리 색"), lp(top = 12))
         val sw = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }

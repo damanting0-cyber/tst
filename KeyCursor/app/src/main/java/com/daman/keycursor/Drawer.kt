@@ -29,6 +29,9 @@ class Drawer(private val dp: Float) {
     var corner = 30f * dp
     /** 안내 문구를 화면 아래에서 얼마나 띄울지 */
     var bottomInset = 56f * dp
+    /** 안내·자원 표시를 화면 위에서 얼마나 띄울지 (상태 표시줄 아래) */
+    var topInset = 34f * dp
+    var showStats = false
 
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -44,39 +47,50 @@ class Drawer(private val dp: Float) {
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
     private val rect = RectF()
 
-    private fun modeTheme(m: Mode) = when (m) { Mode.MENU -> Theme.MENU; Mode.PAUSED -> Theme.PAUSED; else -> theme }
+    private var sweep: SweepGradient? = null
+    private var sweepKey = 0L
 
-    /** 화면 가장자리를 따라 빛나는 그라데이션 */
-    fun glow(c: Canvas, w: Float, h: Float, mode: Mode, t: Long, scale: Float = 1f) {
-        val th = modeTheme(mode)
-        val b = (if (compact) 14f else 24f) * dp * scale
+    private fun mix(a: Int, b: Int, t: Float): Int {
+        if (t <= 0f) return a
+        if (t >= 1f) return b
+        val u = 1f - t
+        return Color.argb(
+            (Color.alpha(a) * u + Color.alpha(b) * t).toInt(), (Color.red(a) * u + Color.red(b) * t).toInt(),
+            (Color.green(a) * u + Color.green(b) * t).toInt(), (Color.blue(a) * u + Color.blue(b) * t).toInt()
+        )
+    }
+
+    /** 화면 가장자리를 따라 흐르는 가는 그라데이션. 색·밝기·회전은 Rust가 부드럽게 바꿔 줌 */
+    fun glow(c: Canvas, w: Float, h: Float, a: AnimState, scale: Float = 1f) {
+        val ca = mix(mix(theme.a, Theme.MENU.a, a.toMenu), Theme.PAUSED.a, a.toPaused)
+        val cb = mix(mix(theme.b, Theme.MENU.b, a.toMenu), Theme.PAUSED.b, a.toPaused)
+        val b = (if (compact) 7f else 11f) * dp * scale
         if (b != glowBand) {
             glowBand = b
             glowPaint.strokeWidth = b
-            glowPaint.maskFilter = BlurMaskFilter(b * 0.9f, BlurMaskFilter.Blur.NORMAL)
-            rimPaint.strokeWidth = max(1.5f, b * 0.16f)
-        }
-        val secs = t / 1000.0
-        val (speed, alpha) = when (mode) {
-            Mode.IDLE -> 45.0 to (0.70 + 0.22 * sin(secs * 2 * PI / 3.2)).toFloat()
-            Mode.SWEEP_X, Mode.SWEEP_Y -> 140.0 to 1f
-            Mode.MENU -> 90.0 to 0.95f
-            Mode.PAUSED -> 0.0 to 0.38f
+            glowPaint.maskFilter = BlurMaskFilter(b * 0.75f, BlurMaskFilter.Blur.NORMAL)
+            rimPaint.strokeWidth = max(1.2f * dp, b * 0.13f)
+            sweepKey = 0
         }
         val cx = w / 2; val cy = h / 2
-        val sg = SweepGradient(cx, cy, intArrayOf(th.a, th.b, th.a, th.b, th.a), null)
-        mat.setRotate(((secs * speed) % 360).toFloat(), cx, cy)
+        val key = (ca.toLong() * 31 + cb) * 31 + (w.toInt() * 7 + h.toInt())
+        if (sweep == null || key != sweepKey) {
+            sweep = SweepGradient(cx, cy, intArrayOf(ca, cb, ca, cb, ca), null)
+            sweepKey = key
+        }
+        val sg = sweep!!
+        mat.setRotate(a.phase, cx, cy)
         sg.setLocalMatrix(mat)
         glowPaint.shader = sg; rimPaint.shader = sg
-        glowPaint.alpha = (255 * alpha).toInt()
-        rimPaint.alpha = (230 * alpha).toInt()
+        glowPaint.alpha = (235 * a.glowAlpha).toInt().coerceIn(0, 255)
+        rimPaint.alpha = (210 * a.glowAlpha).toInt().coerceIn(0, 255)
         c.drawRoundRect(0f, 0f, w, h, corner, corner, glowPaint)
         val ri = rimPaint.strokeWidth / 2
         c.drawRoundRect(ri, ri, w - ri, h - ri, corner, corner, rimPaint)
     }
 
-    fun draw(c: Canvas, f: Frame, w: Float, h: Float, t: Long) {
-        glow(c, w, h, f.mode, t)
+    fun draw(c: Canvas, f: Frame, w: Float, h: Float, t: Long, a: AnimState) {
+        glow(c, w, h, a)
         val th = theme
         val lw = (if (compact) 1.6f else 2.4f) * dp
         line.strokeWidth = lw
@@ -131,8 +145,10 @@ class Drawer(private val dp: Float) {
             c.drawCircle(f.hitX, f.hitY, tr * 0.35f, fill)
         }
 
-        if (f.mode == Mode.MENU) menu(c, f.menuIdx, w, h)
-        if (hints) hint(c, f, w, h)
+        menu(c, a, w, h)
+        var y = topInset
+        if (showStats) y = stats(c, a, w, y) + 6 * dp
+        if (hints) hint(c, f, a, w, y)
     }
 
     private val tail = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
@@ -217,67 +233,193 @@ class Drawer(private val dp: Float) {
         c.drawText(s, rect.left + padX, rect.centerY() + text.textSize * 0.36f, text)
     }
 
-    private fun menu(c: Canvas, idx: Int, w: Float, h: Float) {
+    private val soft = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val clipP = android.graphics.Path()
+    private val blurs = arrayOf(null, BlurMaskFilter(1.2f * dp, BlurMaskFilter.Blur.NORMAL),
+        BlurMaskFilter(2.6f * dp, BlurMaskFilter.Blur.NORMAL), BlurMaskFilter(4.5f * dp, BlurMaskFilter.Blur.NORMAL))
+    private var shadowBlur: BlurMaskFilter? = null
+    private var hiBlur: BlurMaskFilter? = null
+
+    /** 메뉴: 열릴 때 살짝 커지며 나타나고, 선택 칸이 미끄러지고, 목록은 부드럽게 스크롤 */
+    private fun menu(c: Canvas, a: AnimState, w: Float, h: Float) {
+        val e = a.menuOpen
+        if (e <= 0.003f) return
         val n = Core.MENU.size
         val rowH = (if (compact) 26f else 50f) * dp
         val fs = (if (compact) 11.5f else 18f) * dp
         val visible = min(n, max(3, ((h * 0.78f) / rowH).toInt()))
-        var start = idx - visible / 2
-        start = start.coerceIn(0, n - visible)
+        val pos = a.menuPos
+        val startF = (pos - (visible - 1) / 2f).coerceIn(0f, (n - visible).toFloat())
         val pw = min(w * 0.82f, (if (compact) 190f else 320f) * dp)
         val ph = rowH * visible + 12 * dp
         val left = (w - pw) / 2; val top = (h - ph) / 2
+        val r = 22 * dp
+
+        // 배경을 살짝 어둡게
+        fill.shader = null; fill.maskFilter = null
+        fill.color = Color.argb((120 * e).toInt(), 8, 4, 14)
+        c.drawRect(0f, 0f, w, h, fill)
+
+        c.save()
+        val sc = 0.93f + 0.07f * e
+        c.scale(sc, sc, w / 2, h / 2)
+        c.translate(0f, (1f - e) * 14 * dp)
+
+        // 패널 그림자(번짐) + 본체
+        if (shadowBlur == null) shadowBlur = BlurMaskFilter(18 * dp, BlurMaskFilter.Blur.NORMAL)
+        soft.maskFilter = shadowBlur; soft.color = theme.a; soft.alpha = (90 * e).toInt()
+        rect.set(left, top + 6 * dp, left + pw, top + ph + 6 * dp)
+        c.drawRoundRect(rect, r, r, soft)
         rect.set(left, top, left + pw, top + ph)
-        fill.shader = null; fill.color = Color.argb(225, 16, 18, 26)
-        c.drawRoundRect(rect, 20 * dp, 20 * dp, fill)
-        ring.color = Color.argb(60, 255, 255, 255); ring.strokeWidth = 1f * dp
-        c.drawRoundRect(rect, 20 * dp, 20 * dp, ring)
+        fill.color = Color.argb((232 * e).toInt(), 14, 12, 22)
+        c.drawRoundRect(rect, r, r, fill)
+        ring.color = Color.argb((70 * e).toInt(), 255, 255, 255); ring.strokeWidth = 1f * dp
+        c.drawRoundRect(rect, r, r, ring)
+
+        // 안쪽만 보이게 자르기
+        clipP.reset(); clipP.addRoundRect(rect, r, r, android.graphics.Path.Direction.CW)
+        c.save(); c.clipPath(clipP)
+        val y0 = top + 6 * dp
+        // 선택 칸 (번짐 + 그라데이션)
+        val hy = y0 + (pos - startF) * rowH
+        rect.set(left + 7 * dp, hy + 2 * dp, left + pw - 7 * dp, hy + rowH - 2 * dp)
+        if (hiBlur == null) hiBlur = BlurMaskFilter(9 * dp, BlurMaskFilter.Blur.NORMAL)
+        soft.maskFilter = hiBlur; soft.color = theme.a; soft.alpha = (150 * e).toInt()
+        c.drawRoundRect(rect, 15 * dp, 15 * dp, soft)
+        fill.shader = LinearGradient(rect.left, 0f, rect.right, 0f, theme.a, theme.b, Shader.TileMode.CLAMP)
+        fill.alpha = (255 * e).toInt()
+        c.drawRoundRect(rect, 15 * dp, 15 * dp, fill)
+        fill.shader = null
+
         text.textSize = fs
-        for (k in 0 until visible) {
-            val i = start + k
-            val y0 = top + 6 * dp + k * rowH
-            if (i == idx) {
-                rect.set(left + 6 * dp, y0 + 2 * dp, left + pw - 6 * dp, y0 + rowH - 2 * dp)
-                fill.shader = LinearGradient(rect.left, 0f, rect.right, 0f, Theme.MENU.a, Theme.MENU.b, Shader.TileMode.CLAMP)
-                c.drawRoundRect(rect, 14 * dp, 14 * dp, fill)
-                fill.shader = null
-            }
-            text.color = if (i == idx) Color.WHITE else Color.argb(190, 255, 255, 255)
-            val by = y0 + rowH / 2 + fs * 0.36f
-            c.drawText(Core.MENU_ICON[i], left + 20 * dp, by, text)
-            c.drawText(Core.MENU[i], left + 20 * dp + fs * 1.9f, by, text)
+        val first = max(0, startF.toInt() - 1)
+        val last = min(n - 1, (startF + visible).toInt() + 1)
+        for (i in first..last) {
+            val by = y0 + (i - startF) * rowH + rowH / 2 + fs * 0.36f
+            val near = (1f - kotlin.math.abs(i - pos)).coerceIn(0f, 1f)
+            // 위·아래 끝에 가까울수록 흐려짐
+            val edge = min(1f, min((by - top) / (rowH * 0.8f), (top + ph - by) / (rowH * 0.8f))).coerceIn(0f, 1f)
+            val al = ((170 + 85 * near) * e * edge).toInt().coerceIn(0, 255)
+            text.color = Color.argb(al, 255, 255, 255)
+            c.drawText(Core.MENU_ICON[i], left + 22 * dp, by, text)
+            c.drawText(Core.MENU[i], left + 22 * dp + fs * 1.9f, by, text)
         }
-        // 위·아래에 더 있음 표시
-        text.color = Color.argb(120, 255, 255, 255)
-        if (start > 0) c.drawText("⌃", w / 2 - fs * 0.3f, top - 2 * dp, text)
-        if (start + visible < n) c.drawText("⌄", w / 2 - fs * 0.3f, top + ph + fs, text)
+        c.restore()
+        c.restore()
     }
 
-    private fun hint(c: Canvas, f: Frame, w: Float, h: Float) {
-        val s = hintText(f)
-        var sp = if (compact) 10.5f else 14.5f
-        text.textSize = sp * dp
-        while (text.measureText(s) > w - 40 * dp && sp > 8f) { sp -= 0.5f; text.textSize = sp * dp }
-        val y = h - bottomInset
+    private var statsKey = -1
+    private var statsText = ""
+
+    /** 위쪽 자원 표시: CPU(한 코어 기준)·메모리·그리는 프레임 */
+    private fun stats(c: Canvas, a: AnimState, w: Float, y: Float): Float {
+        val k = (a.cpu * 10).toInt() * 1_000_000 + a.memMb.toInt() * 1000 + a.fps.toInt()
+        if (k != statsKey) {
+            statsKey = k
+            statsText = String.format(java.util.Locale.US, "CPU %.1f%%  ·  RAM %.0fMB  ·  %.0ffps", a.cpu, a.memMb, a.fps)
+        }
+        val s = statsText
+        val sp = 10f
+        text.textSize = sp * dp; text.typeface = mono; text.maskFilter = null
         val tw = text.measureText(s)
-        val padX = 14 * dp; val ph = sp * 2.3f * dp
-        rect.set(w / 2 - tw / 2 - padX, y - ph, w / 2 + tw / 2 + padX, y)
-        fill.shader = null; fill.color = Color.argb(185, 10, 12, 18)
+        val padX = 10 * dp; val ph = sp * 2.1f * dp
+        rect.set(w / 2 - tw / 2 - padX, y, w / 2 + tw / 2 + padX, y + ph)
+        fill.shader = null; fill.maskFilter = null; fill.color = Color.argb(150, 8, 8, 14)
         c.drawRoundRect(rect, ph / 2, ph / 2, fill)
-        text.color = Color.argb(235, 255, 255, 255)
-        c.drawText(s, w / 2 - tw / 2, rect.centerY() + text.textSize * 0.36f, text)
+        text.color = Color.argb(225, 255, 255, 255)
+        c.drawText(s, rect.left + padX, rect.centerY() + text.textSize * 0.36f, text)
+        text.typeface = bold
+        return rect.bottom
     }
 
-    fun hintText(f: Frame): String = if (f.tilt && f.mode == Mode.IDLE) when (f.finger) {
-        1 -> "기울여 끌기 · ▲ 떼면 놓기 (가만히 있으면 길게 누르기)"
-        2 -> "기울여 끌기 · ▲ 누르면 놓기"
-        3 -> "기울여 스크롤 · ▼ 떼면 멈춤"
-        else -> "기울여 이동   ▲ 클릭·누른 채 끌기   ▼ 메뉴·누른 채 스크롤"
-    } else when (f.mode) {
-        Mode.IDLE -> "▲ 위치 고르기   ▼ 메뉴   길게 ▲ 뒤로 · ▼ 홈"
-        Mode.SWEEP_X -> "▲ 이 세로줄로!   ▼ 방향 바꾸기   길게 = 취소"
-        Mode.SWEEP_Y -> if (f.holdNext) "▲ 여기 길게 누르기   ▼ 방향 바꾸기" else "▲ 여기 누르기   길게 ▲ 길게 누르기   ▼ 방향"
-        Mode.MENU -> "▼ 다음 항목   ▲ 실행   길게 = 닫기"
-        Mode.PAUSED -> "일시정지 · 볼륨키 원래대로 — ▲▼ 같이 누르면 다시 시작"
+    // ── 안내: 위쪽에 [키] 동작 칩으로. 바뀔 땐 새 문구가 번짐이 풀리며 올라오고 옛 문구는 흐려지며 사라짐
+    private var curItems: List<Pair<String, String>> = emptyList()
+    private var prevItems: List<Pair<String, String>> = emptyList()
+    private var curId = Int.MIN_VALUE
+
+    private fun rowWidth(items: List<Pair<String, String>>, sp: Float): Float {
+        text.textSize = sp * dp
+        var w = 0f
+        for ((i, it) in items.withIndex()) {
+            if (i > 0) w += 12 * dp
+            w += text.measureText(it.first) + 11 * dp + 6 * dp + text.measureText(it.second)
+        }
+        return w
     }
+
+    private fun drawRow(c: Canvas, items: List<Pair<String, String>>, x0: Float, cy: Float, sp: Float, alpha: Float, blur: Int) {
+        if (alpha <= 0.01f) return
+        val mf = blurs[blur.coerceIn(0, 3)]
+        text.textSize = sp * dp; text.maskFilter = mf; fill.maskFilter = mf
+        var x = x0
+        val chipH = sp * 1.7f * dp
+        for ((i, it) in items.withIndex()) {
+            if (i > 0) x += 12 * dp
+            val kw = text.measureText(it.first)
+            rect.set(x, cy - chipH / 2, x + kw + 11 * dp, cy + chipH / 2)
+            fill.shader = null; fill.color = theme.a; fill.alpha = (210 * alpha).toInt()
+            c.drawRoundRect(rect, chipH * 0.32f, chipH * 0.32f, fill)
+            text.color = Color.argb((255 * alpha).toInt(), 255, 255, 255)
+            c.drawText(it.first, x + 5.5f * dp, cy + text.textSize * 0.36f, text)
+            x += kw + 11 * dp + 6 * dp
+            text.color = Color.argb((235 * alpha).toInt(), 255, 255, 255)
+            c.drawText(it.second, x, cy + text.textSize * 0.36f, text)
+            x += text.measureText(it.second)
+        }
+        text.maskFilter = null; fill.maskFilter = null
+    }
+
+    private fun hint(c: Canvas, f: Frame, a: AnimState, w: Float, y: Float) {
+        val items = hintItems(f)
+        val id = hintId(f)
+        if (id != curId) { prevItems = curItems; curItems = items; curId = id }
+        val p = a.hintP
+
+        var sp = if (compact) 10f else 12.5f
+        val maxW = w - 40 * dp
+        text.typeface = bold
+        while (max(rowWidth(curItems, sp), if (p < 1f) rowWidth(prevItems, sp) else 0f) > maxW && sp > 7.5f) sp -= 0.5f
+        val wc = rowWidth(curItems, sp)
+        val wp = if (p < 1f && prevItems.isNotEmpty()) rowWidth(prevItems, sp) else wc
+        val tw = wp + (wc - wp) * p          // 알약 너비도 부드럽게
+        val padX = 14 * dp; val ph = sp * 2.7f * dp
+        val cx = w / 2
+        rect.set(cx - tw / 2 - padX, y, cx + tw / 2 + padX, y + ph)
+        fill.shader = null; fill.maskFilter = null; fill.color = Color.argb(185, 10, 8, 16)
+        c.drawRoundRect(rect, ph / 2, ph / 2, fill)
+        ring.color = Color.argb(46, 255, 255, 255); ring.strokeWidth = 1f * dp
+        c.drawRoundRect(rect, ph / 2, ph / 2, ring)
+
+        val cy = rect.centerY()
+        val slide = 7 * dp
+        if (p < 1f && prevItems.isNotEmpty()) drawRow(c, prevItems, cx - wp / 2, cy - slide * p, sp, 1f - p, (p * 3.2f).toInt())
+        drawRow(c, curItems, cx - wc / 2, cy + slide * (1f - p), sp, p, ((1f - p) * 3.2f).toInt())
+    }
+
+    private val mono = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+    private val bold = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+
+    /** [키, 동작] 칩 목록 — 뭘 누르면 뭐가 되는지 */
+    private val hintCache = HashMap<Int, List<Pair<String, String>>>()
+    fun hintItems(f: Frame): List<Pair<String, String>> = hintCache.getOrPut(hintId(f)) { buildHints(f) }
+
+    private fun buildHints(f: Frame): List<Pair<String, String>> = if (f.tilt && f.mode == Mode.IDLE) when (f.finger) {
+        1 -> listOf("기울이기" to "끌기", "▲ 떼기" to "놓기", "가만히" to "길게 누르기")
+        2 -> listOf("기울이기" to "끌기", "▲" to "놓기")
+        3 -> listOf("기울이기" to "스크롤", "▼ 떼기" to "멈춤")
+        else -> when {
+            f.holdNext -> listOf("▲" to "길게 누르기")
+            else -> listOf("▲" to "클릭", "▲ 꾹" to "끌기", "▼" to "메뉴", "▼ 꾹" to "스크롤")
+        }
+    } else when (f.mode) {
+        Mode.IDLE -> listOf("▲" to "위치 고르기", "▼" to "메뉴", "▲ 꾹" to "뒤로", "▼ 꾹" to "홈")
+        Mode.SWEEP_X -> listOf("▲" to "이 세로줄", "▼" to "방향 바꾸기", "꾹" to "취소")
+        Mode.SWEEP_Y -> if (f.holdNext) listOf("▲" to "길게 누르기", "▼" to "방향 바꾸기")
+            else listOf("▲" to "누르기", "▲ 꾹" to "길게 누르기", "▼" to "방향")
+        Mode.MENU -> listOf("▼" to "다음", "▲" to "실행", "꾹" to "닫기")
+        Mode.PAUSED -> listOf("▲▼ 같이" to "다시 시작")
+    }
+
+    /** Rust에 넘길 안내 번호 (문구가 바뀌면 전환 시작) */
+    fun hintId(f: Frame): Int = (if (f.tilt) 1 else 0) or (f.mode.ordinal shl 1) or (f.finger shl 4) or ((if (f.holdNext) 1 else 0) shl 6)
 }

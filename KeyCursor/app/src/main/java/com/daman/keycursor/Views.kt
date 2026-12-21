@@ -19,7 +19,7 @@ class PreviewView(ctx: Context) : View(ctx) {
     private val dp = ctx.resources.displayMetrics.density
     // 실제 펼친 화면(1080×2640, 밀도 2.625) 크기로 그린 뒤 축소 → 진짜 화면의 축소판
     private val vw = 1080f; private val vh = 2640f; private val vdp = 2.625f
-    private val drawer = Drawer(vdp).apply { hints = true; corner = 34f * vdp; bottomInset = 40f * vdp }
+    private val drawer = Drawer(vdp).apply { hints = true; corner = 34f * vdp; bottomInset = 40f * vdp; topInset = 70f * vdp }
     private var core: Core? = null
     private var frame: Frame? = null
     private var t0 = 0L
@@ -126,7 +126,7 @@ class PreviewView(ctx: Context) : View(ctx) {
             r.set(280f, y + 70f, 760f, y + 110f); c.drawRoundRect(r, 20f, 20f, block2)
             r.set(280f, y + 140f, 600f, y + 175f); c.drawRoundRect(r, 18f, 18f, block2)
         }
-        frame?.let { drawer.draw(c, it, vw, vh, now) }
+        frame?.let { drawer.draw(c, it, vw, vh, now, cc.animate(now, drawer.hintId(it), true)) }
         if (dim) c.drawRect(0f, 0f, vw, vh, dimP)
         c.restore()
         postInvalidateOnAnimation()
@@ -139,7 +139,7 @@ class PreviewView(ctx: Context) : View(ctx) {
  */
 class PracticeView(ctx: Context) : View(ctx) {
     private val dp = ctx.resources.displayMetrics.density
-    val drawer = Drawer(dp).apply { compact = true; corner = 16f * dp; bottomInset = 8f * dp }
+    val drawer = Drawer(dp).apply { compact = true; corner = 16f * dp; bottomInset = 8f * dp; topInset = 6f * dp }
     private var core: Core? = null
     private var frame: Frame? = null
     var running = false
@@ -235,7 +235,7 @@ class PracticeView(ctx: Context) : View(ctx) {
             c.drawCircle(tx, ty, 26 * dp, tgt)
             c.drawCircle(tx, ty, 13 * dp, tgt)
         }
-        frame?.let { drawer.draw(c, it, w, h, now) }
+        frame?.let { drawer.draw(c, it, w, h, now, cc.animate(now, drawer.hintId(it), true)) }
         txt.textSize = 12 * dp; txt.color = Color.WHITE
         c.drawText("점수 $score", w - 34 * dp, 22 * dp, txt)
         if (now - msgT < 1600 && msg.isNotEmpty()) {

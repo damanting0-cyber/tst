@@ -11,6 +11,7 @@ object Prefs {
     const val LONG = "long_ms"      // 길게 누르기 판정
     const val HAPTIC = "haptic"
     const val HINTS = "hints"
+    const val STATS = "stats"       // 위쪽에 CPU·메모리 표시
     const val THEME = "theme"
     const val METHOD = "method"     // 0 기울기, 1 스캔
     const val SENS = "sens"         // 기울기 감도 % (100 = 기본)
@@ -22,6 +23,7 @@ object Prefs {
     fun long(p: SharedPreferences) = p.getInt(LONG, 450)
     fun haptic(p: SharedPreferences) = p.getBoolean(HAPTIC, true)
     fun hints(p: SharedPreferences) = p.getBoolean(HINTS, true)
+    fun stats(p: SharedPreferences) = p.getBoolean(STATS, true)
     fun method(p: SharedPreferences) = p.getInt(METHOD, 0).coerceIn(0, 1)
     fun sens(p: SharedPreferences) = p.getInt(SENS, 100)
     fun invert(p: SharedPreferences) = p.getBoolean(INVERT, false)
@@ -37,13 +39,14 @@ object Prefs {
 class Theme(val name: String, val a: Int, val b: Int) {
     companion object {
         val ALL = listOf(
+            Theme("마젠타", 0xFFD10FA0.toInt(), 0xFFFF5CE1.toInt()),
             Theme("오로라", 0xFF8B6BFF.toInt(), 0xFF22D3FF.toInt()),
             Theme("민트", 0xFF00E0A4.toInt(), 0xFF1E9BFF.toInt()),
             Theme("선셋", 0xFFFF7A45.toInt(), 0xFFFF3D9A.toInt()),
             Theme("모노", 0xFFFFFFFF.toInt(), 0xFF8A93A0.toInt()),
         )
         /** 메뉴가 열렸을 때 색 */
-        val MENU = Theme("메뉴", 0xFFFFB547.toInt(), 0xFFFF5E7E.toInt())
+        val MENU = Theme("메뉴", 0xFFFF8AE6.toInt(), 0xFFFFE3F8.toInt())
         val PAUSED = Theme("정지", 0xFF6B7280.toInt(), 0xFF374151.toInt())
     }
 }

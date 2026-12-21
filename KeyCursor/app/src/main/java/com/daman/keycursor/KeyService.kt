@@ -159,6 +159,7 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
         }
         try { wm.addView(v, lp) } catch (e: Throwable) { Log.e(TAG, "오버레이 실패", e); return }
         overlay = v
+        blurLevel = -1
         active = true; activeNow = true
         sensorOnOff()
         Log.i(TAG, "켜짐 ${w}x$h 방식=${Prefs.method(prefs)}")
@@ -195,7 +196,7 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
     private fun applyPrefs() {
         core?.let { Prefs.apply(prefs, it) }
         sensorOnOff()
-        overlay?.drawer?.apply { theme = Theme.ALL[Prefs.theme(prefs)]; hints = Prefs.hints(prefs) }
+        overlay?.drawer?.apply { theme = Theme.ALL[Prefs.theme(prefs)]; hints = Prefs.hints(prefs); showStats = Prefs.stats(prefs) }
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
@@ -227,11 +228,30 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
         touch.pump()
         lastFrame = f
         frameCount++
-        // 가만히 있을 땐 30fps로 그려 배터리 아낌
-        val moving = f.tilt && (f.vx != 0f || f.vy != 0f || f.finger != 0)
-        if (moving || f.mode != Mode.IDLE && f.mode != Mode.PAUSED || f.hitAgo < 600 || frameCount % 2 == 0L || f.acts.isNotEmpty()) {
+        // 언제 다시 그릴지는 Rust가 정함 (움직이면 매 화면, 가만히 있으면 약 24fps, 일시정지는 8fps)
+        val now = SystemClock.uptimeMillis()
+        val busy = f.tilt && (f.vx != 0f || f.vy != 0f || f.finger != 0) || f.hitAgo < 600 || f.acts.isNotEmpty()
+        val a = c.animate(now, overlay?.drawer?.hintId(f) ?: 0, busy)
+        if (a.draw) {
             overlay?.invalidate()
+            blurBehind(a.menuOpen)
         }
+    }
+
+    private var blurLevel = -1
+
+    /** 메뉴가 열리면 뒤 화면도 같이 번짐 (안드로이드 12+, 기기가 허용할 때) */
+    private fun blurBehind(open: Float) {
+        if (android.os.Build.VERSION.SDK_INT < 31) return
+        val level = (open * 12).toInt()   // 0..12 → 최대 24px, 2px 단위로만 바꿔 레이아웃 갱신 줄임
+        if (level == blurLevel) return
+        blurLevel = level
+        val v = overlay ?: return
+        val lp = v.layoutParams as? WindowManager.LayoutParams ?: return
+        lp.blurBehindRadius = level * 2
+        lp.flags = if (level > 0) lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                   else lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+        try { wm.updateViewLayout(v, lp) } catch (_: Throwable) {}
     }
 
     private fun run(a: Act, mode: Mode) {
@@ -286,7 +306,7 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
     /** 화면 전체를 덮는 '터치 통과' 그림층 */
     inner class Overlay(ctx: Context) : View(ctx) {
         val drawer = Drawer(ctx.resources.displayMetrics.density).apply {
-            theme = Theme.ALL[Prefs.theme(prefs)]; hints = Prefs.hints(prefs)
+            theme = Theme.ALL[Prefs.theme(prefs)]; hints = Prefs.hints(prefs); showStats = Prefs.stats(prefs)
         }
 
         override fun onAttachedToWindow() {
@@ -295,11 +315,15 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
             if (r > 0) drawer.corner = r.toFloat()
             val nav = rootWindowInsets?.getInsets(android.view.WindowInsets.Type.navigationBars())?.bottom ?: 0
             drawer.bottomInset = nav + 28f * resources.displayMetrics.density
+            // 상태 표시줄·카메라 구멍 아래에서 시작
+            val top = rootWindowInsets?.getInsets(android.view.WindowInsets.Type.statusBars() or android.view.WindowInsets.Type.displayCutout())?.top ?: 0
+            drawer.topInset = (if (top > 0) top.toFloat() else 24f * resources.displayMetrics.density) + 6f * resources.displayMetrics.density
         }
 
         override fun onDraw(canvas: Canvas) {
             val f = lastFrame ?: return
-            drawer.draw(canvas, f, width.toFloat(), height.toFloat(), SystemClock.uptimeMillis())
+            val a = core?.anim ?: return
+            drawer.draw(canvas, f, width.toFloat(), height.toFloat(), SystemClock.uptimeMillis(), a)
         }
     }
 }

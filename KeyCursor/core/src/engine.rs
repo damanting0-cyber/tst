@@ -159,6 +159,7 @@ pub struct Engine {
     last_move: (f32, f32),
     /// 지금 기울기로 나오는 속도 (px/s), 그리기용
     pub vel: (f32, f32),
+    pub anim: crate::anim::Anim,
 }
 
 impl Engine {
@@ -186,6 +187,7 @@ impl Engine {
             fpos: (w * 0.5, h * 0.5),
             last_move: (-1.0, -1.0),
             vel: (0.0, 0.0),
+            anim: crate::anim::Anim::new(),
         }
     }
 

@@ -17,13 +17,14 @@ Galaxy Z Flip 5의 **펼친 화면(내부) 터치가 완전히 고장**. 커버 
 - 스캔 방식(세로선→가로선)도 설정에서 선택 가능
 
 ## 구조
-- `core/` Rust 두뇌 (`engine.rs`: 키·기울기 → 커서/동작 계산, 상태기계. `lib.rs`: JNI). `cargo test --release` 로 단위 시험 12개
+- `core/` Rust 두뇌 (`engine.rs`: 키·기울기 → 커서/동작 계산, 상태기계. `anim.rs`: 그리기용 애니메이션(ease-out)·다시 그릴지 결정·/proc 에서 CPU/메모리 측정, `lib.rs`: JNI). `cargo test --release` 로 단위 시험 20개
 - `app/src/main/java/com/daman/keycursor/`
   - `KeyService.kt` 접근성 서비스: 볼륨키 가로채기(onKeyEvent), 오버레이, Choreographer 루프, 동작 실행
   - `Input.kt` `TiltSensor`(중력 센서, 화면 회전 반영) / `TouchStream`(continueStroke로 끌기·스크롤을 이어지는 한 번의 터치로)
   - `Drawer.kt` 그라데이션·커서·선·메뉴·안내 그리기 (오버레이·미리보기·연습 공용)
   - `Views.kt` 앱 화면 미리보기(실제 화면 축소판 자동 시연) / 연습 화면(과녁)
   - `MainActivity.kt` 커버 화면용 설정 화면, `Core.kt` JNI 래퍼·프레임 해석, `Prefs.kt` 설정
+- 화면 흐름: `Core.tick`(JNI, 배열 재사용) → `Core.animate`(Rust가 메뉴 열림·선택 이동·테두리 색/밝기·안내 전환 값과 '이번에 그릴지' 결정) → `Drawer.draw(…, AnimState)`. 안내(위쪽 [키]동작 칩)·자원 표시(CPU·RAM·fps)는 화면 위, 메뉴 열면 뒤 화면 블러(API 31+)
 - Rust ↔ 코틀린 약속: `encode()` 배열 레이아웃, 메뉴 순서(`MENU`)가 양쪽에서 같아야 함
 
 ## 꼭 알아야 할 함정 (이미 해결함)
@@ -42,5 +43,6 @@ Galaxy Z Flip 5의 **펼친 화면(내부) 터치가 완전히 고장**. 커버 
 - 로컬 확인: `ANDROID_HOME` 있으면 `gradle :app:assembleRelease` (Rust .so 없이도 컴파일 확인 가능)
 
 ## 상태
+- 2026-12 디자인 개편(마젠타 테두리, 얇은 베젤, 안내 위쪽 칩, 메뉴 전환 애니메이션, 자원 표시): **코틀린은 로컬에서 컴파일 못 해봄(SDK 없음) → Actions 빌드 결과 확인 필요**
 - 에뮬레이터에서 클릭·뒤로·메뉴·스크롤·끌기(알림창 끌어내리기)·일시정지·홈 확인
 - **실제 Z Flip 5에서는 아직 미확인** — 펴짐 감지, 기울기 감도·방향, 끌기/스크롤 느낌을 사용자 피드백으로 다듬을 차례
