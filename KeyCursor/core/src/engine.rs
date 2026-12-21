@@ -10,7 +10,8 @@
 //!   ▲ → 세로선 이동 → ▲ X 고정 → 가로선 이동 → ▲ 클릭 / ▼ 방향 반대, 길게 = 취소
 //!   ▲ 길게 = 뒤로, ▼ 길게 = 홈, ▼ 짧게 = 메뉴
 //!
-//! ■ 공통: 메뉴에서 ▼ 다음, ▲ 실행, 길게 닫기 / ▲▼ 같이 = 일시정지·재개
+//! ■ 공통: 메뉴에서 ▼ 다음, ▲ 실행, 길게 닫기
+//!   ▲▼ 같이: 기울기 방식 = 기울기 기준 다시 잡기 (일시정지는 메뉴에서, 풀 땐 ▲▼ 같이) / 스캔 방식 = 일시정지·재개
 
 pub const KEY_UP: i32 = 0;
 pub const KEY_DOWN: i32 = 1;
@@ -286,7 +287,8 @@ impl Engine {
                 && t - self.keys[o].t0 < self.cfg.long_ms * 2 {
                 self.keys[i].used = true;
                 self.keys[o].used = true;
-                self.toggle_pause();
+                // 기울기 방식: 같이 누르면 지금 자세를 기준으로. 스캔 방식이거나 일시정지 중이면 일시정지/재개
+                if self.method == Method::Tilt && self.mode != Mode::Paused { self.recenter_now(t); } else { self.toggle_pause(); }
                 return true;
             }
             if self.mode == Mode::Paused {
@@ -310,6 +312,15 @@ impl Engine {
             self.short(k, t);
             true
         }
+    }
+
+    /// 기울기 기준 다시 잡기 + 커서를 가운데로 (메뉴·▲▼ 같이 누르기 공용)
+    fn recenter_now(&mut self, t: i64) {
+        self.mode = Mode::Idle;
+        self.recenter();
+        self.cur = (self.w * 0.5, self.h * 0.5);
+        self.last_hit = (self.cur.0, self.cur.1, t); // 가운데 물결로 알려줌
+        self.push(Action::Haptic(1));
     }
 
     fn toggle_pause(&mut self) {
@@ -838,7 +849,7 @@ mod tests {
 
     #[test]
     fn both_keys_pause_and_passthrough() {
-        let mut e = Engine::new(1000.0, 2000.0);
+        let mut e = scan();
         let mut t = 0;
         assert!(e.key(KEY_UP, true, t));
         t += 40;
@@ -853,6 +864,23 @@ mod tests {
         assert_eq!(e.mode, Mode::Idle);
         assert!(e.key(KEY_UP, false, t + 600));
         assert!(!e.key(KEY_DOWN, false, t + 600));
+    }
+
+    #[test]
+    fn both_keys_recenter_in_tilt_mode() {
+        let mut e = Engine::new(1000.0, 2000.0);
+        e.cur = (10.0, 10.0);
+        let mut t = 0;
+        assert!(e.key(KEY_DOWN, true, t));
+        t += 40;
+        assert!(e.key(KEY_UP, true, t));
+        assert_eq!(e.mode, Mode::Idle);
+        assert_eq!(e.cur, (500.0, 1000.0));
+        t += 300; e.tick(t);
+        e.key(KEY_UP, false, t); e.key(KEY_DOWN, false, t);
+        // 뗄 때 클릭이나 메뉴가 따라 나오면 안 됨
+        assert_eq!(e.mode, Mode::Idle);
+        assert!(acts(&mut e).is_empty(), "클릭 같은 동작은 없어야 함");
     }
 
     // ── 기울기
