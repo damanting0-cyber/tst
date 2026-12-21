@@ -112,6 +112,10 @@ class MainActivity : Activity() {
         setupCard.addView(pillButton("접근성 설정 열기", accent = true) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }, lp(top = 6))
+        setupCard.addView(body("(선택) 음성 명령을 쓰려면 마이크를 허용하세요. 메뉴 → ‘음성 명령’ → 예: “홈 스크린샷”처럼 이어서 말하면 차례로 실행돼요."), lp(top = 12))
+        setupCard.addView(pillButton("마이크 허용 (음성 명령용)") {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 7)
+        }, lp(top = 6))
         setupCard.addView(body("3. 끝! 폰을 펴면 테두리가 빛나면서 바로 시작돼요. 접으면 볼륨키는 원래대로."), lp(top = 12))
 
         // ── 연습

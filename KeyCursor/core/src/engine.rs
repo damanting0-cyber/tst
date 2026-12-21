@@ -58,10 +58,19 @@ pub enum Item {
     Pause = 10,
     Recenter = 11,
     Close = 12,
+    /// 전원 + 볼륨↓ 에 해당
+    Screenshot = 13,
+    /// 전원 길게 누르기에 해당
+    PowerMenu = 14,
+    LockScreen = 15,
+    QuickSettings = 16,
+    /// 말로 명령 (여러 개를 이어서 말할 수 있음)
+    Voice = 17,
 }
-pub const MENU: [Item; 13] = [
-    Item::Back, Item::Home, Item::Recents, Item::Notifications, Item::ScrollDown, Item::ScrollUp,
-    Item::VolUp, Item::VolDown, Item::LongPress, Item::Drag, Item::Pause, Item::Recenter, Item::Close,
+pub const MENU: [Item; 18] = [
+    Item::Back, Item::Home, Item::Recents, Item::Screenshot, Item::Notifications, Item::QuickSettings,
+    Item::PowerMenu, Item::LockScreen, Item::ScrollDown, Item::ScrollUp,
+    Item::VolUp, Item::VolDown, Item::LongPress, Item::Drag, Item::Voice, Item::Pause, Item::Recenter, Item::Close,
 ];
 
 /// 코틀린이 실제로 실행할 일
@@ -159,6 +168,9 @@ pub struct Engine {
     last_move: (f32, f32),
     /// 지금 기울기로 나오는 속도 (px/s), 그리기용
     pub vel: (f32, f32),
+    /// 가장 최근에 받은 시각 (ms) — 센서 값엔 시각이 없어서 기준 잡기 대기에 씀
+    now: i64,
+    settle_until: i64,
     pub anim: crate::anim::Anim,
 }
 
@@ -187,6 +199,8 @@ impl Engine {
             fpos: (w * 0.5, h * 0.5),
             last_move: (-1.0, -1.0),
             vel: (0.0, 0.0),
+            now: 0,
+            settle_until: 0,
             anim: crate::anim::Anim::new(),
         }
     }
@@ -217,13 +231,18 @@ impl Engine {
         self.drag_armed = false;
         self.finger = Finger::None;
         self.actions.clear();
-        self.neutral = None;
+        self.recenter();
         self.vel = (0.0, 0.0);
         self.last_t = -1;
     }
 
     /// 지금 자세를 기준으로
-    pub fn recenter(&mut self) { self.neutral = None; }
+    pub fn recenter(&mut self) {
+        self.neutral = None;
+        // 낡은 값은 버리고, 손이 멈춘 뒤(0.35초) 새로 들어온 값으로 한 번에 잡음
+        self.grav = None;
+        self.settle_until = self.now + 350;
+    }
 
     /// 중력 센서 값 (화면 회전 반영된 x, y, z). 센서가 올 때마다 호출
     pub fn tilt(&mut self, gx: f32, gy: f32, gz: f32) {
@@ -235,7 +254,7 @@ impl Engine {
             // 손떨림 줄이기 (가벼운 저역 통과)
             Some(p) => { let a = 0.35; (p.0 + (g.0 - p.0) * a, p.1 + (g.1 - p.1) * a, p.2 + (g.2 - p.2) * a) }
         });
-        if self.neutral.is_none() {
+        if self.neutral.is_none() && self.now >= self.settle_until {
             self.neutral = Some(angles(self.grav.unwrap()));
         }
     }
@@ -258,6 +277,7 @@ impl Engine {
         if !(k == KEY_UP || k == KEY_DOWN) { return false; }
         let i = k as usize;
         let o = Self::other(k);
+        self.now = t;
         if down {
             if self.keys[i].down { return !self.keys[i].passed; } // 반복 입력
             self.keys[i] = KeyState { down: true, t0: t, used: false, passed: false };
@@ -295,7 +315,7 @@ impl Engine {
     fn toggle_pause(&mut self) {
         if self.mode == Mode::Paused {
             self.mode = Mode::Idle;
-            self.neutral = None;
+            self.recenter();
             self.push(Action::Haptic(1));
         } else {
             self.lift();
@@ -519,7 +539,7 @@ impl Engine {
                 return;
             }
             Item::Recenter => {
-                self.neutral = None;
+                self.recenter();
                 self.cur = (self.w * 0.5, self.h * 0.5);
             }
             Item::Close => {
@@ -527,7 +547,8 @@ impl Engine {
                 self.push(Action::Haptic(2));
                 return;
             }
-            Item::Back | Item::Home | Item::Recents | Item::Notifications => {
+            Item::Back | Item::Home | Item::Recents | Item::Notifications
+            | Item::Screenshot | Item::PowerMenu | Item::LockScreen | Item::QuickSettings | Item::Voice => {
                 self.push(Action::Global(it));
             }
         }
@@ -559,6 +580,7 @@ impl Engine {
 
     /// 매 화면마다 호출
     pub fn tick(&mut self, t: i64) {
+        self.now = t;
         if self.method == Method::Tilt && self.mode == Mode::Idle {
             self.tick_tilt(t);
         } else {
@@ -807,7 +829,7 @@ mod tests {
         assert_eq!(e.mode, Mode::Idle);
         // 스크롤 항목은 메뉴 열어 둠
         press(&mut e, KEY_DOWN, &mut t, 30);
-        for _ in 0..4 { press(&mut e, KEY_DOWN, &mut t, 30); }
+        while MENU[e.menu_idx] != Item::ScrollDown { press(&mut e, KEY_DOWN, &mut t, 30); }
         assert_eq!(MENU[e.menu_idx], Item::ScrollDown);
         press(&mut e, KEY_UP, &mut t, 30);
         assert_eq!(e.mode, Mode::Menu);
@@ -859,6 +881,26 @@ mod tests {
         tilted(&mut e, &mut t, -0.9, 4.0, 1000);
         let slow = e.cur.0 - x0;
         assert!(slow > 0.0 && slow < 200.0, "정밀 이동 {slow}");
+    }
+
+    #[test]
+    fn recenter_takes_new_pose_in_one_go() {
+        let mut e = Engine::new(1080.0, 2640.0);
+        let mut t = 0;
+        tilted(&mut e, &mut t, 0.0, 4.0, 300);
+        // 폰을 한쪽으로 기울인 채로 기준 맞추기
+        tilted(&mut e, &mut t, -3.0, 4.0, 300);
+        e.recenter();
+        tilted(&mut e, &mut t, -3.0, 4.0, 600);
+        let c = e.cur;
+        tilted(&mut e, &mut t, -3.0, 4.0, 600);
+        assert!((e.cur.0 - c.0).abs() < 1.0 && (e.cur.1 - c.1).abs() < 1.0, "새 자세가 기준이 되어 멈춰야 함 {:?} {:?}", c, e.cur);
+    }
+
+    #[test]
+    fn menu_has_power_volume_combos() {
+        assert!(MENU.contains(&Item::Screenshot) && MENU.contains(&Item::PowerMenu) && MENU.contains(&Item::Voice));
+        assert_eq!(MENU[0], Item::Back);
     }
 
     #[test]

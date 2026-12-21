@@ -58,6 +58,7 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
     private var frameCount = 0L
     private lateinit var tilt: TiltSensor
     private lateinit var touch: TouchStream
+    private val voice by lazy { Voice(this, { s -> overlay?.drawer?.say(s, SystemClock.uptimeMillis()) }, { runVoice(it) }) }
 
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) = evaluate()
@@ -109,6 +110,7 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
         try { prefs.unregisterOnSharedPreferenceChangeListener(this) } catch (_: Throwable) {}
         try { (getSystemService(DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(displayListener) } catch (_: Throwable) {}
         try { unregisterReceiver(screenReceiver) } catch (_: Throwable) {}
+        try { voice.stop() } catch (_: Throwable) {}
         core?.free(); core = null
         super.onDestroy()
     }
@@ -230,7 +232,8 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
         frameCount++
         // 언제 다시 그릴지는 Rust가 정함 (움직이면 매 화면, 가만히 있으면 약 24fps, 일시정지는 8fps)
         val now = SystemClock.uptimeMillis()
-        val busy = f.tilt && (f.vx != 0f || f.vy != 0f || f.finger != 0) || f.hitAgo < 600 || f.acts.isNotEmpty()
+        val busy = f.tilt && (f.vx != 0f || f.vy != 0f || f.finger != 0) || f.hitAgo < 600 || f.acts.isNotEmpty() ||
+            overlay?.drawer?.toastActive(now) == true
         val a = c.animate(now, overlay?.drawer?.hintId(f) ?: 0, busy)
         if (a.draw) {
             overlay?.invalidate()
@@ -239,6 +242,42 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
     }
 
     private var blurLevel = -1
+
+    /** 말한 명령을 차례로 실행 (이어서 말하면 0.8초 간격) */
+    private fun runVoice(cmds: List<Voice.Cmd>) {
+        cmds.forEachIndexed { n, c ->
+            main.postDelayed({ if (active) voiceCmd(c) }, 150L + n * 800L)
+        }
+    }
+
+    private fun voiceCmd(c: Voice.Cmd) {
+        val f = lastFrame
+        val x = f?.curX ?: 0f; val y = f?.curY ?: 0f
+        val (w, h) = screenSize()
+        val span = h * 0.22f
+        val mid = y.coerceIn(h * 0.3f, h * 0.7f)
+        when (c) {
+            Voice.Cmd.BACK -> performGlobalAction(GLOBAL_ACTION_BACK)
+            Voice.Cmd.HOME -> performGlobalAction(GLOBAL_ACTION_HOME)
+            Voice.Cmd.RECENTS -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+            Voice.Cmd.NOTIF -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+            Voice.Cmd.QUICK -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+            Voice.Cmd.POWER -> performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
+            Voice.Cmd.LOCK -> performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+            Voice.Cmd.SHOT -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
+            Voice.Cmd.VOL_UP, Voice.Cmd.VOL_DOWN -> {
+                val am = getSystemService(AUDIO_SERVICE) as AudioManager
+                am.adjustSuggestedStreamVolume(
+                    if (c == Voice.Cmd.VOL_UP) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
+                    AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI)
+            }
+            Voice.Cmd.SCROLL_DOWN -> gesture(Path().apply { moveTo(x.coerceIn(0f, w - 1), mid + span); lineTo(x.coerceIn(0f, w - 1), mid - span) }, 280)
+            Voice.Cmd.SCROLL_UP -> gesture(Path().apply { moveTo(x.coerceIn(0f, w - 1), mid - span); lineTo(x.coerceIn(0f, w - 1), mid + span) }, 280)
+            Voice.Cmd.CLICK -> gesture(path(x, y), 45)
+            Voice.Cmd.LONG -> gesture(path(x, y), 750)
+            Voice.Cmd.RECENTER -> core?.recenter()
+        }
+    }
 
     /** 메뉴가 열리면 뒤 화면도 같이 번짐 (안드로이드 12+, 기기가 허용할 때) */
     private fun blurBehind(open: Float) {
@@ -272,6 +311,12 @@ class KeyService : AccessibilityService(), Choreographer.FrameCallback,
                 Core.ITEM_HOME -> performGlobalAction(GLOBAL_ACTION_HOME)
                 Core.ITEM_RECENTS -> performGlobalAction(GLOBAL_ACTION_RECENTS)
                 Core.ITEM_NOTIF -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+                Core.ITEM_QUICK -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+                Core.ITEM_POWER -> performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
+                Core.ITEM_LOCK -> performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+                // 메뉴·테두리가 사라진 뒤에 찍히도록 잠깐 기다림
+                Core.ITEM_SHOT -> main.postDelayed({ performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT) }, 500)
+                Core.ITEM_VOICE -> main.post { voice.start() }
                 Core.ITEM_VOL_UP, Core.ITEM_VOL_DOWN -> {
                     val am = getSystemService(AUDIO_SERVICE) as AudioManager
                     am.adjustSuggestedStreamVolume(

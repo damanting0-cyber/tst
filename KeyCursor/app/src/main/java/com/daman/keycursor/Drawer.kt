@@ -149,6 +149,7 @@ class Drawer(private val dp: Float) {
         var y = topInset
         if (showStats) y = stats(c, a, w, y) + 6 * dp
         if (hints) hint(c, f, a, w, y)
+        toast(c, w, h, t)
     }
 
     private val tail = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
@@ -305,6 +306,32 @@ class Drawer(private val dp: Float) {
             c.drawText(Core.MENU[i], left + 22 * dp + fs * 1.9f, by, text)
         }
         c.restore()
+        c.restore()
+    }
+
+    private var toastText = ""
+    private var toastT0 = -100_000L
+    /** 화면 아래쪽에 잠깐 띄우는 알림 (음성 인식 상태 등) */
+    fun say(s: String, t: Long) { toastText = s; toastT0 = t }
+    fun toastActive(t: Long) = t - toastT0 < 3200
+
+    private fun toast(c: Canvas, w: Float, h: Float, t: Long) {
+        val age = t - toastT0
+        if (age > 3200) return
+        val al = (if (age < 160) age / 160f else if (age > 2700) (3200 - age) / 500f else 1f).coerceIn(0f, 1f)
+        val sp = if (compact) 10.5f else 15f
+        text.textSize = sp * dp; text.typeface = bold; text.maskFilter = null
+        val tw = min(text.measureText(toastText), w - 60 * dp)
+        val padX = 16 * dp; val ph = sp * 2.7f * dp
+        val y = h - bottomInset - ph
+        rect.set(w / 2 - tw / 2 - padX, y, w / 2 + tw / 2 + padX, y + ph)
+        fill.shader = null; fill.maskFilter = null; fill.color = Color.argb((215 * al).toInt(), 10, 8, 16)
+        c.drawRoundRect(rect, ph / 2, ph / 2, fill)
+        ring.color = Color.argb((120 * al).toInt(), 255, 91, 225); ring.strokeWidth = 1.2f * dp
+        c.drawRoundRect(rect, ph / 2, ph / 2, ring)
+        text.color = Color.argb((255 * al).toInt(), 255, 255, 255)
+        c.save(); c.clipRect(rect)
+        c.drawText(toastText, w / 2 - tw / 2, rect.centerY() + text.textSize * 0.36f, text)
         c.restore()
     }
 
