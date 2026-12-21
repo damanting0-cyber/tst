@@ -6,7 +6,7 @@
 <meta name="format-detection" content="telephone=no, date=no">
 <meta name="theme-color" content="#000000">
 <title>내 재산 변화</title>
-<meta name="build" content="20261213160420">
+<meta name="build" content="20261221102827">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="내 재산">
@@ -556,6 +556,10 @@ html,body{background:#000}
   box-shadow:inset 0 .5px 0 rgba(255,255,255,.18), inset 0 0 0 .5px rgba(255,255,255,.07)}
 .sheet-bg{background:rgba(0,0,0,.35)}
 .ver{margin:14px 0 calc(8px + env(safe-area-inset-bottom)); text-align:center; font-size:11px; color:var(--ink3); letter-spacing:.01em; font-variant-numeric:tabular-nums}
+
+/* 마이너스 전환 버튼 */
+.sign-btn{flex:none; width:28px; height:28px; margin-right:6px; padding:0; border:0; border-radius:50%; background:var(--wash); color:var(--ink2); font:inherit; font-size:17px; line-height:28px; text-align:center; -webkit-appearance:none; appearance:none; vertical-align:middle}
+.sign-btn.on{background:#fff; color:#000}
 /* 상세 재산은 날짜를 길게 눌러야만 보임: 화면에서는 숨김 (편집 판 안에서만 보임) */
 main.page > #daySec, main.page > .sec[aria-hidden="true"]{display:none}
 .hold-hint{margin:14px 0 6px; text-align:center; font-size:12.5px; color:var(--ink3); letter-spacing:-.01em}
@@ -1276,7 +1280,7 @@ function rangeSpan(){
   const vals = Object.values(groups);
   let S = 0;
   vals.forEach(v => { S = Math.max(S, Math.max(...v) - Math.min(...v)); });
-  if(!S) S = Math.max(1, ...vals.flat()) * 0.06; // 모든 기록 값이 같을 때
+  if(!S) S = Math.max(1, ...vals.flat().map(Math.abs)) * 0.06; // 모든 기록 값이 같을 때
   return S + 2 * (S * 0.1 + niceStep(S)); // 위아래 여백: 10% + 눈금 한 칸
 }
 function yRangeOf(anchor){
@@ -1287,13 +1291,13 @@ function yRangeOf(anchor){
   if(view.range !== 'all'){
     const R = rangeSpan();
     const c = (Math.min(...vals) + Math.max(...vals)) / 2;
-    const min = Math.max(0, c - R / 2);
+    const min = c - R / 2;
     return { min, max: min + R };
   }
   let min = Math.min(...vals), max = Math.max(...vals);
-  if(min === max){ min = max * 0.97; max = (max * 1.03) || 1; }
+  if(min === max){ const q = Math.max(Math.abs(max) * 0.03, 1); min -= q; max += q; }
   const pad = (max - min) * 0.1; // 최저/최고점이 가장자리에 붙지 않도록 약간 여백
-  return { min: Math.max(0, min - pad), max: max + pad };
+  return { min: min - pad, max: max + pad };
 }
 // 높이 기준을 from → to 로 부드럽게 바꿈 (새 전환이 시작되면 이전 것은 멈춤)
 let tweenToken = 0;
@@ -1798,14 +1802,35 @@ function applyValue(date, cid, raw){
 // 입력 중 숫자만 남기고 천 단위 쉼표를 붙임. 커서는 같은 숫자 뒤에 유지
 function fmtAmtInput(inp){
   const raw = inp.value, caret = inp.selectionStart ?? raw.length;
+  const neg = /^\s*[-−–]/.test(raw); // 맨 앞의 마이너스만 인정
   const digitsBefore = raw.slice(0, caret).replace(/\D/g, '').length;
   const digits = raw.replace(/\D/g, '');
-  const out = digits ? Number(digits).toLocaleString('en-US') : '';
+  const out = (neg ? '-' : '') + (digits ? Number(digits).toLocaleString('en-US') : '');
+  if(inp._signBtn) inp._signBtn.classList.toggle('on', neg);
   if(out === raw) return;
   let pos = 0, seen = 0;
   while(pos < out.length && seen < digitsBefore){ if(/\d/.test(out[pos])) seen++; pos++; }
+  if(neg && pos === 0 && caret > 0) pos = 1;
   inp.value = out;
   inp.setSelectionRange(pos, pos);
+}
+// 아이폰 숫자 자판에는 마이너스가 없어서, 입력칸 옆에 +/- 전환 버튼을 둠 (포커스를 뺏지 않음)
+function addSignBtn(inp){
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'sign-btn'; b.textContent = '−';
+  b.setAttribute('aria-label', '마이너스 전환');
+  b.addEventListener('pointerdown', e => e.preventDefault());
+  b.addEventListener('mousedown', e => e.preventDefault());
+  b.addEventListener('click', () => {
+    inp.value = /^\s*[-−–]/.test(inp.value) ? inp.value.replace(/^\s*[-−–]/, '') : '-' + inp.value;
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    haptic();
+    inp.focus();
+  });
+  inp._signBtn = b;
+  inp.before(b);
+  b.classList.toggle('on', /^\s*[-−–]/.test(inp.value));
+  return b;
 }
 // 글자를 같은 모양의 입력칸으로 바꿔 그 자리에서 고침. Enter·바깥 탭 = 저장, Esc = 취소
 function inlineEdit(target, { value, cls, numeric, maxLength, onSave }){
@@ -1819,7 +1844,7 @@ function inlineEdit(target, { value, cls, numeric, maxLength, onSave }){
   target.replaceWith(inp);
   inp.focus();
   inp.setSelectionRange(inp.value.length, inp.value.length);
-  if(numeric) inp.addEventListener('input', () => fmtAmtInput(inp));
+  if(numeric){ inp.addEventListener('input', () => fmtAmtInput(inp)); addSignBtn(inp); }
   let closed = false;
   const finish = keep => {
     if(closed) return;
@@ -2791,6 +2816,7 @@ addOk.onclick = () => {
   commit();
 };
 newName.addEventListener('input', syncAddOk);
+addSignBtn(newAmt);
 newAmt.addEventListener('input', () => { fmtAmtInput(newAmt); syncAddOk(); });
 newName.addEventListener('keydown', e => {
   if(e.key === 'Enter'){ e.preventDefault(); newAmt.focus(); }
