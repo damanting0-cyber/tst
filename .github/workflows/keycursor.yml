@@ -54,6 +54,8 @@ jobs:
             fi
             sleep 10
           done
+          # 폰 앱이 새 버전을 알아보는 표시 (build=번호)
+          gh release edit keycursor-latest --notes "볼륨키로 펼친 화면 조작. 커버 화면에서 설치·설정 → 펴면 자동 시작. build=${GITHUB_RUN_NUMBER}"
 
   test:
     needs: build

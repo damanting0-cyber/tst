@@ -46,6 +46,9 @@ class MainActivity : Activity() {
     private lateinit var practice: PracticeView
     private lateinit var practiceBtn: Button
     private val swatches = ArrayList<View>()
+    private lateinit var updText: TextView
+    private lateinit var updBtn: Button
+    private var updating = false
     private lateinit var guide: LinearLayout
     private lateinit var methodBtns: List<Button>
     private lateinit var tiltOnly: List<View>
@@ -73,6 +76,13 @@ class MainActivity : Activity() {
                 text = "  볼륨키로 펼친 화면 조작"; textSize = 12.5f; setTextColor(sub)
             })
         }, lp(bottom = 10))
+
+        // ── 업데이트
+        val upd = card(root)
+        updText = body("버전 ${Updater.current(this)} · 업데이트 확인 중…")
+        upd.addView(updText)
+        updBtn = pillButton("업데이트 확인", accent = true) { checkUpdate(true) }
+        upd.addView(updBtn, lp(top = 6))
 
         // ── 상태 카드 (미리보기 + 상태)
         val status = card(root)
@@ -179,7 +189,37 @@ class MainActivity : Activity() {
     private val ticker = object : Runnable {
         override fun run() { refresh(); window.decorView.postDelayed(this, 1000) }
     }
-    override fun onResume() { super.onResume(); window.decorView.post(ticker) }
+    override fun onResume() {
+        super.onResume(); window.decorView.post(ticker)
+        if (!updating) checkUpdate(false)
+    }
+
+    /** 새 버전 확인. manual=false(앱 열 때 자동)면 허용돼 있을 때 바로 받아 설치, manual=true면 허용 화면도 띄움 */
+    private fun checkUpdate(manual: Boolean) {
+        if (updating) return
+        updating = true
+        updBtn.isEnabled = false
+        Thread {
+            val ver = Updater.current(this)
+            try {
+                val info = Updater.latest(this)
+                if (info == null) {
+                    runOnUiThread { updText.text = "버전 $ver · 최신입니다"; updBtn.text = "다시 확인" }
+                } else if (!Updater.canInstall(this)) {
+                    runOnUiThread {
+                        updText.text = "새 버전 ${info.build} 이(가) 있어요 (지금 $ver). 설치하려면 ‘이 앱에서 설치’를 한 번 허용해 주세요."
+                        updBtn.text = "허용하고 업데이트"
+                        if (manual) Updater.askPermission(this)
+                    }
+                } else {
+                    Updater.install(this, info) { s -> runOnUiThread { updText.text = "새 버전 ${info.build}: $s" } }
+                }
+            } catch (e: Throwable) {
+                runOnUiThread { updText.text = "버전 $ver · 확인 실패 (인터넷 확인)"; updBtn.text = "다시 확인" }
+            }
+            runOnUiThread { updating = false; updBtn.isEnabled = true }
+        }.start()
+    }
     override fun onPause() { super.onPause(); window.decorView.removeCallbacks(ticker); setPractice(false) }
 
     private fun setPractice(on: Boolean) {
