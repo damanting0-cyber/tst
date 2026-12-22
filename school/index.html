@@ -17,9 +17,9 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
-*{touch-action:manipulation}
+*{touch-action:pan-x pan-y}
 input,select,textarea{font-size:16px}
-button{touch-action:manipulation}
+button{touch-action:pan-x pan-y}
 body{
   font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Malgun Gothic",sans-serif;
   background:var(--bg);color:var(--ink);display:flex;flex-direction:column;height:100vh;height:100dvh;
@@ -63,7 +63,12 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 .card.r{border-color:var(--r);background:var(--rbg)} .card.r .st,.card.r .big{color:var(--r)} .card.r .bar i{background:var(--r)}
 .card.warn{border-color:var(--w);background:var(--wbg)} .card.warn .st,.card.warn .big{color:var(--w)} .card.warn .bar i{background:var(--w)}
 .card.unk{border-color:#cbd5e1;background:var(--ubg)} .card.unk .st,.card.unk .big{color:var(--u)}
-.cal{border-top:1px dashed #d1d5db;padding:12px 14px 14px;background:rgba(255,255,255,.7)}
+.cal{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .3s cubic-bezier(.4,0,.2,1),visibility 0s .3s}
+.cal.open{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows .3s cubic-bezier(.4,0,.2,1)}
+.calw{overflow:hidden;min-height:0}
+.calin{border-top:1px dashed #d1d5db;padding:12px 14px 14px;background:rgba(255,255,255,.7);opacity:0;transform:translateY(-8px);transition:opacity .2s,transform .3s}
+.cal.open .calin{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){.cal,.cal.open,.calin{transition:none}}
 .cal .note{font-size:12px;color:var(--mute);margin-bottom:10px;line-height:1.45}
 .btns{display:flex;gap:8px}
 .btns .btn{flex:1}
@@ -209,7 +214,6 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 .guide{background:#eef2ff;border-radius:14px;padding:12px 14px;margin-bottom:10px;font-size:13px;line-height:1.55;color:#3730a3}
 .guide ol{margin:6px 0;padding-left:20px} .guide em{font-style:normal;font-weight:800}
 .status{background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:13px}
-.more{display:inline-block;margin-top:5px;font-size:11px;font-weight:800;color:var(--acc);background:#eef2ff;border-radius:999px;padding:2px 9px}
 .btn:active,.rc:active,.chip:active,.seg3 button:active,.tabs button:active,.mapbtns button:active,.mb button:active,.cmain:active{filter:brightness(.9)}
 .seg3 button.off{opacity:.4}
 .seg3 button b{font-size:13px}
@@ -230,6 +234,10 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 .blink{animation:blink 1s steps(2,start) infinite} @keyframes blink{50%{opacity:.35}}
 .maplist .at .sig{margin-right:5px}
 .btn .sig{margin-right:5px}
+.sig.btnic{width:32px;height:32px;margin:0;vertical-align:middle}
+.cal .btns .btn.on,.cal .btns .btn.off,.mapcard .btns .btn.on,.mapcard .btns .btn.off{display:flex;align-items:center;justify-content:center;padding-top:8px;padding-bottom:8px}
+.smk text{font-size:13px}
+.legend small{color:#64748b;font-size:9px}
 </style>
 </head>
 <body>
@@ -256,7 +264,7 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
     <p class="lead"><b>지금 횡단보도 신호</b>가 초록인지, 몇 초 남았는지 보여줘요.</p>
     <div id="guide" class="guide hidden">
       <b>처음이라면 이렇게 하세요</b>
-      <ol><li>횡단보도 카드를 눌러요.</li><li>초록불이 <em>켜지는 순간</em> [초록 켜짐]을 눌러요.</li><li><em>꺼지는 순간</em> [초록 꺼짐]을 눌러요.</li></ol>
+      <ol><li>횡단보도 카드를 눌러요.</li><li>초록불이 <em>켜지는 순간</em> <svg class="sig sg-go" role="img" aria-label="초록 켜짐"><use href="#ped-go"/></svg>을 눌러요.</li><li><em>꺼지는 순간</em> <svg class="sig sg-stop" role="img" aria-label="초록 꺼짐"><use href="#ped-stop"/></svg>을 눌러요.</li></ol>
       한 번 재 두면 다음 신호를 자동으로 계산해요.
     </div>
     <div id="status" class="status hidden"></div>
@@ -315,7 +323,7 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
       <button id="btnEdit">위치 편집</button>
     </div>
     <div class="topstack">
-      <div class="legend">숫자 = 남은 초<br><svg class="sig sg-go"><use href="#ped-go"/></svg>초록 <svg class="sig sg-stop"><use href="#ped-stop"/></svg>빨강 <svg class="sig sg-unk"><use href="#ped-unk"/></svg>미측정<br>누르면 아래에 자세히</div>
+      <div class="legend">숫자 = 남은 초 <small>· 지도 © OpenStreetMap</small></div>
       <div id="geoMsg" class="geomsg hidden"></div>
       <div id="modeBar" class="modebar hidden"></div>
     </div>
@@ -495,7 +503,7 @@ function view(c, t){
     const last = s.e.rs[s.e.rs.length - 1];
     if (last && ms - last.ms < CYCLE*1000){
       const ago = Math.floor((ms - last.ms)/1000);
-      sub = last.t === 'on' ? `켜진 지 ${ago}초 · 꺼지면 [꺼짐]` : `꺼진 지 ${ago}초 · 켜지면 [켜짐]`;
+      sub = last.t === 'on' ? `켜진 지 ${ago}초 · 꺼지면 빨간 사람` : `꺼진 지 ${ago}초 · 켜지면 초록 사람`;
     }
     return { cls:'unk', label:'미측정', big:'—', sub, short:'?', frac:0, s };
   }
@@ -540,7 +548,7 @@ function press(id, t){
   } else if (pred != null){
     msg = `${id} ${t === 'on' ? '켜짐' : '꺼짐'} 기록 · 예측보다 ${Math.abs(pred).toFixed(1)}초 ${pred >= 0 ? '늦게' : '빨리'} 바뀜`;
   } else if (after.green == null){
-    msg = t === 'on' ? '켜짐 기록! 꺼지는 순간 [초록 꺼짐]을 누르세요' : '꺼짐 기록! 켜지는 순간 [초록 켜짐]을 누르세요';
+    msg = t === 'on' ? '켜짐 기록! 꺼지는 순간 빨간 사람 버튼을 누르세요' : '꺼짐 기록! 켜지는 순간 초록 사람 버튼을 누르세요';
   } else msg = inWin({ sod }) ? `${id} 첫 기록 완료 — 이제 기록 기준으로 계산해요` : `${id} 이 시간대 첫 기록 — 이제 이 시간대는 이 기록으로 계산해요`;
   toast(msg); renderHist(id); tick();
 }
@@ -566,7 +574,6 @@ cardsEl.innerHTML = DEF.map(c => `
       <div class="cl">
         <div class="code">${c.id}</div>
         <div class="nm">${c.name}</div>
-        <span class="more">눌러서 기록</span>
         <div class="meta num" data-r="meta"></div>
       </div>
       <div class="cr">
@@ -576,15 +583,14 @@ cardsEl.innerHTML = DEF.map(c => `
       </div>
     </div>
     <div class="bar"><i data-r="bar"></i></div>
-    <div class="cal hidden">
-      <div class="note">신호가 바뀌는 순간 눌러 주세요. 누를 때마다 기록이 쌓이고, 쌓인 기록의 평균으로 계산해요. 켜짐 → 꺼짐을 이어서 누르면 초록 길이도 재요. 잘못 누른 건 아래 내역에서 ×로 지우면 돼요(그 줄의 켜짐·꺼짐이 함께 지워져요).</div>
+    <div class="cal"><div class="calw"><div class="calin">
       <div class="btns">
-        <button class="btn on" data-act="on" data-id="${c.id}">${ico('go')}초록 켜짐</button>
-        <button class="btn off" data-act="off" data-id="${c.id}">${ico('stop')}초록 꺼짐</button>
+        <button class="btn on" aria-label="초록 켜짐" data-act="on" data-id="${c.id}">${ico('go','btnic')}</button>
+        <button class="btn off" aria-label="초록 꺼짐" data-act="off" data-id="${c.id}">${ico('stop','btnic')}</button>
         <button class="btn" data-act="reset" data-id="${c.id}" style="flex:.6">초기화</button>
       </div>
       <div class="hist" data-hist="${c.id}"></div>
-    </div>
+    </div></div></div>
   </div>`).join('');
 const cardRefs = {};
 cardsEl.querySelectorAll('.card').forEach(el => {
@@ -599,9 +605,9 @@ cardsEl.addEventListener('click', e => {
   if (b){ act(b.dataset.act, b.dataset.id); return; }
   const m = e.target.closest('.cmain');
   if (m){
-    const cal = m.parentElement.querySelector('.cal'), closed = cal.classList.toggle('hidden');
-    m.querySelector('.more').textContent = closed ? '눌러서 기록' : '닫기';
-    if (!closed) renderHist(m.parentElement.dataset.id);
+    const cal = m.parentElement.querySelector('.cal'), open = cal.classList.toggle('open');
+    m.setAttribute('aria-expanded', open);
+    if (open) renderHist(m.parentElement.dataset.id);
   }
 });
 // 켜짐과 바로 다음 꺼짐(한 번의 초록불)을 한 묶음으로
@@ -615,7 +621,7 @@ function loopsOf(rs){
   return out;
 }
 function renderHist(id){
-  const r = cardRefs[id]; if (!r || r.cal.classList.contains('hidden')) return;
+  const r = cardRefs[id]; if (!r || !r.cal.classList.contains('open')) return;
   const e = eff(byId[id]);
   if (!e.rs.length){ r.hist.innerHTML = '<div class="hempty">아직 기록이 없어요. 신호가 켜지는 순간과 꺼지는 순간을 눌러 주세요.</div>'; return; }
   const loops = loopsOf(e.rs);
@@ -888,8 +894,8 @@ const LAT0 = 35.8548, LNG0 = 128.6190, KX = 111320*Math.cos(LAT0*Math.PI/180), K
 const toXY = ll => [(ll[1] - LNG0)*KX, -(ll[0] - LAT0)*KY];             // 위도·경도 → 미터
 const toLL = xy => [LAT0 - xy[1]/KY, LNG0 + xy[0]/KX];                   // 미터 → 위도·경도
 const distM = (a, b) => { const p = toXY(a), q = toXY(b); return Math.hypot(p[0]-q[0], p[1]-q[1]); };
-let mkScale = 1, svg = null, mapReady = false, mkG = {}, routeEl = null, meG = null, rawEl = null, selected = 'A1',
-    watchId = null, lastPos = null, rawPos = null, rawAcc = 0, editMode = false, pickMode = false, listOpen = false, contentBox = null;
+let labels = [], mkScale = 1, svg = null, mapReady = false, mkG = {}, routeEl = null, meG = null, rawEl = null, selected = 'A1',
+    watchId = null, lastPos = null, rawPos = null, rawAcc = 0, editMode = false, pickMode = false, listOpen = false;
 const fixes = [];
 const OFF_TTL = 30*60*1000;
 
@@ -902,83 +908,76 @@ function posOf(id){
 function setPos(id, ll){ S.pos = S.pos || {}; S.pos[id] = [+ll[0].toFixed(7), +ll[1].toFixed(7)]; save(); }
 function el(tag, attrs, parent){ const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
 
-/* 노선도 좌표(화면용). 실제 위치와는 노선 위 진행 비율로 연결해요. */
-const SC = { HOME:[320,470], A1:[265,330], A2:[185,330], A3:[115,330], B1:[60,262], B2:[60,192], DG:[60,105] };
+/* 지도 도형: OpenStreetMap(© OpenStreetMap contributors, ODbL) 좌표를 미터 단위로 옮긴 것 */
+const GEO0 = [35.8548, 128.6192];
+const MAPD = {"r1":"M-923 2L-868 6L-792 16L-642 30L-311 53L-188 65L90 87L155 94L368 110L537 125M-425 -33L-432 45M-305 -26L-311 53M538 113L367 94L156 75L-595 19L-732 6L-864 -9L-937 -13","r2":"M-459 -546L-466 -463L-473 -396L-480 -288L-557 677L-570 868L-604 1274L-616 1430L-627 1563M298 -496L294 -346L295 -312L297 -286L303 -255L303 -236L301 -218L282 -156L281 -121L289 -80L294 -64L302 -47L332 -11L358 31L364 53L368 110M368 110L396 236L403 293L399 348L391 411L366 565L361 613L362 640L411 752L436 797L455 838M538 113L527 216L509 493L466 1030L409 1898L386 2162L374 2374L347 2718L350 2731L364 2758M-217 414L-223 421L-224 433L-226 596L-226 835L-219 851M-219 851L-215 836L-215 821L-217 664L-214 422L-217 414M-217 414L-195 187L-178 -68L-172 -138L-149 -446L-140 -551L-142 -594","r3":"M-480 -288L-283 -274L-162 -268M155 94L184 -239L203 -478M-162 -268L184 -239M-529 335L-212 361M155 94L155 159L138 387L125 506L112 738L107 807L95 923M-212 361L66 383L138 387M138 387L214 392L317 401L391 411","r4":"M-403 -282L-409 -218M-485 -224L-290 -207L-168 -198M-490 -160L-414 -157L-294 -146L-172 -138M-494 -100L-300 -88L-247 -83L-244 -76M-499 -37L-305 -26L-181 -16M-283 -274L-290 -207M-239 -143L-248 -21M297 -448L368 -422L402 -417L435 -415L485 -419L552 -421M-46 76L-19 -255M-149 -446L-6 -437L129 -426L198 -423M-6 -437L3 -522M-215 475L125 506M-214 434L-80 447L129 463M207 467L214 392M90 87L85 153M-56 198L-51 143M146 272L-201 244M-206 299L143 327M151 214L-195 187M-192 132L155 159M-192 132L-318 120L-437 112L-510 103M-195 187L-515 161M-201 244L-520 218M-206 299L-451 279L-524 275M-432 45L-437 112M-224 433L-376 421L-460 413L-535 410M-311 53L-318 120M-628 -259L-594 -249L-556 -242L-517 -242L-483 -248M-634 -97L-602 -85L-557 -77L-526 -68L-497 -66M129 -426L115 -244M-376 421L-381 496M425 -416L432 -273M495 -419L504 -276M349 16L424 -29L465 -23L547 -17M465 -23L456 119M460 50L538 54M349 -262L371 -270L488 -275L586 -288M294 -346L322 -319L349 -262L387 -187L401 -152L563 -146M-587 -401L-473 -396M435 -415L435 -484M-19 -255L-6 -437M-244 -76L-178 -68M-420 -95L-425 -33M-414 -157L-420 -95M-409 -218L-414 -157M-300 -88L-305 -26M-294 -146L-300 -88M-290 -207L-294 -146M-336 350L-339 424M-330 289L-336 350M-326 233L-330 289M-321 177L-326 233M-318 120L-321 177M-455 340L-460 413M-451 279L-455 340M-446 224L-451 279M-441 167L-446 224M-437 112L-441 167M203 -478L297 -448M479 -148L465 -23M488 -275L496 -149M232 165L238 100M-51 143L-46 76M85 153L80 209M66 383L60 458M71 322L66 383M75 267L71 322M80 209L75 267M-61 256L-56 198M-65 310L-61 256M-70 372L-65 310M-88 531L-80 447L-70 372M155 159L383 176M129 463L207 467L380 483L509 493M303 -237L285 -238L235 -235L184 -239M344 174L341 203L336 228L335 255L334 273L326 296L323 310L319 347L317 401M302 -47L294 -43L288 -43L279 -46L248 -70L235 -77L214 -77L182 -68L169 -67M-151 -422L-265 -430L-258 -536M404 -18L408 -80L402 -104L401 -152M-181 -16L-39 -7M232 165L225 220L151 214M399 262L524 269M456 119L446 265M467 120L479 182L481 187L489 193L528 205M450 212L477 215L493 194M474 216L476 223M320 339L399 348","bld":"M321 -254L317 -249L318 -242L316 -242L317 -230L316 -229L317 -219L317 -214L321 -196L311 -195L312 -187L304 -184L306 -174L300 -172L301 -166L297 -165L299 -150L294 -148L301 -110L308 -79L324 -82L320 -104L328 -114L327 -119L333 -120L322 -177L324 -178L327 -165L357 -172L356 -178L358 -178L361 -167L373 -170L368 -201L360 -200L358 -221L352 -221L352 -231L349 -231L348 -244L343 -244L342 -252L338 -256L337 -266L332 -269L323 -269L320 -265ZM384 -326L379 -318L377 -315L375 -317L372 -313L360 -320L364 -326L338 -342L334 -335L319 -344L323 -351L326 -356L339 -349L345 -352L367 -338L375 -351L388 -342L379 -329ZM-366 -341L-365 -385L-444 -386L-444 -411L-333 -410L-333 -387L-341 -387L-341 -341ZM-317 39L-318 55L-278 58L-272 58L-271 42ZM-512 416L-513 434L-503 435L-502 416ZM-511 484L-520 484L-518 452L-509 453ZM-524 407L-510 408L-509 399L-513 399L-512 385L-522 384ZM-505 381L-520 380L-519 364L-504 364ZM-491 355L-514 354L-513 346L-491 347ZM-499 335L-498 321L-515 320L-516 334ZM-495 316L-494 305L-514 303L-515 314ZM400 -249L400 -235L405 -235L404 -249ZM508 -285L537 -287L536 -302L561 -304L560 -312L564 -312L566 -330L562 -355L534 -353L535 -327L507 -326L508 -308L507 -308ZM-508 453L-508 465L-495 465L-494 453ZM-482 457L-493 457L-493 464L-482 464ZM-492 469L-481 470L-481 478L-492 477ZM495 -109L495 -81L523 -88L530 -87L533 -108ZM437 -108L438 -96L453 -98L452 -110ZM456 -414L460 -367L493 -370L489 -417ZM487 -453L488 -433L494 -433L495 -429L511 -429L510 -433L510 -438L508 -442L506 -445L504 -447L502 -448L501 -449L499 -450L498 -451L494 -452L491 -453L490 -453L488 -453ZM513 -443L513 -430L527 -430ZM504 -378L505 -358L526 -359L525 -379ZM498 -402L499 -382L525 -382L524 -403ZM495 -273L492 -270L493 -261L505 -262L505 -265L507 -265L506 -274ZM496 -418L496 -407L523 -407L523 -418ZM381 -77L377 -53L380 -50L382 -50L380 -43L374 -51L371 -48L376 -40L376 -36L367 -34L368 -32L365 -31L366 -20L372 -21L372 -19L380 -22L380 -23L386 -25L385 -27L386 -27L387 -28L387 -28L388 -28L389 -29L390 -29L390 -30L391 -30L391 -31L392 -32L392 -33L392 -34L392 -34L392 -36L395 -36L400 -65L392 -67L392 -73L388 -74L388 -75ZM380 -123L385 -98L392 -100L387 -125ZM369 -166L370 -163L363 -160L367 -150L366 -150L369 -142L371 -142L375 -132L378 -134L378 -132L387 -136L386 -138L390 -139L378 -170ZM136 -121L138 -122L134 -127L132 -126L126 -134L126 -138L128 -138L128 -144L127 -144L128 -158L130 -157L130 -164L128 -164L128 -169L117 -170L116 -156L113 -156L112 -149L115 -149L114 -137L125 -136L111 -123L112 -136L99 -137L99 -140L93 -140L93 -137L78 -138L78 -125L82 -124L82 -123L87 -123L87 -124L101 -123L101 -122L106 -121L106 -123L107 -123L115 -113L114 -112L118 -106L119 -108L121 -105L138 -118ZM126 30L128 29L123 23L122 24L116 17L116 13L117 13L118 7L117 7L118 -7L119 -7L120 -13L118 -13L118 -18L106 -19L105 -5L103 -5L102 2L105 2L104 14L114 15L100 28L101 15L88 14L88 11L83 11L83 14L68 13L67 26L72 26L72 28L77 28L77 27L91 28L91 29L95 29L95 28L97 28L105 38L104 39L108 44L109 43L111 46L128 33ZM10 -142L5 -138L4 -139L0 -136L0 -135L-4 -132L8 -115L13 -118L14 -117L18 -120L17 -122L22 -125L26 -125L26 -124L31 -123L31 -124L45 -124L45 -122L50 -122L50 -123L57 -123L58 -136L43 -137L43 -140L37 -141L37 -138L22 -139L22 -126L10 -142L20 -141L20 -145L21 -145L21 -150L20 -150L20 -163L21 -163L22 -168L20 -168L21 -173L11 -173L10 -169L9 -169L9 -162L10 -162L10 -160L6 -160L6 -154L10 -154L10 -152L8 -152L8 -146L10 -146ZM4 -66L0 -62L-1 -64L-6 -60L-5 -59L-9 -56L3 -39L8 -43L9 -41L13 -44L12 -46L17 -50L21 -49L21 -48L26 -48L26 -49L40 -48L40 -47L44 -46L45 -48L52 -47L53 -61L38 -62L38 -64L32 -65L32 -62L17 -63L16 -50L5 -66L14 -66L15 -70L16 -70L16 -74L15 -74L15 -87L16 -87L16 -92L15 -92L16 -97L6 -98L5 -93L4 -93L4 -86L5 -86L5 -84L0 -84L0 -79L5 -78L5 -76L3 -76L3 -70L5 -70ZM116 -207L100 -208L100 -211L95 -212L94 -209L80 -210L79 -196L84 -196L84 -195L89 -194L89 -196L103 -195L103 -193L107 -193L107 -194L115 -194ZM62 -212L47 -213L47 -216L41 -216L41 -213L27 -214L26 -201L31 -200L31 -199L35 -199L35 -200L49 -199L49 -198L54 -198L54 -199L62 -198ZM129 -44L131 -45L126 -50L125 -49L119 -57L119 -61L120 -61L121 -67L120 -67L121 -80L122 -80L123 -87L121 -87L121 -92L109 -93L108 -78L106 -79L105 -72L108 -72L107 -60L118 -59L104 -46L104 -59L91 -60L92 -63L86 -63L86 -60L71 -61L70 -48L75 -47L75 -46L80 -46L80 -47L94 -46L94 -45L98 -44L98 -46L100 -46L108 -36L107 -35L111 -29L112 -30L114 -28L131 -41ZM-498 -320L-545 -324L-544 -334L-508 -331L-506 -362L-494 -361ZM-505 -412L-567 -416L-566 -427L-505 -423ZM338 -375L345 -385L352 -380L362 -394L358 -397L360 -400L351 -406L346 -399L331 -409L322 -396L331 -390L326 -383ZM375 -351L370 -379L378 -380L376 -392L389 -394L396 -355ZM389 -298L416 -298L416 -305L410 -305L410 -329L406 -329L406 -342L393 -342L393 -326L398 -326L399 -306L389 -306ZM423 -438L400 -440L403 -463L426 -461ZM275 -349L215 -353L218 -392L229 -391L227 -364L276 -360ZM234 -153L261 -151L262 -161L235 -163ZM187 -163L214 -161L215 -171L188 -173ZM225 -202L223 -175L233 -174L235 -201ZM217 -154L215 -127L225 -126L227 -153ZM188 8L186 46L196 46L199 9ZM324 40L286 39L286 50L324 50ZM199 66L283 72L283 60L199 54ZM200 -17L284 -12L285 -23L201 -29ZM400 85L445 89L446 78L401 74ZM425 20L452 22L453 11L426 9ZM401 52L403 25L392 25L390 52ZM-26 48L60 55L61 44L-25 38ZM-101 -34L-121 -58L-110 -67L-102 -59L-92 -67L-85 -58L-97 -48L-91 -42ZM-100 -79L-119 -104L-108 -113L-101 -104L-91 -112L-83 -103L-95 -94L-90 -87ZM-97 -128L-117 -152L-106 -161L-99 -153L-88 -161L-81 -152L-93 -142L-88 -136ZM-96 -176L-116 -200L-105 -210L-98 -201L-87 -209L-80 -200L-92 -191L-87 -184ZM-64 -210L-36 -210L-35 -221L-64 -221ZM-144 -216L-115 -216L-115 -227L-143 -227ZM-89 -308L-119 -310L-118 -321L-88 -319ZM-80 -389L-110 -391L-109 -401L-79 -400ZM-42 -388L-72 -389L-72 -400L-42 -398ZM-51 -306L-81 -308L-80 -319L-50 -317ZM49 -378L19 -380L20 -391L50 -389ZM87 -376L57 -378L58 -388L88 -387ZM44 -302L14 -304L15 -315L45 -313ZM81 -300L51 -302L51 -312L81 -311ZM162 -458L137 -459L138 -487L164 -486ZM133 -458L107 -460L109 -487L134 -486ZM-258 -454L-176 -449L-175 -461L-257 -466ZM-381 -476L-428 -479L-429 -464L-382 -461ZM294 216L326 219L327 209L295 206ZM242 209L262 233L286 213L279 206L264 219L250 202ZM169 284L190 308L213 288L206 280L191 294L177 277ZM248 278L269 301L292 281L285 274L270 287L256 271ZM169 332L197 366L220 347L214 340L199 352L177 326ZM242 346L262 370L284 352L278 345L264 356L250 340ZM-319 68L-320 85L-344 83L-345 87L-361 86L-359 65ZM-273 101L-270 75L-290 73L-294 116L-287 116L-285 100ZM-364 87L-398 83L-396 71L-363 74ZM-404 85L-402 62L-423 60L-424 84ZM-439 59L-462 58L-464 82L-441 84Z","sch":"M407 -156L486 -154L492 -159L485 -265L480 -269L373 -266L360 -262L356 -257L402 -160ZM-237 -278L-175 -274L-164 -418L-227 -421ZM390 -224L378 -224L378 -228L373 -227L373 -239L370 -238L369 -260L389 -261L390 -235L478 -237L479 -226L396 -224L399 -217L410 -217L412 -174L400 -174L399 -200L395 -199L385 -222L390 -222ZM393 -249L468 -251L467 -262L459 -262L459 -266L400 -264L400 -260L393 -260Z","dg":"M-324 -283L-242 -279L-232 -421L-246 -425L-329 -425Z","home":"M149 376L311 390L322 280L329 254L330 225L337 202L338 180L233 173L226 235L222 268L156 262L150 339Z"};
+const MKY = 111320, MKX = MKY*Math.cos(GEO0[0]*Math.PI/180);
 const ORDER = ['HOME','A1','A2','A3','B1','B2','DG'];
-const CB = { x:-110, y:0, w:480, h:540 };   // 그림 전체 범위
-// 실제 좌표(미터) ↔ 노선도 좌표 변환: 가장 가까운 구간을 찾아 진행 비율·옆으로 벗어난 거리를 옮김
-function segProj(pts, p){
-  let best = null;
-  for (let i = 0; i < pts.length - 1; i++){
-    const a = pts[i], b = pts[i+1], dx = b[0]-a[0], dy = b[1]-a[1], L2 = dx*dx + dy*dy || 1, L = Math.sqrt(L2);
-    let t = ((p[0]-a[0])*dx + (p[1]-a[1])*dy)/L2;
-    const first = i === 0, last = i === pts.length - 2;
-    const tc = Math.max(first ? -1 : 0, Math.min(last ? 2 : 1, t));
-    const qx = a[0] + dx*tc, qy = a[1] + dy*tc, d2 = (p[0]-qx)**2 + (p[1]-qy)**2;
-    const side = ((p[0]-a[0])*dy - (p[1]-a[1])*dx)/L;   // 옆으로 벗어난 거리(부호 포함)
-    if (!best || d2 < best.d2) best = { i, t:tc, side, d2, L };
+const toMap = ll => [(ll[1]-GEO0[1])*MKX, (GEO0[0]-ll[0])*MKY];
+const fromMap = q => [GEO0[0] - q[1]/MKY, GEO0[1] + q[0]/MKX];
+// 횡단보도를 실제 도로 위에 맞춤 (A = 명덕로, B = 들안로)
+const segs = d => d.split('M').filter(Boolean).map(w => w.split('L').map(p => p.split(' ').map(Number)));
+const MAJOR = { A:segs(MAPD.r1), B:segs(MAPD.r2) };
+function cross(id){
+  const p = toMap(posOf(id)), ways = MAJOR[id[0]];
+  if (!ways) return { c:p, n:[.71,.71], len:24 };   // 학교 앞 대각선
+  const hits = [];
+  for (const w of ways){
+    let best = null;
+    for (let i = 0; i < w.length - 1; i++){
+      const a = w[i], b = w[i+1], dx = b[0]-a[0], dy = b[1]-a[1], L2 = dx*dx + dy*dy || 1;
+      const t = Math.max(0, Math.min(1, ((p[0]-a[0])*dx + (p[1]-a[1])*dy)/L2));
+      const q = [a[0]+dx*t, a[1]+dy*t], d = Math.hypot(p[0]-q[0], p[1]-q[1]);
+      if (!best || d < best.d) best = { q, d, u:[dx/Math.sqrt(L2), dy/Math.sqrt(L2)] };
+    }
+    if (best && best.d < 60) hits.push(best);
   }
-  return best;
-}
-const realPts = () => ORDER.map(id => toXY(posOf(id)));
-const scPts = () => ORDER.map(id => SC[id]);
-function realToSc(ll){
-  const R = realPts(), S2 = scPts(), pr = segProj(R, toXY(ll));
-  const a = S2[pr.i], b = S2[pr.i+1], dx = b[0]-a[0], dy = b[1]-a[1], Ls = Math.hypot(dx, dy) || 1, k = Ls/pr.L;
-  const side = Math.max(-70, Math.min(70, pr.side*k));
-  return { p:[a[0] + dx*pr.t + dy/Ls*side, a[1] + dy*pr.t - dx/Ls*side], k };
-}
-function scToReal(q){
-  const R = realPts(), S2 = scPts(), pr = segProj(S2, q);
-  const a = R[pr.i], b = R[pr.i+1], dx = b[0]-a[0], dy = b[1]-a[1], L = Math.hypot(dx, dy) || 1, k = L/pr.L;
-  const side = pr.side*k;
-  return toLL([a[0] + dx*pr.t + dy/L*side, a[1] + dy*pr.t - dx/L*side]);
+  if (!hits.length) return { c:p, n:[0,1], len:24 };
+  hits.sort((a,b) => a.d - b.d);
+  const h = hits[0], n = [-h.u[1], h.u[0]];
+  const off = hits.map(x => (x.q[0]-h.q[0])*n[0] + (x.q[1]-h.q[1])*n[1]).filter(v => Math.abs(v) < 35);
+  const lo = Math.min(...off), hi = Math.max(...off), mid = (lo+hi)/2;
+  return { c:[h.q[0]+n[0]*mid, h.q[1]+n[1]*mid], n, len: hi-lo + (id[0] === 'A' ? 24 : 20) };
 }
 
 function initMap(){
   if (mapReady) return; mapReady = true;
-  svg = el('svg', { id:'svgmap', preserveAspectRatio:'xMidYMin meet' });
+  svg = el('svg', { id:'svgmap', preserveAspectRatio:'xMidYMid meet' });
   $('#map').appendChild(svg);
-  contentBox = CB;
-  el('rect', { x:-2000, y:-2000, width:5000, height:5000, fill:'#eef1f4' }, svg);
-  // 블록(건물 덩어리)
-  const blk = (x,y,w,h) => el('rect', { x, y, width:w, height:h, rx:10, fill:'#e2e7ec' }, svg);
-  blk(100,-400,1000,690); blk(-1000,-400,1028,1500); blk(100,370,1000,1000); blk(-1000,370,1028,1000);
-  // 도로
-  const roadY = 330, roadX = 60;
-  el('rect', { x:-2000, y:roadY-22, width:5000, height:44, fill:'#cfd5dd' }, svg);
-  el('rect', { x:roadX-22, y:-2000, width:44, height:5000, fill:'#cfd5dd' }, svg);
-  el('line', { x1:-2000, y1:roadY, x2:3000, y2:roadY, stroke:'#fff', 'stroke-width':2, 'stroke-dasharray':'10 10' }, svg);
-  el('line', { x1:roadX, y1:-2000, x2:roadX, y2:3000, stroke:'#fff', 'stroke-width':2, 'stroke-dasharray':'10 10' }, svg);
-  // 지브라
-  ['A1','A2','A3'].forEach(id => { const [x] = SC[id]; for (let i = 0; i < 6; i++) el('rect', { x:x-14+i*5, y:roadY-20, width:3, height:40, fill:'#fff' }, svg); });
-  ['B1','B2','DG'].forEach(id => { const [, y] = SC[id]; for (let i = 0; i < 6; i++) el('rect', { x:roadX-20, y:y-14+i*5, width:40, height:3, fill:'#fff' }, svg); });
-  // 집·학교 건물
-  el('rect', { x:290, y:440, width:60, height:70, rx:8, fill:'#cbd5e1' }, svg);
-  el('rect', { x:100, y:20, width:150, height:90, rx:10, fill:'#dbeafe' }, svg);
-  const st = el('text', { x:175, y:72, 'text-anchor':'middle', 'font-size':18, 'font-weight':800, fill:'#1e40af' }, svg); st.textContent = '대구동중학교';
-  // 걷는 길
-  const path = [...scPts(), [100, 80]];
-  routeEl = el('polyline', { points: path.map(p => p.join(',')).join(' '), fill:'none', stroke:'#4f46e5', 'stroke-width':4, 'stroke-linecap':'round', 'stroke-linejoin':'round', 'stroke-dasharray':'1 9', opacity:.8 }, svg);
+  el('rect', { x:-3000, y:-3000, width:6000, height:6000, fill:'#f2f3f5' }, svg);
+  el('path', { d:MAPD.sch, fill:'#e3ecf7' }, svg);
+  el('path', { d:MAPD.dg, fill:'#cfe0fb', stroke:'#8fb3ee', 'stroke-width':1.5 }, svg);
+  if (MAPD.home) el('path', { d:MAPD.home, fill:'#e8e4f3' }, svg);
+  el('path', { d:MAPD.bld, fill:'#dfe2e7' }, svg);
+  const road = (d, w, color) => el('path', { d, fill:'none', stroke:color, 'stroke-width':w, 'stroke-linecap':'round', 'stroke-linejoin':'round' }, svg);
+  road(MAPD.r4, 8, '#d5d9df'); road(MAPD.r4, 5.5, '#fff');
+  road(MAPD.r3, 13, '#cfd4db'); road(MAPD.r2, 19, '#c8ced7'); road(MAPD.r1, 25, '#c8ced7');
+  road(MAPD.r3, 10, '#fff'); road(MAPD.r2, 16, '#fff'); road(MAPD.r1, 22, '#fff');
+  // 걷는 길 · 횡단보도
+  routeEl = el('polyline', { fill:'none', stroke:'#4f46e5', 'stroke-linecap':'round', 'stroke-linejoin':'round', opacity:.75 }, svg);
+  const zebra = {};
+  ORDER.slice(1).forEach(id => zebra[id] = el('line', { stroke:'#64748b', 'stroke-width':13, 'stroke-dasharray':'2.6 2.6' }, svg));
+  // 이름 글씨
+  labels = [['대구동중학교', ...toMap([35.85780,128.61590]), '#1e40af', 0], ['명덕로', ...toMap([35.85392,128.62190]), '#64748b', 5], ['들안로', ...toMap([35.85650,128.61735]), '#64748b', -85]]
+    .map(([text, x, y, color, rot]) => { const t = el('text', { 'text-anchor':'middle', 'font-weight':800, fill:color, stroke:'#fff', 'stroke-width':3, 'paint-order':'stroke' }, svg); t.textContent = text; return { t, x, y, rot }; });
   // 내 위치
   rawEl = el('circle', { r:4, fill:'#94a3b8', display:'none' }, svg);
   meG = el('g', { display:'none' }, svg);
   el('circle', { class:'acc', r:10, fill:'#3b82f6', 'fill-opacity':.16, stroke:'#2563eb', 'stroke-width':1 }, meG);
   el('circle', { class:'dot2', r:8, fill:'#2563eb', stroke:'#fff', 'stroke-width':3 }, meG);
   // 표시(횡단보도 점 + 이름표)
-  const LABEL = { A1:[0,46], A2:[0,-46], A3:[0,46], B1:[-68,0], B2:[-68,0], DG:[-68,0], HOME:[0,0] };
   ORDER.forEach(id => {
-    const [x, y] = SC[id], [ox, oy] = LABEL[id];
     const g = el('g', { class:'smk ' + (id === 'HOME' ? 'home' : ''), 'data-id':id }, svg);
+    let line = null, node = null;
     if (id !== 'HOME'){
-      el('line', { x1:x, y1:y, x2:x+ox, y2:y+oy, stroke:'#94a3b8', 'stroke-width':1.5 }, g);
-      el('circle', { class:'node', cx:x, cy:y, r:7 }, g);
+      line = el('line', { stroke:'#64748b' }, g);
+      node = el('circle', { class:'node' }, g);
     }
-    const lg = el('g', { transform:`translate(${x+ox},${y+oy})` }, g);
-    el('rect', id === 'HOME' ? { x:-36, y:-15, width:72, height:30, rx:15 } : { x:-44, y:-15, width:88, height:30, rx:15 }, lg);
-    const ic = id === 'HOME' ? null : el('use', { href:'#ped-unk', x:-40, y:-11, width:22, height:22, color:'#94a3b8' }, lg);
-    const t = el('text', { x: id === 'HOME' ? 0 : 10, y:5.5, 'text-anchor':'middle' }, lg); t.textContent = id === 'HOME' ? '집' : id;
-    mkG[id] = { g, t, lg, ic, base:[x+ox, y+oy] };
+    const lg = el('g', {}, g);
+    el('rect', id === 'HOME' ? { x:-22, y:-13, width:44, height:26, rx:13 } : { x:-38, y:-13, width:76, height:26, rx:13 }, lg);
+    const ic = id === 'HOME' ? null : el('use', { href:'#ped-unk', x:-34, y:-10, width:20, height:20, color:'#94a3b8' }, lg);
+    const t = el('text', { x: id === 'HOME' ? 0 : 9, y:4.5, 'text-anchor':'middle' }, lg); t.textContent = id === 'HOME' ? '집' : id;
+    mkG[id] = { g, t, lg, ic, line, node, zebra: zebra[id] };
   });
   svg.addEventListener('click', e => {
     const g = e.target.closest('.smk');
@@ -986,7 +985,7 @@ function initMap(){
     if (pickMode){
       pickMode = false; updateModeBar();
       if (!rawPos){ toast('아직 GPS 위치를 못 받았어요'); return; }
-      setGeoOffset(scToReal(svgPt(e)), '지도에서 직접 찍은 위치');
+      setGeoOffset(fromMap(svgPt(e)), '지도에서 직접 찍은 위치');
     }
   });
   buildMapCard(); buildList(); updateModeBar();
@@ -995,21 +994,42 @@ function initMap(){
   new ResizeObserver(layoutMap).observe($('#mapList'));
 }
 function svgPt(e){ const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse()); return [q.x, q.y]; }
-// 아래 카드에 가리지 않도록 카드 위 공간에 맞춤
+// 아래 카드에 가리지 않도록 카드 위 공간에 모든 지점을 맞춤
 function layoutMap(){
   if (!svg) return;
   const box = $('#map').getBoundingClientRect();
   const card = (listOpen ? $('#mapList') : $('#mapCard')).getBoundingClientRect();
   const W = box.width, Hh = box.height; if (!W || !Hh) return;
-  const top = 8, avail = Math.max(160, card.top - box.top - 10 - top);
-  const scale = Math.min((W - 120) / CB.w, avail / CB.h);   // 오른쪽 버튼 자리 비움
-  const vw = W / scale, vh = Hh / scale;
-  const vx = CB.x - (W - 110 - CB.w*scale)/2/scale, vy = CB.y - top/scale - (avail - CB.h*scale)/2/scale;
-  svg.setAttribute('viewBox', `${vx} ${vy} ${vw} ${vh}`);
-  mkScale = Math.min(1.6, Math.max(0.75, 1/scale)); drawPositions(); applyPos();
+  const pts = ORDER.map(id => toMap(posOf(id))), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const L = 54, R = 56, top = 76, avail = Math.max(120, card.top - box.top - 40 - top);
+  const scale = Math.min((W - L - R) / (x1 - x0), avail / (y1 - y0));
+  const vx = (x0+x1)/2 - (L + (W-L-R)/2)/scale, vy = (y0+y1)/2 - (top + avail/2)/scale;
+  svg.setAttribute('viewBox', `${vx} ${vy} ${W/scale} ${Hh/scale}`);
+  mkScale = 1/scale; drawPositions(); applyPos();
 }
+// 이름표가 점에서 떨어지는 방향(화면 px)
+const LABEL = { HOME:[0,0], A1:[14,34], A2:[0,36], A3:[-50,4], B1:[48,-6], B2:[-50,0], DG:[50,6] };
 function drawPositions(){
-  ORDER.forEach(id => { const m = mkG[id]; if (m) m.lg.setAttribute('transform', `translate(${m.base[0]},${m.base[1]}) scale(${mkScale})`); });
+  if (!mapReady) return;
+  const k = mkScale, at = {};
+  ORDER.forEach(id => {
+    const m = mkG[id];
+    let c = toMap(posOf(id));
+    if (id !== 'HOME'){
+      const x = cross(id); c = x.c;
+      const set = (e, o) => { for (const a in o) e.setAttribute(a, o[a]); };
+      set(m.zebra, { x1:c[0]-x.n[0]*x.len/2, y1:c[1]-x.n[1]*x.len/2, x2:c[0]+x.n[0]*x.len/2, y2:c[1]+x.n[1]*x.len/2 });
+      set(m.line, { x1:c[0], y1:c[1], x2:c[0]+LABEL[id][0]*k, y2:c[1]+LABEL[id][1]*k, 'stroke-width':1.3*k });
+      set(m.node, { cx:c[0], cy:c[1], r:5.5*k, 'stroke-width':2.8*k });
+    }
+    at[id] = c;
+    m.lg.setAttribute('transform', `translate(${c[0]+LABEL[id][0]*k},${c[1]+LABEL[id][1]*k}) scale(${k})`);
+  });
+  const school = toMap([35.85762,128.61600]);
+  routeEl.setAttribute('points', [...ORDER.map(id => at[id]), school].map(p => p.join(',')).join(' '));
+  routeEl.setAttribute('stroke-width', 3.5*k); routeEl.setAttribute('stroke-dasharray', `${k} ${7*k}`);
+  labels.forEach(l => { l.t.setAttribute('transform', `translate(${l.x},${l.y}) rotate(${l.rot}) scale(${k})`); l.t.setAttribute('font-size', 12); });
 }
 function selectCross(id){ selected = id; buildMapCard(); tick(); }
 
@@ -1032,8 +1052,8 @@ function buildMapCard(){
       </div>
     </div>
     <div class="btns">
-      <button class="btn on" data-act="on" data-id="${c.id}">${ico('go')}초록 켜짐</button>
-      <button class="btn off" data-act="off" data-id="${c.id}">${ico('stop')}초록 꺼짐</button>
+      <button class="btn on" aria-label="초록 켜짐" data-act="on" data-id="${c.id}">${ico('go','btnic')}</button>
+      <button class="btn off" aria-label="초록 꺼짐" data-act="off" data-id="${c.id}">${ico('stop','btnic')}</button>
     </div>
     <div class="btns mt8">
       <button class="btn sm" data-geo="here" data-id="${c.id}">나 지금 ${c.id}에 서 있어요</button>
@@ -1051,7 +1071,7 @@ $('#mapCard').addEventListener('click', e => {
     setGeoOffset(posOf(id), `${id}에 서 있음`);
   } else if (g.dataset.geo === 'move'){
     if (!lastPos){ toast('아직 내 위치를 못 받았어요'); return; }
-    setPos(id, lastPos); applyPos(); toast(`${id} 실제 위치를 지금 내 위치로 저장했어요`); tick();
+    setPos(id, lastPos); drawPositions(); applyPos(); toast(`${id} 실제 위치를 지금 내 위치로 저장했어요`); tick();
   }
 });
 
@@ -1089,7 +1109,7 @@ $('#modeBar').addEventListener('click', e => {
   else if (k === 'editdone'){ setEdit(false); return; }
   else if (k === 'resetpos'){
     if (!confirm('옮긴 횡단보도·집 위치를 모두 원래대로 돌릴까요?')) return;
-    delete S.pos; save(); applyPos(); toast('위치를 원래대로 돌렸어요');
+    delete S.pos; save(); drawPositions(); applyPos(); toast('위치를 원래대로 돌렸어요');
   }
   else if (k === 'offclear'){ delete S.geoOff; save(); applyPos(); toast('위치 보정을 해제했어요'); }
   updateModeBar();
@@ -1143,6 +1163,7 @@ function updateMap(t){
 }
 
 /* ===== 내 위치: 흔들림 줄이기 + 보정 ===== */
+$('#geoMsg').addEventListener('click', () => $('#geoMsg').classList.add('hidden'));
 function geoMsg(text){ const g = $('#geoMsg'); if (!text){ g.classList.add('hidden'); return; } g.textContent = text; g.classList.remove('hidden'); }
 function startGeo(){
   if (watchId != null) return;
@@ -1169,10 +1190,10 @@ function applyPos(){
   const o = geoOff();
   lastPos = o ? [rawPos[0] + o.dlat, rawPos[1] + o.dlng] : rawPos;
   if (!mapReady) return;
-  const m = realToSc(lastPos), p = m.p, r = realToSc(rawPos).p;
+  const p = toMap(lastPos), r = toMap(rawPos);
   meG.setAttribute('display', ''); meG.setAttribute('transform', `translate(${p[0]},${p[1]})`);
-  meG.querySelector('.dot2').setAttribute('r', 8*mkScale); meG.querySelector('.dot2').setAttribute('stroke-width', 3*mkScale);
-  meG.querySelector('.acc').setAttribute('r', Math.min(rawAcc*m.k, 80));
+  rawEl.setAttribute('r', 4*mkScale); meG.querySelector('.dot2').setAttribute('r', 8*mkScale); meG.querySelector('.dot2').setAttribute('stroke-width', 3*mkScale);
+  meG.querySelector('.acc').setAttribute('r', Math.min(rawAcc, 120));
   rawEl.setAttribute('display', o ? '' : 'none'); rawEl.setAttribute('cx', r[0]); rawEl.setAttribute('cy', r[1]);
   const away = Math.min(...ORDER.map(id => distM(lastPos, posOf(id))));
   if (away > 250) geoMsg(`지금 등굣길에서 떨어져 있어요 (가장 가까운 지점까지 약 ${Math.round(away)}m)`);
@@ -1221,6 +1242,8 @@ function tick(){
 // 화면 확대 막기: 두 손가락 확대 (두 번 탭 확대는 CSS touch-action 으로 막음)
 ['gesturestart','gesturechange','gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive:false }));
 document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive:false });
+document.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive:false });
+document.addEventListener('dblclick', e => e.preventDefault(), { passive:false });
 function netBadge(){ $('#offBadge').classList.toggle('hidden', navigator.onLine); }
 window.addEventListener('online', netBadge); window.addEventListener('offline', netBadge); netBadge();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
