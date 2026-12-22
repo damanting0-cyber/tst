@@ -224,9 +224,20 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
   .big{font-size:38px}
 }
 .card button{word-break:keep-all}
+.sig{display:inline-block;width:18px;height:18px;vertical-align:-4px;margin-right:3px;color:#94a3b8;flex:none}
+.sig.sg-go{color:#22c55e} .sig.sg-stop{color:#ff4d4d}
+.sig.lg{width:36px;height:36px;vertical-align:-3px;margin-right:8px}
+.blink{animation:blink 1s steps(2,start) infinite} @keyframes blink{50%{opacity:.35}}
+.maplist .at .sig{margin-right:5px}
+.btn .sig{margin-right:5px}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="ped-go" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#0f172a"/><circle cx="13.2" cy="4.8" r="2.3" fill="currentColor"/><path d="M12.6 8.4 11 13.4l3 2.6 1 4.4M11 13.4l-1.6 3.8-2.2 2.4M12.4 8.8 9.2 10.4l-1 2.8M12.8 9.2l1.8 2.8 2.8.8" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="ped-stop" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#0f172a"/><circle cx="12" cy="4.8" r="2.3" fill="currentColor"/><rect x="9.4" y="8" width="5.2" height="7" rx="1.2" fill="currentColor"/><path d="M8 9.2v5.4M16 9.2v5.4M10.7 15v5.4M13.3 15v5.4" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></symbol>
+  <symbol id="ped-unk" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#0f172a"/><path d="M8.8 9a3.2 3.2 0 1 1 4.6 2.9c-1 .5-1.4 1.1-1.4 2.3" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><circle cx="12" cy="18.2" r="1.5" fill="currentColor"/></symbol>
+</svg>
 <header>
   <div class="top">
     <div class="title">등굣길 신호등<small>집 → 대구동중</small></div>
@@ -245,7 +256,7 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
     <p class="lead"><b>지금 횡단보도 신호</b>가 초록인지, 몇 초 남았는지 보여줘요.</p>
     <div id="guide" class="guide hidden">
       <b>처음이라면 이렇게 하세요</b>
-      <ol><li>횡단보도 카드를 눌러요.</li><li>초록불이 <em>켜지는 순간</em> [지금 초록 켜짐]을 눌러요.</li><li><em>꺼지는 순간</em> [지금 초록 꺼짐]을 눌러요.</li></ol>
+      <ol><li>횡단보도 카드를 눌러요.</li><li>초록불이 <em>켜지는 순간</em> [초록 켜짐]을 눌러요.</li><li><em>꺼지는 순간</em> [초록 꺼짐]을 눌러요.</li></ol>
       한 번 재 두면 다음 신호를 자동으로 계산해요.
     </div>
     <div id="status" class="status hidden"></div>
@@ -304,7 +315,7 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
       <button id="btnEdit">위치 편집</button>
     </div>
     <div class="topstack">
-      <div class="legend">숫자 = 남은 초 · <i class="lg"></i>초록 <i class="lr"></i>빨강 <i class="lu"></i>미측정<br>횡단보도를 누르면 아래에 자세히</div>
+      <div class="legend">숫자 = 남은 초<br><svg class="sig sg-go"><use href="#ped-go"/></svg>초록 <svg class="sig sg-stop"><use href="#ped-stop"/></svg>빨강 <svg class="sig sg-unk"><use href="#ped-unk"/></svg>미측정<br>누르면 아래에 자세히</div>
       <div id="geoMsg" class="geomsg hidden"></div>
       <div id="modeBar" class="modebar hidden"></div>
     </div>
@@ -383,6 +394,9 @@ const mod = (a, n) => ((a % n) + n) % n;
 const wrap = x => mod(x + CYCLE/2, CYCLE) - CYCLE/2;   // -100.5 ~ +100.5 초
 const $ = s => document.querySelector(s);
 // 내용이 바뀔 때만 다시 그림 (버튼이 누르는 도중에 교체되지 않게)
+function ico(kind, more){ return `<svg class="sig sg-${kind}${more ? ' ' + more : ''}" role="img" aria-label="${kind === 'go' ? '초록불' : kind === 'stop' ? '빨간불' : '미측정'}"><use href="#ped-${kind}"/></svg>`; }
+function kindOf(s){ return !s.known ? 'unk' : s.green ? 'go' : 'stop'; }
+function vico(v){ return ico(kindOf(v.s), 'lg' + (v.cls === 'warn' && v.s.green ? ' blink' : '')); }
 function setHTML(el, h){ if (el._h !== h){ el._h = h; el.innerHTML = h; } }
 function nowSod(){ const d = new Date(); return d.getHours()*3600 + d.getMinutes()*60 + d.getSeconds(); }
 function pad(n){ return String(n).padStart(2,'0'); }
@@ -526,7 +540,7 @@ function press(id, t){
   } else if (pred != null){
     msg = `${id} ${t === 'on' ? '켜짐' : '꺼짐'} 기록 · 예측보다 ${Math.abs(pred).toFixed(1)}초 ${pred >= 0 ? '늦게' : '빨리'} 바뀜`;
   } else if (after.green == null){
-    msg = t === 'on' ? '켜짐 기록! 꺼지는 순간 [지금 초록 꺼짐]을 누르세요' : '꺼짐 기록! 켜지는 순간 [지금 초록 켜짐]을 누르세요';
+    msg = t === 'on' ? '켜짐 기록! 꺼지는 순간 [초록 꺼짐]을 누르세요' : '꺼짐 기록! 켜지는 순간 [초록 켜짐]을 누르세요';
   } else msg = inWin({ sod }) ? `${id} 첫 기록 완료 — 이제 기록 기준으로 계산해요` : `${id} 이 시간대 첫 기록 — 이제 이 시간대는 이 기록으로 계산해요`;
   toast(msg); renderHist(id); tick();
 }
@@ -557,7 +571,7 @@ cardsEl.innerHTML = DEF.map(c => `
       </div>
       <div class="cr">
         <div class="st" data-r="st"></div>
-        <div class="big num" data-r="big"></div>
+        <div><span data-r="ic"></span><span class="big num" data-r="big"></span></div>
         <div class="sub num" data-r="sub"></div>
       </div>
     </div>
@@ -565,8 +579,8 @@ cardsEl.innerHTML = DEF.map(c => `
     <div class="cal hidden">
       <div class="note">신호가 바뀌는 순간 눌러 주세요. 누를 때마다 기록이 쌓이고, 쌓인 기록의 평균으로 계산해요. 켜짐 → 꺼짐을 이어서 누르면 초록 길이도 재요. 잘못 누른 건 아래 내역에서 ×로 지우면 돼요(그 줄의 켜짐·꺼짐이 함께 지워져요).</div>
       <div class="btns">
-        <button class="btn on" data-act="on" data-id="${c.id}">지금 초록 켜짐</button>
-        <button class="btn off" data-act="off" data-id="${c.id}">지금 초록 꺼짐</button>
+        <button class="btn on" data-act="on" data-id="${c.id}">${ico('go')}초록 켜짐</button>
+        <button class="btn off" data-act="off" data-id="${c.id}">${ico('stop')}초록 꺼짐</button>
         <button class="btn" data-act="reset" data-id="${c.id}" style="flex:.6">초기화</button>
       </div>
       <div class="hist" data-hist="${c.id}"></div>
@@ -629,7 +643,7 @@ function updateCards(t){
   for (const c of DEF){
     const r = cardRefs[c.id], v = view(c, t);
     r.el.className = 'card ' + v.cls;
-    r.st.textContent = v.label;
+    r.st.textContent = v.label; setHTML(r.ic, vico(v));
     r.big.textContent = v.big;
     r.sub.textContent = v.sub;
     r.meta.textContent = metaText(c, t);
@@ -642,7 +656,7 @@ function updateCards(t){
   if (S.log.length){
     const green = known.filter(c => sig(c, t).green).map(c => c.id);
     setHTML(st, known.length
-      ? `측정된 곳 <b>${known.length}/6</b> · 지금 초록 <b>${green.length ? green.join(', ') : '없음'}</b>`
+      ? `측정된 곳 <b>${known.length}/6</b> · ${ico('go')}지금 초록 <b>${green.length ? green.join(', ') : '없음'}</b>`
       : '이 시간대에 계산할 수 있는 곳이 아직 없어요. 켜짐 → 꺼짐을 눌러 주세요.');
   }
   const hint = $('#hint');
@@ -803,14 +817,14 @@ function updatePlan(t){
     h += `<div class="seg num">걷기 ${dur(r.w)}</div>`;
     let dotc = '', badge, t1;
     if (!r.use){
-      const st = !r.s.known ? '미측정' : r.s.green ? `초록 ${r.s.remain}초` : `빨강 ${r.s.remain}초`;
+      const st = ico(kindOf(r.s)) + (!r.s.known ? '미측정' : r.s.green ? `초록 ${r.s.remain}초` : `빨강 ${r.s.remain}초`);
       badge = `<span class="badge u num">안 건넘 · 그때 ${st}</span>`; t1 = `${r.c.id} 지나감`;
     } else {
       t1 = `${r.c.id} 건너기`;
-      if (!r.s.known){ badge = `<span class="badge u">미측정 · 대기 모름</span>`; }
-      else if (r.s.green && r.wait){ dotc = 'r'; badge = `<span class="badge r num">초록 ${r.s.remain}초뿐 · 다음 초록까지 대기 ${r.wait}초</span>`; }
-      else if (r.s.green){ dotc = 'g'; badge = r.s.remain <= 5 ? `<span class="badge w num">초록 ${r.s.remain}초 남음 · 아슬아슬</span>` : `<span class="badge g num">초록 · ${r.s.remain}초 남음</span>`; }
-      else { dotc = 'r'; badge = `<span class="badge r num">대기 ${r.wait}초</span>`; }
+      if (!r.s.known){ badge = `<span class="badge u">${ico('unk')}미측정 · 대기 모름</span>`; }
+      else if (r.s.green && r.wait){ dotc = 'r'; badge = `<span class="badge r num">${ico('go','blink')}초록 ${r.s.remain}초뿐 · 다음 초록까지 대기 ${r.wait}초</span>`; }
+      else if (r.s.green){ dotc = 'g'; badge = r.s.remain <= 5 ? `<span class="badge w num">${ico('go','blink')}초록 ${r.s.remain}초 남음 · 아슬아슬</span>` : `<span class="badge g num">${ico('go')}초록 · ${r.s.remain}초 남음</span>`; }
+      else { dotc = 'r'; badge = `<span class="badge r num">${ico('stop')}대기 ${r.wait}초</span>`; }
     }
     h += `<div class="stop${r.use ? '' : ' skip'}"><div class="dot ${dotc}">${r.c.id}</div><div class="info"><div class="t1">${t1}</div><div class="t2">${r.c.name}</div></div><div class="rt"><div class="at num">${fmt(r.arrive)}</div>${badge}</div></div>`;
   });
@@ -961,9 +975,10 @@ function initMap(){
       el('circle', { class:'node', cx:x, cy:y, r:7 }, g);
     }
     const lg = el('g', { transform:`translate(${x+ox},${y+oy})` }, g);
-    el('rect', { x:-36, y:-15, width:72, height:30, rx:15 }, lg);
-    const t = el('text', { x:0, y:5.5, 'text-anchor':'middle' }, lg); t.textContent = id === 'HOME' ? '집' : id;
-    mkG[id] = { g, t, lg, base:[x+ox, y+oy] };
+    el('rect', id === 'HOME' ? { x:-36, y:-15, width:72, height:30, rx:15 } : { x:-44, y:-15, width:88, height:30, rx:15 }, lg);
+    const ic = id === 'HOME' ? null : el('use', { href:'#ped-unk', x:-40, y:-11, width:22, height:22, color:'#94a3b8' }, lg);
+    const t = el('text', { x: id === 'HOME' ? 0 : 10, y:5.5, 'text-anchor':'middle' }, lg); t.textContent = id === 'HOME' ? '집' : id;
+    mkG[id] = { g, t, lg, ic, base:[x+ox, y+oy] };
   });
   svg.addEventListener('click', e => {
     const g = e.target.closest('.smk');
@@ -1012,13 +1027,13 @@ function buildMapCard(){
       </div>
       <div class="cr">
         <div class="st" data-r="st"></div>
-        <div class="big num" data-r="big"></div>
+        <div><span data-r="ic"></span><span class="big num" data-r="big"></span></div>
         <div class="sub num" data-r="sub"></div>
       </div>
     </div>
     <div class="btns">
-      <button class="btn on" data-act="on" data-id="${c.id}">지금 초록 켜짐</button>
-      <button class="btn off" data-act="off" data-id="${c.id}">지금 초록 꺼짐</button>
+      <button class="btn on" data-act="on" data-id="${c.id}">${ico('go')}초록 켜짐</button>
+      <button class="btn off" data-act="off" data-id="${c.id}">${ico('stop')}초록 꺼짐</button>
     </div>
     <div class="btns mt8">
       <button class="btn sm" data-geo="here" data-id="${c.id}">나 지금 ${c.id}에 서 있어요</button>
@@ -1100,11 +1115,14 @@ function updateMap(t){
     const v = view(c, t), m = mkG[c.id];
     m.g.setAttribute('class', 'smk ' + (v.cls === 'unk' ? 'unk' : v.cls) + (c.id === selected ? ' sel' : ''));
     m.t.textContent = `${c.id} ${v.short}`;
+    const k = kindOf(v.s);
+    m.ic.setAttribute('href', '#ped-' + k); m.ic.setAttribute('color', k === 'go' ? '#22c55e' : k === 'stop' ? '#ff4d4d' : '#94a3b8');
+    m.ic.classList.toggle('blink', v.cls === 'warn' && v.s.green);
   }
   const c = byId[selected], v = view(c, t);
   if (mcRefs.el && !listOpen){
     mcRefs.el.className = 'mapcard ' + v.cls;
-    mcRefs.st.textContent = v.label; mcRefs.big.textContent = v.big; mcRefs.sub.textContent = v.sub;
+    mcRefs.st.textContent = v.label; setHTML(mcRefs.ic, vico(v)); mcRefs.big.textContent = v.big; mcRefs.sub.textContent = v.sub;
     mcRefs.meta.textContent = metaText(c, t);
     const d = distTo(c.id);
     mcRefs.dist.textContent = d != null ? `내 위치에서 약 ${d}m` : '';
@@ -1116,7 +1134,7 @@ function updateMap(t){
       const x = byId[li.dataset.li], vv = view(x, t), d = distTo(x.id);
       li.className = 'li' + (x.id === near ? ' near' : '') + (x.id === selected ? ' sel' : '');
       li.querySelector('[data-r=dot]').className = 'dot ' + (vv.cls === 'g' ? 'g' : vv.cls === 'r' ? 'r' : vv.cls === 'warn' ? 'w' : '');
-      li.querySelector('[data-r=at]').textContent = vv.label + ' ' + (vv.big === '—' ? '' : vv.big);
+      setHTML(li.querySelector('[data-r=at]'), ico(kindOf(vv.s)) + vv.label + ' ' + (vv.big === '—' ? '' : vv.big));
       li.querySelector('[data-r=t2]').textContent = vv.sub;
       li.querySelector('[data-r=dist]').textContent = d != null ? (x.id === near ? '가장 가까움 · ' : '') + d + 'm' : '';
     });

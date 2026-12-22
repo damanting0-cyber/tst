@@ -1,5 +1,5 @@
 /* 등굣길 신호등 — 오프라인용 서비스 워커 */
-const VER = 'school-v8';
+const VER = 'school-v9';
 const CORE = [
   './',
   './index.html',
