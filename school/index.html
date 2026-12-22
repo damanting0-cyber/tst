@@ -152,13 +152,18 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 
 .hist{margin-top:12px;max-height:240px;overflow:auto;border-top:1px solid #eef0f3}
 .hsum{font-size:12px;color:#334155;margin:10px 0 4px;font-weight:700}
-.hr{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #f1f3f5;font-size:13px}
-.hr .tm{flex:1;color:#334155}
-.hr .ty{font-weight:800;font-size:12px;padding:1px 7px;border-radius:999px}
-.hr .ty.on{background:var(--gbg);color:var(--g)} .hr .ty.off{background:#e2e8f0;color:#334155}
-.hr .res{width:70px;text-align:right;font-weight:700;color:#475569}
+.hr{display:flex;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid #f1f3f5;font-size:13px;white-space:nowrap}
+.hr .day{width:36px;flex:none;color:var(--mute)}
+.hr .tm{flex:1;color:#94a3b8}
+.hr .tm b.on{color:var(--g)} .hr .tm b.off{color:#334155}
+.hr .tm i{font-style:normal;font-size:12px}
+.hr .len{width:34px;flex:none;text-align:right;font-weight:700}
+.hr .res{width:46px;flex:none;text-align:right;font-size:12px;font-weight:700;color:#475569}
+.hr .x{width:28px;height:28px;flex:none}
+.hr button{border:0;background:#f1f5f9;color:#64748b;border-radius:8px;font-size:15px}
 .hr.out{opacity:.45} .hr.out .res{color:var(--r)}
-.hr button{border:0;background:#f1f5f9;color:#64748b;border-radius:8px;width:28px;height:28px;font-size:15px}
+.hr.hhead{font-size:11px;font-weight:700;color:var(--mute);padding:4px 0}
+.hr.hhead .x{height:auto}
 .hempty{font-size:12px;color:var(--mute);padding:8px 0}
 .foot .btns{max-width:420px;margin:0 auto 10px}
 .mapbtns button.on{background:var(--ink);color:#fff}
@@ -218,6 +223,7 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 @media (min-width:700px){
   .big{font-size:38px}
 }
+.card button{word-break:keep-all}
 </style>
 </head>
 <body>
@@ -524,9 +530,11 @@ function press(id, t){
   } else msg = inWin({ sod }) ? `${id} 첫 기록 완료 — 이제 기록 기준으로 계산해요` : `${id} 이 시간대 첫 기록 — 이제 이 시간대는 이 기록으로 계산해요`;
   toast(msg); renderHist(id); tick();
 }
-function delRec(ms){
-  const r = S.log.find(x => x.ms === ms); if (!r) return;
-  S.log = S.log.filter(x => x !== r); save(); toast('기록 1개를 지웠어요'); renderHist(r.id); tick();
+function delRec(id, list){
+  const n = S.log.length;
+  S.log = S.log.filter(x => !(x.id === id && list.includes(x.ms)));
+  if (S.log.length === n) return;
+  save(); toast('기록을 지웠어요'); renderHist(id); tick();
 }
 function resetOne(id){
   const n = S.log.filter(r => r.id === id).length;
@@ -555,7 +563,7 @@ cardsEl.innerHTML = DEF.map(c => `
     </div>
     <div class="bar"><i data-r="bar"></i></div>
     <div class="cal hidden">
-      <div class="note">신호가 바뀌는 순간 눌러 주세요. 누를 때마다 기록이 쌓이고, 쌓인 기록의 평균으로 계산해요. 켜짐 → 꺼짐을 이어서 누르면 초록 길이도 재요. 잘못 누른 건 아래 내역에서 ×로 지우면 돼요.</div>
+      <div class="note">신호가 바뀌는 순간 눌러 주세요. 누를 때마다 기록이 쌓이고, 쌓인 기록의 평균으로 계산해요. 켜짐 → 꺼짐을 이어서 누르면 초록 길이도 재요. 잘못 누른 건 아래 내역에서 ×로 지우면 돼요(그 줄의 켜짐·꺼짐이 함께 지워져요).</div>
       <div class="btns">
         <button class="btn on" data-act="on" data-id="${c.id}">지금 초록 켜짐</button>
         <button class="btn off" data-act="off" data-id="${c.id}">지금 초록 꺼짐</button>
@@ -572,7 +580,7 @@ cardsEl.querySelectorAll('.card').forEach(el => {
 });
 cardsEl.addEventListener('click', e => {
   const d = e.target.closest('[data-del]');
-  if (d){ delRec(+d.dataset.del); return; }
+  if (d){ delRec(d.closest('.card').dataset.id, d.dataset.del.split(',').map(Number)); return; }
   const b = e.target.closest('[data-act]');
   if (b){ act(b.dataset.act, b.dataset.id); return; }
   const m = e.target.closest('.cmain');
@@ -582,19 +590,38 @@ cardsEl.addEventListener('click', e => {
     if (!closed) renderHist(m.parentElement.dataset.id);
   }
 });
+// 켜짐과 바로 다음 꺼짐(한 번의 초록불)을 한 묶음으로
+function loopsOf(rs){
+  const out = [];
+  for (let i = 0; i < rs.length; i++){
+    const a = rs[i], b = rs[i+1];
+    if (a.t === 'on' && b && b.t === 'off' && (b.ms - a.ms)/1000 >= 3 && (b.ms - a.ms)/1000 <= CYCLE - 3){ out.push({ on:a, off:b }); i++; }
+    else out.push(a.t === 'on' ? { on:a } : { off:a });
+  }
+  return out;
+}
 function renderHist(id){
   const r = cardRefs[id]; if (!r || r.cal.classList.contains('hidden')) return;
   const e = eff(byId[id]);
   if (!e.rs.length){ r.hist.innerHTML = '<div class="hempty">아직 기록이 없어요. 신호가 켜지는 순간과 꺼지는 순간을 눌러 주세요.</div>'; return; }
+  const loops = loopsOf(e.rs);
   const days = new Set(e.rs.map(x => x.d)).size;
-  let h = `<div class="hsum">기록 ${e.rs.length}개 · ${days}일치` +
-    (e.gSpread != null ? ` · 초록 길이 편차 ±${e.gSpread.toFixed(1)}초` : '') + `</div>`;
-  h += [...e.rs].reverse().map(x => {
-    const d = new Date(x.ms), rr = eff(byId[id], x.sod).resid.get(x);
-    const res = rr ? (rr.out ? '제외' : sgn(rr.res)+'초') : '—';
-    return `<div class="hr${rr && rr.out ? ' out' : ''}"><span class="tm num">${d.getMonth()+1}/${d.getDate()} ${fmt(x.sod)}${inWin(x) ? '' : ' <small>오후·기타</small>'}</span>` +
-      `<span class="ty ${x.t}">${x.t === 'on' ? '켜짐' : '꺼짐'}</span><span class="res num">${res}</span>` +
-      `<button data-del="${x.ms}" aria-label="기록 지우기">×</button></div>`;
+  let h = `<div class="hsum">기록 ${loops.length}회 · ${days}일치` +
+    (e.gSpread != null ? ` · 초록 길이 편차 ±${e.gSpread.toFixed(1)}초` : '') + `</div>` +
+    '<div class="hr hhead"><span class="day">날짜</span><span class="tm">켜짐 → 꺼짐</span><span class="len">초록</span><span class="res">오차</span><span class="x"></span></div>';
+  h += loops.reverse().map(l => {
+    const xs = [l.on, l.off].filter(Boolean);
+    const rr = xs.map(x => eff(byId[id], x.sod).resid.get(x)).filter(Boolean);
+    const used = rr.filter(q => !q.out);
+    const out = rr.length && !used.length;
+    const res = out ? '제외' : used.length ? sgn(used.reduce((a,q) => a + q.res, 0)/used.length)+'초' : '—';
+    const d = new Date(xs[0].ms);
+    const on = l.on ? `<b class="on">${fmt(l.on.sod)}</b>` : '<i>없음</i>';
+    const off = l.off ? `<b class="off">${fmt(l.off.sod)}</b>` : '<i>없음</i>';
+    const len = l.on && l.off ? Math.round((l.off.ms - l.on.ms)/1000)+'초' : '—';
+    return `<div class="hr${out ? ' out' : ''}"><span class="day num">${d.getMonth()+1}/${d.getDate()}</span>` +
+      `<span class="tm num">${on} → ${off}</span><span class="len num">${len}</span><span class="res num">${res}</span>` +
+      `<button class="x" data-del="${xs.map(x => x.ms).join(',')}" aria-label="이 기록 지우기">×</button></div>`;
   }).join('');
   r.hist.innerHTML = h;
 }
