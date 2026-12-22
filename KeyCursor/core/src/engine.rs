@@ -11,7 +11,7 @@
 //!   ▲ 길게 = 뒤로, ▼ 길게 = 홈, ▼ 짧게 = 메뉴
 //!
 //! ■ 공통: 메뉴에서 ▼ 다음, ▲ 실행, 길게 닫기
-//!   ▲▼ 같이: 기울기 방식 = 기울기 기준 다시 잡기 (일시정지는 메뉴에서, 풀 땐 ▲▼ 같이) / 스캔 방식 = 일시정지·재개
+//!   ▲▼ 같이: 메뉴에선 메뉴만 닫기. 그 밖엔 기울기 방식 = 기울기 기준 다시 잡기 (일시정지는 메뉴에서, 풀 땐 ▲▼ 같이) / 스캔 방식 = 일시정지·재개
 
 pub const KEY_UP: i32 = 0;
 pub const KEY_DOWN: i32 = 1;
@@ -290,7 +290,10 @@ impl Engine {
                 self.keys[i].used = true;
                 self.keys[o].used = true;
                 // 기울기 방식: 같이 누르면 지금 자세를 기준으로. 스캔 방식이거나 일시정지 중이면 일시정지/재개
-                if self.method == Method::Tilt && self.mode != Mode::Paused { self.recenter_now(t); } else { self.toggle_pause(); }
+                // 메뉴가 열려 있으면 메뉴만 닫음 (커서·기준은 그대로)
+                if self.mode == Mode::Menu { self.mode = Mode::Idle; self.push(Action::Haptic(2)); }
+                else if self.method == Method::Tilt && self.mode != Mode::Paused { self.recenter_now(t); }
+                else { self.toggle_pause(); }
                 return true;
             }
             if self.mode == Mode::Paused {
@@ -883,6 +886,27 @@ mod tests {
         // 뗄 때 클릭이나 메뉴가 따라 나오면 안 됨
         assert_eq!(e.mode, Mode::Idle);
         assert!(acts(&mut e).is_empty(), "클릭 같은 동작은 없어야 함");
+    }
+
+    #[test]
+    fn both_keys_close_menu_only() {
+        for mut e in [Engine::new(1000.0, 2000.0), scan()] {
+            let mut t = 0;
+            press(&mut e, KEY_DOWN, &mut t, 30);
+            assert_eq!(e.mode, Mode::Menu);
+            e.cur = (10.0, 10.0);
+            acts(&mut e);
+            t += 100;
+            e.key(KEY_DOWN, true, t);
+            t += 40;
+            e.key(KEY_UP, true, t);
+            e.key(KEY_UP, false, t + 60);
+            e.key(KEY_DOWN, false, t + 60);
+            e.tick(t + 80);
+            assert_eq!(e.mode, Mode::Idle);
+            assert_eq!(e.cur, (10.0, 10.0));
+            assert!(acts(&mut e).is_empty());
+        }
     }
 
     // ── 기울기

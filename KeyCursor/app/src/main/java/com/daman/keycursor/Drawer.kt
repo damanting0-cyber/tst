@@ -443,7 +443,7 @@ class Drawer(private val dp: Float) {
         Mode.SWEEP_X -> listOf("▲" to "이 세로줄", "▼" to "방향 바꾸기", "꾹" to "취소")
         Mode.SWEEP_Y -> if (f.holdNext) listOf("▲" to "길게 누르기", "▼" to "방향 바꾸기")
             else listOf("▲" to "누르기", "▲ 꾹" to "길게 누르기", "▼" to "방향")
-        Mode.MENU -> listOf("▼" to "다음", "▲" to "실행", "꾹" to "닫기")
+        Mode.MENU -> listOf("▼" to "다음", "▲" to "실행", "▲▼" to "닫기")
         Mode.PAUSED -> listOf("▲▼ 같이" to "다시 시작")
     }
 
