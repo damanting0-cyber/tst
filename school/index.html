@@ -16,7 +16,8 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
-html{-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:manipulation}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+*{touch-action:manipulation}
 input,select,textarea{font-size:16px}
 button{touch-action:manipulation}
 body{
@@ -50,7 +51,7 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 .cmain{display:flex;align-items:center;gap:12px;padding:14px 14px 10px;cursor:pointer;user-select:none}
 .cl{flex:1;min-width:0}
 .code{font-size:22px;font-weight:900;letter-spacing:-.5px}
-.nm{font-size:14px;font-weight:600;color:#334155;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nm{font-size:14px;font-weight:600;color:#334155;line-height:1.35;word-break:keep-all}
 .meta{font-size:12px;color:var(--mute);margin-top:3px}
 .cr{text-align:right;flex:none}
 .st{font-size:13px;font-weight:800}
@@ -146,7 +147,7 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 .sheet input{width:88px;font-size:17px;font-weight:800;padding:8px 10px;border:1px solid var(--line);border-radius:10px;text-align:right;font-variant-numeric:tabular-nums;font-family:inherit}
 .sheet .btns{margin-top:14px}
 
-#toast{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:rgba(15,23,42,.92);color:#fff;padding:11px 16px;border-radius:14px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:.25s;z-index:3000;max-width:90vw;text-align:center}
+#toast{position:fixed;left:50%;top:calc(104px + env(safe-area-inset-top));width:max-content;transform:translateX(-50%) translateY(-12px);background:rgba(15,23,42,.92);color:#fff;padding:11px 16px;border-radius:14px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:.25s;z-index:3000;max-width:90vw;text-align:center}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
 .hist{margin-top:12px;max-height:240px;overflow:auto;border-top:1px solid #eef0f3}
@@ -198,6 +199,22 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 .pickres{margin-top:10px;background:#eef2ff;border-radius:12px;padding:10px 12px;font-size:13px;color:#3730a3;line-height:1.5}
 .pickres b{font-size:17px;color:#1e1b4b}
 .pickres span{color:#4f46e5}
+.lead{margin:0 2px 10px;font-size:13px;color:#475569;line-height:1.45}
+.lead b{color:var(--ink)}
+.guide{background:#eef2ff;border-radius:14px;padding:12px 14px;margin-bottom:10px;font-size:13px;line-height:1.55;color:#3730a3}
+.guide ol{margin:6px 0;padding-left:20px} .guide em{font-style:normal;font-weight:800}
+.status{background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:13px}
+.more{display:inline-block;margin-top:5px;font-size:11px;font-weight:800;color:var(--acc);background:#eef2ff;border-radius:999px;padding:2px 9px}
+.btn:active,.rc:active,.chip:active,.seg3 button:active,.tabs button:active,.mapbtns button:active,.mb button:active,.cmain:active{filter:brightness(.9)}
+.seg3 button.off{opacity:.4}
+.seg3 button b{font-size:13px}
+.panel .pickres{margin:0 0 12px}
+.pickres strong{color:#1e1b4b}
+.rc i{display:none} .rc.best i{display:block}
+.legend{align-self:flex-start;background:rgba(255,255,255,.94);border-radius:10px;padding:7px 10px;font-size:11px;line-height:1.6;color:#334155;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 3px 0 4px}
+.legend .lg{background:var(--g)} .legend .lr{background:var(--r)} .legend .lu{background:var(--u)}
+.topstack{left:12px}
 @media (min-width:700px){
   .big{font-size:38px}
 }
@@ -219,6 +236,13 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 <main>
   <!-- 지금 -->
   <section id="tab-now" class="tab on">
+    <p class="lead"><b>지금 횡단보도 신호</b>가 초록인지, 몇 초 남았는지 보여줘요.</p>
+    <div id="guide" class="guide hidden">
+      <b>처음이라면 이렇게 하세요</b>
+      <ol><li>횡단보도 카드를 눌러요.</li><li>초록불이 <em>켜지는 순간</em> [지금 초록 켜짐]을 눌러요.</li><li><em>꺼지는 순간</em> [지금 초록 꺼짐]을 눌러요.</li></ol>
+      한 번 재 두면 다음 신호를 자동으로 계산해요.
+    </div>
+    <div id="status" class="status hidden"></div>
     <div id="hint" class="hint hidden"></div>
     <div id="cards"></div>
     <div class="foot">
@@ -234,8 +258,10 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
 
   <!-- 출발하면 -->
   <section id="tab-plan" class="tab">
+    <p class="lead"><b>언제 집에서 나가면</b> 덜 기다리는지 알려줘요. A 한 곳, B·DG 한 곳만 건너면 돼요.</p>
     <div class="panel">
-      <div class="row"><label>기준 시각</label><span id="depMode"></span></div>
+      <div id="pickRes" class="pickres num"></div>
+      <div class="row"><label>원하는 시각</label><span id="depMode"></span></div>
       <div class="row">
         <input id="depInput" type="time" step="1">
         <button id="depNow" class="btn">지금 시각으로</button>
@@ -248,15 +274,17 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
         <button class="btn sm" data-shift="60">+1분</button>
       </div>
       <div class="seg3">
-        <button data-mode="before">이 시각 이전 중<br><b>기다림 최소</b></button>
+        <button data-mode="before">이 시각 <b>전에</b><br>덜 기다리게</button>
         <button data-mode="at">이 시각에<br><b>바로 출발</b></button>
-        <button data-mode="after">이 시각 이후 중<br><b>기다림 최소</b></button>
+        <button data-mode="after">이 시각 <b>뒤에</b><br>덜 기다리게</button>
       </div>
-      <div id="pickRes" class="pickres num"></div>
     </div>
     <button id="recA1" class="btn sm a1btn">A1 초록에 맞춰 나가기 · <span id="recA1t" class="num">-</span></button>
     <div id="summary" class="summary"></div>
-    <div id="routes" class="routes"></div>
+    <div class="routes">
+      <div class="rhead"><b>어디서 건널까?</b><button class="chip" data-route="auto">자동(가장 빠름)</button></div>
+      <div id="rgrid" class="rgrid"></div>
+    </div>
     <div id="timeline" class="tl"></div>
     <button id="editWalk" class="btn">걷는 시간 고치기</button>
   </section>
@@ -270,6 +298,7 @@ main{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
       <button id="btnEdit">위치 편집</button>
     </div>
     <div class="topstack">
+      <div class="legend">숫자 = 남은 초 · <i class="lg"></i>초록 <i class="lr"></i>빨강 <i class="lu"></i>미측정<br>횡단보도를 누르면 아래에 자세히</div>
       <div id="geoMsg" class="geomsg hidden"></div>
       <div id="modeBar" class="modebar hidden"></div>
     </div>
@@ -347,6 +376,8 @@ function save(){ try{ localStorage.setItem(KEY2, JSON.stringify(S)); }catch(e){}
 const mod = (a, n) => ((a % n) + n) % n;
 const wrap = x => mod(x + CYCLE/2, CYCLE) - CYCLE/2;   // -100.5 ~ +100.5 초
 const $ = s => document.querySelector(s);
+// 내용이 바뀔 때만 다시 그림 (버튼이 누르는 도중에 교체되지 않게)
+function setHTML(el, h){ if (el._h !== h){ el._h = h; el.innerHTML = h; } }
 function nowSod(){ const d = new Date(); return d.getHours()*3600 + d.getMinutes()*60 + d.getSeconds(); }
 function pad(n){ return String(n).padStart(2,'0'); }
 function fmt(s){ s = mod(Math.round(s), 86400); return pad(Math.floor(s/3600))+':'+pad(Math.floor(s%3600/60))+':'+pad(s%60); }
@@ -440,9 +471,7 @@ function view(c, t){
   const s = sig(c, t), ms = Date.now();
   if (!s.known){
     const e = s.e;
-    let sub = e.band === 'F' ? '이 시간대 기록 없음 · 켜짐 → 꺼짐을 눌러 측정'
-            : (e.base != null && e.green == null) ? '초록 길이 모름 · 켜짐 → 꺼짐을 이어서 눌러 측정'
-            : '기록 없음 · 켜짐 → 꺼짐을 눌러 측정';
+    let sub = (e.base != null && e.green == null) ? '꺼짐도 눌러 주세요' : '눌러서 측정하기';
     const last = s.e.rs[s.e.rs.length - 1];
     if (last && ms - last.ms < CYCLE*1000){
       const ago = Math.floor((ms - last.ms)/1000);
@@ -452,11 +481,11 @@ function view(c, t){
   }
   if (s.green){
     const warn = s.remain <= 5;
-    return { cls: warn ? 'warn' : 'g', label: warn ? '곧 꺼짐' : '초록불', big: s.remain+'초',
+    return { cls: warn ? 'warn' : 'g', label: warn ? '초록 곧 꺼짐' : '초록불 · 남은 시간', big: s.remain+'초',
              sub: `${fmt(t + s.remain)}에 꺼짐`, short: s.remain+'s', frac: s.remain / s.e.green, s };
   }
   const warn = s.remain <= 10;
-  return { cls: warn ? 'warn' : 'r', label: warn ? '곧 초록' : '빨간불', big: s.remain+'초',
+  return { cls: warn ? 'warn' : 'r', label: warn ? '곧 초록불' : '빨간불 · 초록까지', big: s.remain+'초',
            sub: `다음 초록 ${fmt(s.next)}`, short: s.remain+'s', frac: 1 - s.remain / (CYCLE - s.e.green), s };
 }
 function metaText(c, t){
@@ -475,6 +504,8 @@ function press(id, t){
   const sod = now.getHours()*3600 + now.getMinutes()*60 + now.getSeconds() + now.getMilliseconds()/1000;
   const before = eff(byId[id], sod);
   const prev = before.rs[before.rs.length - 1];
+  if (prev && prev.t === t && ms - prev.ms < 3000){ toast('방금 기록했어요 (한 번만 저장)'); return; }
+  if (navigator.vibrate) navigator.vibrate(30);
   let pred = null;
   if (before.n && before.band !== 'F' && before.base != null && before.greenF != null) pred = wrap((t === 'on' ? sod : sod - before.greenF) - before.base);
   S.log.push({ id, t, ms, sod: +sod.toFixed(2), d: dstr(now) });
@@ -513,6 +544,7 @@ cardsEl.innerHTML = DEF.map(c => `
       <div class="cl">
         <div class="code">${c.id}</div>
         <div class="nm">${c.name}</div>
+        <span class="more">눌러서 기록</span>
         <div class="meta num" data-r="meta"></div>
       </div>
       <div class="cr">
@@ -544,12 +576,16 @@ cardsEl.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (b){ act(b.dataset.act, b.dataset.id); return; }
   const m = e.target.closest('.cmain');
-  if (m){ const cal = m.parentElement.querySelector('.cal'); cal.classList.toggle('hidden'); if (!cal.classList.contains('hidden')) renderHist(m.parentElement.dataset.id); }
+  if (m){
+    const cal = m.parentElement.querySelector('.cal'), closed = cal.classList.toggle('hidden');
+    m.querySelector('.more').textContent = closed ? '눌러서 기록' : '닫기';
+    if (!closed) renderHist(m.parentElement.dataset.id);
+  }
 });
 function renderHist(id){
   const r = cardRefs[id]; if (!r || r.cal.classList.contains('hidden')) return;
   const e = eff(byId[id]);
-  if (!e.rs.length){ r.hist.innerHTML = '<div class="hempty">아직 기록이 없어요. 지금은 기본값으로 계산 중이에요.</div>'; return; }
+  if (!e.rs.length){ r.hist.innerHTML = '<div class="hempty">아직 기록이 없어요. 신호가 켜지는 순간과 꺼지는 순간을 눌러 주세요.</div>'; return; }
   const days = new Set(e.rs.map(x => x.d)).size;
   let h = `<div class="hsum">기록 ${e.rs.length}개 · ${days}일치` +
     (e.gSpread != null ? ` · 초록 길이 편차 ±${e.gSpread.toFixed(1)}초` : '') + `</div>`;
@@ -572,9 +608,19 @@ function updateCards(t){
     r.meta.textContent = metaText(c, t);
     r.bar.style.width = Math.max(0, Math.min(1, v.frac))*100 + '%';
   }
-  const h = Math.floor(t/3600), hint = $('#hint');
-  if (h < 7 || h >= 9){
-    hint.textContent = '등굣길 시간대 밖이에요. 신호 계획이 시간대마다 달라서, 지금 시각 앞뒤 30분 안의 기록으로 따로 계산해요. 이 시간대 기록이 없는 곳은 미측정으로 나와요.';
+  const known = DEF.filter(c => sig(c, t).known);
+  $('#guide').classList.toggle('hidden', S.log.length > 0);
+  const st = $('#status');
+  st.classList.toggle('hidden', !S.log.length);
+  if (S.log.length){
+    const green = known.filter(c => sig(c, t).green).map(c => c.id);
+    setHTML(st, known.length
+      ? `측정된 곳 <b>${known.length}/6</b> · 지금 초록 <b>${green.length ? green.join(', ') : '없음'}</b>`
+      : '이 시간대에 계산할 수 있는 곳이 아직 없어요. 켜짐 → 꺼짐을 눌러 주세요.');
+  }
+  const hint = $('#hint');
+  if (!inWin({ sod:t }) && S.log.length){
+    setHTML(hint, '지금은 아침 등굣길(06:30~09:30)이 아니에요. 신호가 시간대마다 달라서 <b>앞뒤 30분 기록</b>으로만 계산해요.');
     hint.classList.remove('hidden');
   } else hint.classList.add('hidden');
 }
@@ -603,6 +649,10 @@ $('#importFile').onchange = async e => {
       if (r.src === 'seed' || !byId[r.id] || (r.t !== 'on' && r.t !== 'off') || typeof r.ms !== 'number' || typeof r.sod !== 'number') continue;
       if (seen.has(r.id + r.ms)) continue;
       S.log.push({ id:r.id, t:r.t, ms:r.ms, sod:r.sod, d: r.d || dstr(new Date(r.ms)) }); seen.add(r.id + r.ms); add++;
+    }
+    for (const k in (o.pos || {})){
+      const p = o.pos[k];
+      if ((k === 'HOME' || byId[k]) && Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)){ S.pos = S.pos || {}; S.pos[k] = p; }
     }
     if (Array.isArray(o.walk) && o.walk.length === 6) S.walk = o.walk.map(x => Math.max(0, Math.round(+x || 0)));
     save(); DEF.forEach(c => renderHist(c.id)); tick();
@@ -642,21 +692,29 @@ function allRoutes(dep){
   return out.sort((p, q) => better(p, q) ? -1 : better(q, p) ? 1 : 0);
 }
 function bestRoute(dep){ return allRoutes(dep)[0]; }
+let memo = new Map(), memoKey = '';
 function routeAt(dep){
-  if (routeSel === 'auto') return bestRoute(dep);
-  const [a, b] = routeSel.split('|'); return plan(dep, a, b);
+  const key = routeSel + '|' + modelAt + '|' + S.walk.join(',');
+  if (memoKey !== key || memo.size > 2000){ memo = new Map(); memoKey = key; }
+  let p = memo.get(dep);
+  if (!p){
+    if (routeSel === 'auto') p = bestRoute(dep);
+    else { const [a, b] = routeSel.split('|'); p = plan(dep, a, b); }
+    memo.set(dep, p);
+  }
+  return p;
 }
 function recA1Dep(t){
   const w = +S.walk[0] || 0, e = eff(DEF[0], t + w);
   if (e.base == null || e.green == null) return null;
-  return t + mod(e.base - (t + w), CYCLE);
+  return Math.ceil(t + mod(e.base - (t + w), CYCLE) - 1e-6);
 }
 // 기준 시각에서 한 주기(201초) 안을 훑어서 기다림이 가장 적은 출발 시각 찾기
 // 이후: 같은 기다림이면 가장 빠른 시각 / 이전: 같은 기다림이면 기준에 가장 가까운(늦은) 시각
-function pickDep(ref, m){
+function pickDep(ref, m, span){
   if (m === 'at') return routeAt(ref);
   let best = null;
-  for (let k = 0; k < CYCLE; k++){
+  for (let k = 0; k <= span; k++){
     const p = routeAt(m === 'after' ? ref + k : ref - k);
     if (!best || p.unk < best.unk || (p.unk === best.unk && p.wait < best.wait)) best = p;
   }
@@ -667,22 +725,29 @@ function updatePlan(t){
   const ref = anchor == null ? t : anchor;
   const inp = $('#depInput');
   if (document.activeElement !== inp) inp.value = fmt(ref);
-  $('#depMode').textContent = anchor == null ? '실시간 (지금)' : (anchor < t ? `${fmt(anchor)} · 이미 지남` : `${fmt(anchor)} · ${dur(anchor - t)} 후`);
+  $('#depMode').textContent = anchor == null ? '실시간 (지금)' : (anchor < t ? `${fmt(anchor)} · 지난 시각` : `${fmt(anchor)} · ${dur(anchor - t)} 후`);
   $('#depLive').classList.toggle('primary', anchor == null);
-  document.querySelectorAll('.seg3 [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === depMode2));
+  // 실시간일 때 '이 시각 전에'는 이미 지난 시각이라 쓸 수 없음
+  const mode = (anchor == null && depMode2 === 'before') ? 'at' : depMode2;
+  document.querySelectorAll('.seg3 [data-mode]').forEach(b => {
+    b.classList.toggle('on', b.dataset.mode === mode);
+    b.classList.toggle('off', anchor == null && b.dataset.mode === 'before');
+  });
 
-  const key = ref + '|' + depMode2 + '|' + routeSel + '|' + modelAt + '|' + S.walk.join(',');
-  if (pickCache.key !== key) pickCache = { key, p: pickDep(ref, depMode2) };
-  const chosen = pickCache.p, dep = chosen.dep;
-  const gap = dep - ref, left = dep - t;
+  // 기준 시각이 앞으로 남았으면 '지금'보다 이른 출발은 제외
+  const span = (mode === 'before' && ref > t) ? Math.min(CYCLE - 1, Math.floor(ref - t)) : CYCLE - 1;
+  const chosen = pickDep(ref, mode, span), dep = chosen.dep;
+  const gap = Math.round(dep - ref), left = Math.round(dep - t);
   let res;
-  if (chosen.unk >= 2) res = '측정된 신호가 부족해요 — 켜짐·꺼짐을 기록해 주세요';
-  else {
-    const when = left > 0 ? `${dur(left)} 후` : left === 0 ? '지금 바로!' : '이미 지남';
-    const rel = depMode2 === 'at' || gap === 0 ? '' : ` · 기준보다 ${dur(Math.abs(gap))} ${gap > 0 ? '늦게' : '빨리'}`;
-    res = `<b>${fmt(dep)} 출발</b> <span>(${when}${rel})</span><br>${chosen.aId}·${chosen.bId} 건너기 · 기다림 ${chosen.unk ? '?' : dur(chosen.wait)} · 학교 ${fmt(chosen.end)}`;
+  if (chosen.unk >= 2){
+    const miss = DEF.filter(c => !sig(c, dep + 300).known).map(c => c.id);
+    res = `<b>아직 추천할 수 없어요</b><br>측정이 필요한 곳: ${miss.join(', ') || '없음'}<br>「지금」 탭에서 켜짐 → 꺼짐을 눌러 주세요.`;
+  } else {
+    const when = left > 0 ? `${dur(left)} 후` : left === 0 ? '지금 바로!' : '지난 시각';
+    const rel = mode === 'at' || gap === 0 ? '' : ` · 원한 시각보다 ${dur(Math.abs(gap))} ${gap > 0 ? '늦게' : '일찍'}`;
+    res = `<b>${fmt(dep)}에 나가세요</b> <span>(${when}${rel})</span><br>${chosen.aId}와 ${chosen.bId}에서 건너면 신호 대기 <strong>${chosen.unk ? '알 수 없음' : dur(chosen.wait)}</strong> · 학교 ${fmt(chosen.end)}${chosen.unk ? ' 이후' : ''}`;
   }
-  $('#pickRes').innerHTML = res;
+  setHTML($('#pickRes'), res);
 
   const rd = recA1Dep(t), rw = rd - t;
   $('#recA1t').textContent = rd == null ? 'A1 미측정' : `${fmt(rd)} (${rw === 0 ? '지금' : dur(rw)+' 후'})`;
@@ -691,18 +756,20 @@ function updatePlan(t){
   const best = routes[0];
   const p = routeSel === 'auto' ? best : (routes.find(r => r.aId + '|' + r.bId === routeSel) || best);
 
-  $('#summary').innerHTML = `
+  setHTML($('#summary'), `
     <div class="sbox"><div class="k">총 걷기</div><div class="v num">${dur(p.walk)}</div></div>
-    <div class="sbox"><div class="k">총 기다림</div><div class="v num">${dur(p.wait)}${p.unk ? '<small> +?</small>' : ''}</div></div>
-    <div class="sbox main"><div class="k">학교 도착</div><div class="v num">${fmt(p.end)}</div></div>`;
+    <div class="sbox"><div class="k">신호 대기</div><div class="v num">${dur(p.wait)}${p.unk ? '<small> +?</small>' : ''}</div></div>
+    <div class="sbox main"><div class="k">학교 도착</div><div class="v num">${fmt(p.end)}</div></div>`);
 
-  // 건널 곳 고르기
-  $('#routes').innerHTML = `<div class="rhead"><b>건널 곳</b><button class="chip ${routeSel === 'auto' ? 'on' : ''}" data-route="auto">자동(가장 빠름)</button></div>
-    <div class="rgrid">` + routes.map((r, i) => {
-      const k = r.aId + '|' + r.bId, on = (routeSel === 'auto' ? r === best : routeSel === k);
-      return `<button class="rc${on ? ' on' : ''}${r === best ? ' best' : ''}" data-route="${k}">
-        <b>${r.aId} + ${r.bId}</b><span class="num">기다림 ${r.unk ? '?' : dur(r.wait)}</span><span class="num">${fmt(r.end)} 도착</span>${r === best ? '<i>추천</i>' : ''}</button>`;
-    }).join('') + `</div>`;
+  // 건널 곳 고르기: 버튼 자리는 고정하고 내용만 갱신
+  $('[data-route=auto]').classList.toggle('on', routeSel === 'auto');
+  for (const r of routes){
+    const k = r.aId + '|' + r.bId, btn = routeBtns[k];
+    btn.classList.toggle('on', routeSel === 'auto' ? r === best : routeSel === k);
+    btn.classList.toggle('best', r === best);
+    btn._w.textContent = `대기 ${r.unk ? '?' : dur(r.wait)}`;
+    btn._e.textContent = `${fmt(r.end)} 도착`;
+  }
 
   let h = `<div class="stop"><div class="dot home">집</div><div class="info"><div class="t1">출발</div><div class="t2">${HOME.name}</div></div><div class="rt"><div class="at num">${fmt(dep)}</div></div></div>`;
   p.rows.forEach(r => {
@@ -721,9 +788,17 @@ function updatePlan(t){
     h += `<div class="stop${r.use ? '' : ' skip'}"><div class="dot ${dotc}">${r.c.id}</div><div class="info"><div class="t1">${t1}</div><div class="t2">${r.c.name}</div></div><div class="rt"><div class="at num">${fmt(r.arrive)}</div>${badge}</div></div>`;
   });
   h += `<div class="stop"><div class="dot home">학교</div><div class="info"><div class="t1">대구동중 도착</div><div class="t2">${p.aId}·${p.bId}에서 건넘</div></div><div class="rt"><div class="at num">${fmt(p.end)}</div></div></div>`;
-  $('#timeline').innerHTML = h;
+  setHTML($('#timeline'), h);
 }
-$('#routes').addEventListener('click', e => {
+const routeBtns = {};
+for (const a of A_SET) for (const b of B_SET){
+  const btn = document.createElement('button');
+  btn.className = 'rc'; btn.dataset.route = a + '|' + b;
+  btn.innerHTML = `<b>${a} + ${b}</b><span class="num"></span><span class="num"></span><i>추천</i>`;
+  [btn._w, btn._e] = btn.querySelectorAll('span');
+  routeBtns[btn.dataset.route] = btn; $('#rgrid').appendChild(btn);
+}
+document.querySelector('.routes').addEventListener('click', e => {
   const b = e.target.closest('[data-route]'); if (!b) return;
   routeSel = b.dataset.route; S.route = routeSel; save(); tick();
 });
@@ -734,16 +809,21 @@ function parseTime(v){
 }
 $('#depInput').addEventListener('change', e => {
   const v = parseTime(e.target.value);
-  if (v != null){ anchor = v; tick(); }
+  if (v != null){ anchor = v; e.target.blur(); tick(); }
 });
-$('#depNow').onclick = () => { anchor = nowSod(); toast(`기준 시각을 ${fmt(anchor)}로 맞췄어요`); tick(); };
+$('#depNow').onclick = () => { $('#depInput').blur(); anchor = nowSod(); toast(`기준 시각을 ${fmt(anchor)}로 맞췄어요`); tick(); };
 $('#depLive').onclick = () => { anchor = null; tick(); };
 document.querySelectorAll('[data-shift]').forEach(b => b.onclick = () => {
+  $('#depInput').blur();
   const base = anchor == null ? nowSod() : anchor;
   anchor = mod(base + (+b.dataset.shift), 86400); tick();
 });
-document.querySelectorAll('.seg3 [data-mode]').forEach(b => b.onclick = () => { depMode2 = b.dataset.mode; tick(); });
-$('#recA1').onclick = () => { const d = recA1Dep(nowSod()); if (d == null){ toast('A1을 먼저 측정해 주세요'); return; } anchor = d; depMode2 = 'at'; toast(`${fmt(d)} 출발로 설정했어요`); tick(); };
+document.querySelectorAll('.seg3 [data-mode]').forEach(b => b.onclick = () => {
+  if (b.dataset.mode === 'before' && anchor == null){ toast('먼저 원하는 시각을 정해 주세요'); return; }
+  depMode2 = b.dataset.mode; tick();
+});
+$('#recA1').onclick = () => { const d = recA1Dep(nowSod()); if (d == null){ toast('A1을 먼저 측정해 주세요'); return; } anchor = d; depMode2 = 'at';
+  const viaA1 = allRoutes(d).find(r => r.aId === 'A1'); routeSel = 'A1|' + viaA1.bId; S.route = routeSel; save(); toast(`${fmt(d)} 출발로 설정했어요`); tick(); };
 
 /* 걷는 시간 시트 */
 function openSheet(vals){
@@ -956,7 +1036,7 @@ function updateModeBar(){
     const left = Math.max(0, Math.ceil((OFF_TTL - (Date.now() - o.at))/60000));
     h += `<div class="mb off">위치 보정 중 · ${m}m 이동 (${o.why}) · ${left}분 남음 <button data-mb="offclear">해제</button></div>`;
   }
-  bar.innerHTML = h; bar.classList.toggle('hidden', !h);
+  setHTML(bar, h); bar.classList.toggle('hidden', !h);
   $('#btnEdit').classList.toggle('on', editMode);
   $('#btnCal').classList.toggle('on', pickMode);
 }
@@ -1054,14 +1134,16 @@ function applyPos(){
   else if ($('#geoMsg').textContent.startsWith('지금 등굣길에서')) geoMsg(null);
 }
 function onPos(p){
+  while (fixes.length && Date.now() - fixes[0].t > 8000) fixes.shift();   // 오래된 값 먼저 버려야 위치가 멈추지 않음
   if (p.coords.accuracy > 150 && fixes.length) return;
   fixes.push({ lat:p.coords.latitude, lng:p.coords.longitude, acc:p.coords.accuracy || 50, t:Date.now() });
   const sm = smooth(), first = !rawPos;
   rawPos = sm.ll; rawAcc = sm.acc;
-  if (first) geoMsg(null);
+  if (first || !$('#geoMsg').textContent.startsWith('지금 등굣길에서')) geoMsg(null);
   applyPos();
 }
 function onGeoErr(err){
+  if (err.code === 1){ navigator.geolocation.clearWatch(watchId); watchId = null; }   // 권한 허용 후 다시 시도 가능
   if (err.code === 1) geoMsg('위치 권한이 거부됐어요. 브라우저 설정에서 이 페이지의 위치 권한을 허용해 주세요.');
   else if (err.code === 2) geoMsg('현재 위치를 찾을 수 없어요. GPS·위치 서비스가 켜져 있는지 확인해 주세요.');
   else if (err.code === 3 && !rawPos) geoMsg('위치를 찾는 중이에요…');
@@ -1071,6 +1153,7 @@ function onGeoErr(err){
 let curTab = 'now';
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
   curTab = b.dataset.tab;
+  $('main').scrollTop = 0;
   document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === 'tab-' + curTab));
   if (curTab === 'map'){
@@ -1090,19 +1173,15 @@ function tick(){
   if (curTab === 'plan') updatePlan(t);
   if (curTab === 'map') updateMap(t);
 }
-// 화면 확대 막기: 두 번 탭·두 손가락 확대
+// 화면 확대 막기: 두 손가락 확대 (두 번 탭 확대는 CSS touch-action 으로 막음)
 ['gesturestart','gesturechange','gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive:false }));
-let lastTouchEnd = 0;
-document.addEventListener('touchend', e => {
-  const n = Date.now();
-  if (n - lastTouchEnd < 350) e.preventDefault();
-  lastTouchEnd = n;
-}, { passive:false });
 document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive:false });
 function netBadge(){ $('#offBadge').classList.toggle('hidden', navigator.onLine); }
 window.addEventListener('online', netBadge); window.addEventListener('offline', netBadge); netBadge();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 function loop(){ tick(); setTimeout(loop, 1000 - (Date.now() % 1000) + 8); }
+// 다른 앱에 갔다 돌아오면 바로 갱신
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 updatePlan(nowSod());
 loop();
 </script>
