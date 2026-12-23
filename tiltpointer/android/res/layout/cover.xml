@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="16dp" android:background="@drawable/cover_bg">
+    <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:gravity="center_vertical" android:textSize="22sp" android:textStyle="bold" android:textColor="@color/text" android:text="@string/app" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="64dp">
+        <TextView android:id="@+id/power" style="@style/Key" android:text="켜기" />
+        <TextView android:id="@+id/open" style="@style/Key" android:layout_marginStart="8dp" android:text="전체 설정" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="64dp" android:layout_marginTop="8dp">
+        <TextView android:id="@+id/minus" style="@style/Key" android:text="−" android:contentDescription="속도 낮추기" />
+        <TextView android:id="@+id/speed" style="@style/Key" android:background="@null" android:textColor="@color/accent" android:text="속도" />
+        <TextView android:id="@+id/plus" style="@style/Key" android:text="+" android:contentDescription="속도 높이기" />
+    </LinearLayout>
+</LinearLayout>

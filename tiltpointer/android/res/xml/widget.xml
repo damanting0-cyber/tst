@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="352dp" android:minHeight="339dp" android:resizeMode="none"
+    android:updatePeriodMillis="0" android:initialLayout="@layout/cover" android:previewLayout="@layout/cover"
+    android:description="@string/summary" android:widgetCategory="keyguard" />
