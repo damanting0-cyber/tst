@@ -8,7 +8,7 @@ echo "[1/3] 필요한 프로그램 설치"
 command -v ffmpeg >/dev/null || pkg install -y ffmpeg
 command -v node >/dev/null || pkg install -y nodejs
 command -v python >/dev/null || pkg install -y python
-command -v cloudflared >/dev/null || pkg install -y cloudflared || echo "cloudflared 설치 실패: 'musicbot share'만 못 씁니다."
+command -v cloudflared >/dev/null || pkg install -y cloudflared || echo "cloudflared 설치 실패: 친구에게 줄 주소는 못 만듭니다."
 if ! node -e 'const [a,b]=process.versions.node.split(".");process.exit(a>22||a==22&&b>=12?0:1)'; then
   echo "Node.js가 오래됐습니다. 'pkg upgrade'를 실행한 뒤 다시 시도해 주세요."; exit 1
 fi
