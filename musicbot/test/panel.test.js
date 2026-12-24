@@ -49,7 +49,18 @@ test('/세팅: 채널을 만들고, 버튼으로 조작하면 조작판이 바�
   s.player.resume();
   await panel.refresh();
   assert.equal(edits.length, before + 1);
-  assert.match(render(s.player, null, [])[0], /🎵/);
+  assert.match(render(s.player, null, [])[0], /지금 재생/);
+
+  // 예전 메시지를 고치지 못하면 새로 올린다
+  const edit = channel.messages.edit;
+  channel.messages.edit = async () => { throw Object.assign(new Error('Invalid Form Body'), { code: 50035 }); };
+  const posted = sent.length;
+  s.player.pause();
+  await panel.refresh();
+  assert.equal(sent.length, posted + 1);
+  channel.messages.edit = edit;
+  s.player.resume();
+  await panel.refresh();
 
   let modal;
   await panel.handle({ customId: 'panel:search', guildId: '1', user: { id: '2' }, showModal: async (m) => { modal = m.toJSON(); } });

@@ -21,36 +21,36 @@ export function render(player, voiceName, jobs) {
   const i = player.tracks.findIndex((t) => t.id === player.currentId);
   const track = player.tracks[i];
   const now = track
-    ? [`-# ${player.paused ? '⏸️ 일시정지' : '🎵 지금 재생'}`, `### ${plain(track.title, 50)}`, ...(track.artist ? [`-# ${plain(track.artist, 40)}`] : [])]
-    : ['### 재생 중인 노래 없음', '-# 🔍 를 눌러 노래를 담아 보세요'];
+    ? [`-# ${player.paused ? '일시정지' : '지금 재생'}`, `### ${plain(track.title, 50)}`, ...(track.artist ? [`-# ${plain(track.artist, 40)}`] : [])]
+    : ['### 재생 중인 노래 없음', '-# 검색을 눌러 노래를 담아 보세요'];
   const after = [...player.tracks.slice(i + 1), ...(player.loop === 'off' ? [] : player.tracks.slice(0, Math.max(0, i)))];
   const next = after.slice(0, 3).map((t, n) => `\`${n + 1}\` ${plain(t.title, 36)}`);
   if (after.length > 3) next.push(`-# 외 ${after.length - 3}곡`);
   const waiting = jobs.filter((j) => !j.error).length;
-  if (waiting) next.push(`-# ⏳ ${waiting}곡 받는 중`);
-  const foot = `-# ${player.tracks.length}곡 · 음량 ${player.volume}% · ${LOOPS[player.loop]} · ${voiceName ? `🔊 ${plain(voiceName, 20)}` : '음성 채널에 없음'}`;
+  if (waiting) next.push(`-# ${waiting}곡 받는 중`);
+  const foot = `-# ${player.tracks.length}곡 · 음량 ${player.volume}% · ${LOOPS[player.loop]} · ${voiceName ? `${plain(voiceName, 20)} 채널` : '음성 채널에 없음'}`;
   return [now.join('\n'), next.join('\n'), foot];
 }
 
 /** 휴대폰에서 줄이 밀리지 않게 한 줄에 네 개까지만 둔다 */
-export function buttons() {
+export function buttons(playing = false) {
   const button = (id, label, style = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(`panel:${id}`).setLabel(label).setStyle(style);
   return [
     new ActionRowBuilder().addComponents(
-      button('prev', '⏮️'), button('toggle', '⏯️', ButtonStyle.Primary), button('next', '⏭️'), button('search', '🔍', ButtonStyle.Success)),
+      button('prev', '이전'), button('toggle', playing ? '정지' : '재생', ButtonStyle.Primary), button('next', '다음'), button('search', '검색', ButtonStyle.Success)),
     new ActionRowBuilder().addComponents(
-      button('quieter', '🔉'), button('louder', '🔊'), button('loop', '🔁'), button('shuffle', '🔀')),
+      button('quieter', '음량 −'), button('louder', '음량 +'), button('loop', '반복'), button('shuffle', '섞기')),
     new ActionRowBuilder().addComponents(
       button('web', '웹 열기'), button('leave', '나가기'), button('clear', '비우기')),
   ];
 }
 
 /** 글과 버튼을 카드 하나에 담은 메시지 */
-function card([now, next, foot]) {
+function card([now, next, foot], playing) {
   const text = (content) => new TextDisplayBuilder().setContent(content);
   const box = new ContainerBuilder().setAccentColor(0xffd23f).addTextDisplayComponents(text(now));
   if (next) box.addSeparatorComponents(new SeparatorBuilder()).addTextDisplayComponents(text(next));
-  box.addSeparatorComponents(new SeparatorBuilder()).addActionRowComponents(...buttons()).addTextDisplayComponents(text(foot));
+  box.addSeparatorComponents(new SeparatorBuilder()).addActionRowComponents(...buttons(playing)).addTextDisplayComponents(text(foot));
   // content와 embeds를 비워야 예전 모양의 조작판도 이 모양으로 고쳐진다
   return { flags: MessageFlags.IsComponentsV2, components: [box], content: null, embeds: [], allowedMentions: { parse: [] } };
 }
@@ -63,13 +63,16 @@ export function createPanel({ bot, library, dataDir, webUrl }) {
 
   const parts = (guildId) => render(bot.player(guildId), bot.info(guildId).channel, library.jobs(guildId));
   const content = (guildId) => parts(guildId).join('\n'); // 바뀌었는지 비교용
-  const view = (guildId) => card(parts(guildId));
+  const view = (guildId) => {
+    const player = bot.player(guildId);
+    return card(parts(guildId), !!player.currentId && !player.paused);
+  };
 
   const actions = {
     async toggle(player, guildId, userId) {
       if (player.currentId) return player.paused ? player.resume() : player.pause();
       await bot.ensureJoined(guildId, userId);
-      if (!player.tracks[0]) throw new UserError('먼저 🔍 버튼으로 노래를 담아 주세요.');
+      if (!player.tracks[0]) throw new UserError('먼저 검색 버튼으로 노래를 담아 주세요.');
       player.play(player.tracks[0].id);
     },
     next: (player) => player.skip(1),
@@ -90,7 +93,16 @@ export function createPanel({ bot, library, dataDir, webUrl }) {
         const next = content(guildId);
         if (shown.get(guildId) === next) continue;
         const channel = await bot.channel(channelId);
-        await channel.messages.edit(messageId, view(guildId));
+        try {
+          await channel.messages.edit(messageId, view(guildId));
+        } catch (err) {
+          if (err.code !== RESTJSONErrorCodes.InvalidFormBodyOrContentType) throw err;
+          // 예전 모양의 메시지를 고칠 수 없으면 새로 올리고 옛것은 지운다
+          const message = await channel.send(view(guildId));
+          await channel.messages.delete(messageId).catch(() => {});
+          panels[guildId] = { channelId, messageId: message.id };
+          save();
+        }
         shown.set(guildId, next);
       } catch (err) {
         if (GONE.includes(err.code)) { delete panels[guildId]; save(); }
