@@ -2,8 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, MessageFlags, ModalBuilder,
-  PermissionFlagsBits, RESTJSONErrorCodes, TextInputBuilder, TextInputStyle,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, ContainerBuilder, MessageFlags, ModalBuilder,
+  PermissionFlagsBits, RESTJSONErrorCodes, SeparatorBuilder, TextDisplayBuilder, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
 import { UserError } from './player.js';
 import { searchSongs } from './search-command.js';
@@ -16,28 +16,43 @@ const GONE = [RESTJSONErrorCodes.UnknownChannel, RESTJSONErrorCodes.UnknownMessa
 // 노래 제목은 남이 정한 글자라서 디스코드 서식이나 링크로 해석되지 않게 한다
 const plain = (text, max = 60) => (text.length > max ? `${text.slice(0, max - 1)}…` : text).replace(/[\\*_~`|<>[\]:#@-]/g, '\\$&');
 
+/** 조작판에 적을 글을 [지금 곡, 다음 곡들, 상태 한 줄]로 나눠 만든다 */
 export function render(player, voiceName, jobs) {
   const i = player.tracks.findIndex((t) => t.id === player.currentId);
   const track = player.tracks[i];
-  const lines = [track ? `## ${player.paused ? '⏸️' : '🎵'} ${plain(track.title)}` : '## 재생 중인 노래 없음'];
-  if (track?.artist) lines.push(plain(track.artist));
-  const next = [...player.tracks.slice(i + 1), ...(player.loop === 'off' ? [] : player.tracks.slice(0, Math.max(0, i)))].slice(0, 5);
-  if (next.length) lines.push('', '**다음**', ...next.map((t, n) => `${n + 1}. ${plain(t.title)}`));
+  const now = track
+    ? [`-# ${player.paused ? '⏸️ 일시정지' : '🎵 지금 재생'}`, `### ${plain(track.title, 50)}`, ...(track.artist ? [`-# ${plain(track.artist, 40)}`] : [])]
+    : ['### 재생 중인 노래 없음', '-# 🔍 를 눌러 노래를 담아 보세요'];
+  const after = [...player.tracks.slice(i + 1), ...(player.loop === 'off' ? [] : player.tracks.slice(0, Math.max(0, i)))];
+  const next = after.slice(0, 3).map((t, n) => `\`${n + 1}\` ${plain(t.title, 36)}`);
+  if (after.length > 3) next.push(`-# 외 ${after.length - 3}곡`);
   const waiting = jobs.filter((j) => !j.error).length;
-  if (waiting) lines.push('', `⏳ ${waiting}곡 받는 중`);
-  lines.push('', `-# ${player.tracks.length}곡 · 음량 ${player.volume}% · ${LOOPS[player.loop]} · ${voiceName ? `${plain(voiceName)} 채널` : '음성 채널에 없음'}`);
-  return lines.join('\n');
+  if (waiting) next.push(`-# ⏳ ${waiting}곡 받는 중`);
+  const foot = `-# ${player.tracks.length}곡 · 음량 ${player.volume}% · ${LOOPS[player.loop]} · ${voiceName ? `🔊 ${plain(voiceName, 20)}` : '음성 채널에 없음'}`;
+  return [now.join('\n'), next.join('\n'), foot];
 }
 
+/** 휴대폰에서 줄이 밀리지 않게 한 줄에 네 개까지만 둔다 */
 export function buttons() {
   const button = (id, label, style = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(`panel:${id}`).setLabel(label).setStyle(style);
   return [
     new ActionRowBuilder().addComponents(
-      button('prev', '⏮️'), button('toggle', '⏯️', ButtonStyle.Primary), button('next', '⏭️'), button('quieter', '🔉'), button('louder', '🔊')),
+      button('prev', '⏮️'), button('toggle', '⏯️', ButtonStyle.Primary), button('next', '⏭️'), button('search', '🔍', ButtonStyle.Success)),
     new ActionRowBuilder().addComponents(
-      button('search', '🔍 검색', ButtonStyle.Success), button('shuffle', '섞기'), button('loop', '반복'), button('web', '웹 열기'), button('leave', '나가기', ButtonStyle.Danger)),
-    new ActionRowBuilder().addComponents(button('clear', '🗑️ 전체 삭제', ButtonStyle.Danger)),
+      button('quieter', '🔉'), button('louder', '🔊'), button('loop', '🔁'), button('shuffle', '🔀')),
+    new ActionRowBuilder().addComponents(
+      button('web', '웹 열기'), button('leave', '나가기'), button('clear', '비우기')),
   ];
+}
+
+/** 글과 버튼을 카드 하나에 담은 메시지 */
+function card([now, next, foot]) {
+  const text = (content) => new TextDisplayBuilder().setContent(content);
+  const box = new ContainerBuilder().setAccentColor(0xffd23f).addTextDisplayComponents(text(now));
+  if (next) box.addSeparatorComponents(new SeparatorBuilder()).addTextDisplayComponents(text(next));
+  box.addSeparatorComponents(new SeparatorBuilder()).addActionRowComponents(...buttons()).addTextDisplayComponents(text(foot));
+  // content와 embeds를 비워야 예전 모양의 조작판도 이 모양으로 고쳐진다
+  return { flags: MessageFlags.IsComponentsV2, components: [box], content: null, embeds: [], allowedMentions: { parse: [] } };
 }
 
 export function createPanel({ bot, library, dataDir, webUrl }) {
@@ -46,14 +61,15 @@ export function createPanel({ bot, library, dataDir, webUrl }) {
   const shown = new Map(); // guildId → 지금 조작판에 적힌 글
   const save = () => fs.writeFileSync(file, JSON.stringify(panels));
 
-  const content = (guildId) => render(bot.player(guildId), bot.info(guildId).channel, library.jobs(guildId));
-  const view = (guildId) => ({ content: content(guildId), components: buttons(), allowedMentions: { parse: [] } });
+  const parts = (guildId) => render(bot.player(guildId), bot.info(guildId).channel, library.jobs(guildId));
+  const content = (guildId) => parts(guildId).join('\n'); // 바뀌었는지 비교용
+  const view = (guildId) => card(parts(guildId));
 
   const actions = {
     async toggle(player, guildId, userId) {
       if (player.currentId) return player.paused ? player.resume() : player.pause();
       await bot.ensureJoined(guildId, userId);
-      if (!player.tracks[0]) throw new UserError('먼저 🔍 검색으로 노래를 담아 주세요.');
+      if (!player.tracks[0]) throw new UserError('먼저 🔍 버튼으로 노래를 담아 주세요.');
       player.play(player.tracks[0].id);
     },
     next: (player) => player.skip(1),

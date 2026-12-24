@@ -9,6 +9,7 @@ import { song, start, tmp } from './helpers.js';
 const files = tmp();
 after(() => fs.rmSync(files, { recursive: true }));
 const audio = song(path.join(files, 'a.ogg'), 5);
+const json = (message) => JSON.stringify(message.components.map((c) => c.toJSON()));
 
 test('/세팅: 채널을 만들고, 버튼으로 조작하면 조작판이 바뀐다', async (t) => {
   const s = await start();
@@ -29,14 +30,14 @@ test('/세팅: 채널을 만들고, 버튼으로 조작하면 조작판이 바�
   await setup();
   assert.equal(created.length, 1);
   assert.match(replies.at(-1), /<#10>/);
-  assert.ok(!sent[0].content.includes('[링크]'), '제목의 서식은 풀려야 한다');
+  assert.ok(!json(sent[0]).includes('[링크]'), '제목의 서식은 풀려야 한다');
   assert.deepEqual(sent[0].allowedMentions, { parse: [] });
   assert.equal(buttons().flatMap((r) => r.toJSON().components).length, 11);
 
   const press = (action) => panel.handle({ customId: `panel:${action}`, guildId: '1', user: { id: '2' }, deferUpdate: async () => {}, editReply: async (m) => edits.push(m) });
   await press('quieter');
   assert.equal(s.player.volume, 95);
-  assert.match(edits.at(-1).content, /음량 95%/);
+  assert.match(json(edits.at(-1)), /음량 95%/);
   await press('toggle');
   assert.equal(s.player.paused, true);
   await press('loop');
@@ -48,7 +49,7 @@ test('/세팅: 채널을 만들고, 버튼으로 조작하면 조작판이 바�
   s.player.resume();
   await panel.refresh();
   assert.equal(edits.length, before + 1);
-  assert.match(render(s.player, null, []), /🎵/);
+  assert.match(render(s.player, null, [])[0], /🎵/);
 
   let modal;
   await panel.handle({ customId: 'panel:search', guildId: '1', user: { id: '2' }, showModal: async (m) => { modal = m.toJSON(); } });
@@ -63,5 +64,5 @@ test('/세팅: 채널을 만들고, 버튼으로 조작하면 조작판이 바�
   assert.equal(s.player.tracks.length, 0);
   assert.equal(s.player.currentId, null);
   assert.equal(fs.existsSync(file), false);
-  assert.match(edits.at(-1).content, /재생 중인 노래 없음/);
+  assert.match(json(edits.at(-1)), /재생 중인 노래 없음/);
 });
