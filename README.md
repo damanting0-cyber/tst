@@ -98,3 +98,7 @@ https://damanting0-cyber.github.io/tst/ddaeng/
 끄투 공개 단어 DB(약 34만 8천 단어) 기반 1:1 끝말잇기. 두음법칙 허용, 한방 단어 금지, 한 턴 12초, 먼저 3점.
 
 https://damanting0-cyber.github.io/tst/wordchain/
+
+## 노래 봇 (디스코드)
+
+웹에 올린 노래 파일을 디스코드 음성 채널에서 재생하는 봇. 직접 서버에서 실행해야 합니다. → [`musicbot/`](musicbot/)

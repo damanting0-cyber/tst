@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#10201d">
+<title>노래 올리기</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 5v14l10-7zM16 5h3v14h-3z"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 5v14L9 12zM5 5h3v14H5z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 12H7z"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M4 5h16v2H4zM12 9l6 6h-4v5h-4v-5H6z"/></symbol>
+</svg>
+
+<main id="app" hidden>
+  <header>
+    <div>
+      <h1 id="guild"></h1>
+      <p id="channel"></p>
+    </div>
+    <button id="leave" class="text">내보내기</button>
+  </header>
+
+  <label id="drop">
+    <input id="file" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg,.opus,.aac,.wma,.webm,.mp4" multiple>
+    <strong>노래 파일 고르기</strong>
+    <span id="limit"></span>
+  </label>
+  <ul id="uploads"></ul>
+
+  <section>
+    <div class="bar">
+      <h2>목록 <span id="count"></span></h2>
+      <button id="shuffle" class="text">섞기</button>
+      <button id="loop" class="text"></button>
+    </div>
+    <ol id="tracks"></ol>
+    <p id="empty">아직 노래가 없습니다. 파일을 올리면 여기에 쌓입니다.</p>
+  </section>
+</main>
+
+<footer id="player" hidden>
+  <input id="seek" type="range" min="0" value="0" step="1" aria-label="재생 위치">
+  <div class="row">
+    <div class="now"><b id="title"></b><span id="time"></span></div>
+    <div class="buttons">
+      <button data-action="prev" aria-label="이전 노래"><svg><use href="#i-prev"/></svg></button>
+      <button data-action="toggle" id="toggle" aria-label="재생"><svg><use href="#i-play"/></svg></button>
+      <button data-action="next" aria-label="다음 노래"><svg><use href="#i-next"/></svg></button>
+    </div>
+    <label class="volume">음량 <input id="volume" type="range" min="0" max="150" step="5"><output id="volumeText"></output></label>
+  </div>
+</footer>
+
+<div id="gate" hidden><h1>링크가 필요합니다</h1><p id="gateText"></p></div>
+<div id="toast" role="status"></div>
+</body>
+</html>
