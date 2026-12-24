@@ -140,3 +140,18 @@ test('목록: 다음에 재생, 삭제, 저장', async (t) => {
   assert.deepEqual(new GuildPlayer('1', s.dir).tracks, s.player.tracks);
   assert.equal((await s.call('tracks/..%2Fsecret', { method: 'DELETE' })).status, 404);
 });
+
+test('프로그램이 잠깐 멈춰도 밀린 만큼 빨리 재생하지 않는다', async (t) => {
+  const s = await start();
+  t.after(() => s.close());
+  await s.upload('a.mp3', tagged);
+  await until(() => s.player.position > 0.3);
+  const before = s.player.position;
+  const frozenUntil = performance.now() + 1000;
+  while (performance.now() < frozenUntil); // 1초 동안 완전히 멈춤
+  const resumed = performance.now();
+  await wait(500);
+  const played = s.player.position - before;
+  const real = (performance.now() - resumed) / 1000;
+  assert.ok(Math.abs(played - real) < 0.15, `${real.toFixed(2)}초 동안 ${played.toFixed(2)}초 재생`);
+});

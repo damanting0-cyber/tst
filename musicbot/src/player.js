@@ -5,6 +5,7 @@ import {
   createAudioPlayer, createAudioResource, entersState, joinVoiceChannel,
 } from '@discordjs/voice';
 import { transcode } from './audio.js';
+import { steadyPace } from './pacing.js';
 
 const LOOPS = ['off', 'all', 'one'];
 
@@ -38,7 +39,7 @@ export class GuildPlayer {
     fs.mkdirSync(this.dir, { recursive: true });
     this.#load();
 
-    this.audio = createAudioPlayer(audioOptions);
+    this.audio = steadyPace(createAudioPlayer(audioOptions));
     this.audio.on('error', (err) => console.warn('[재생 오류]', err.message));
     this.audio.on(AudioPlayerStatus.Idle, (old) => {
       if (old.resource && old.resource === this.#resource) this.#onEnd(old.resource);
