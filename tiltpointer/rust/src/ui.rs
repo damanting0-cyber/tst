@@ -32,6 +32,17 @@ pub enum Msg {
     Permission,
     AppInfo,
     Target,
+    Update,
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Update {
+    Checking,
+    Latest,
+    Ready(String),
+    Loading(i32),
+    Installing,
+    Failed(String),
 }
 
 /// 그릴 때 필요한 바깥 상태
@@ -42,6 +53,7 @@ pub struct View<'a> {
     pub open: bool,
     pub paused: bool,
     pub practice: Practice,
+    pub update: &'a Update,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -266,6 +278,25 @@ impl Pen<'_> {
         self.l.text(title, r.x + 74.0, r.y + 35.0, 19.0, TEXT, Align::Left, true, r.w - 88.0);
         self.l.text(sub, r.x + 74.0, r.y + 60.0, 13.0, DIM, Align::Left, false, r.w - 88.0);
     }
+    /// 새 버전이 있을 때만 맨 위에 뜨는 버튼
+    fn update_now(&mut self) {
+        let text = match self.v.update {
+            Update::Ready(name) => format!("눌러서 {name} 버전으로 업데이트"),
+            Update::Loading(pct) => format!("받는 중 {}%", pct.max(&0)),
+            Update::Installing => "설치 중… 앱이 잠깐 닫혀요".into(),
+            _ => return,
+        };
+        self.wide(&text, Msg::Update, true);
+    }
+    fn update_row(&mut self) {
+        let text = match self.v.update {
+            Update::Checking => "새 버전 확인 중…",
+            Update::Latest => "최신 버전이에요 · 다시 확인",
+            Update::Failed(why) => why,
+            _ => return,
+        };
+        self.wide(text, Msg::Update, false);
+    }
     fn guide(&mut self) {
         let rows = [
             ("볼륨 위", "클릭, 누르고 있으면 홀드"),
@@ -364,6 +395,7 @@ impl Ui {
             }
             (_, 0) => {
                 p.hero();
+                p.update_now();
                 if !v.connected {
                     p.wide("접근성 설정 열기", Msg::Permission, true);
                     p.wide("켜지지 않으면: 앱 정보 열기", Msg::AppInfo, false);
@@ -371,6 +403,7 @@ impl Ui {
                 p.toggle("틸트 포인터 사용", Key::Enabled);
                 p.segments("작동할 때", Key::When, &["폰을 펼쳤을 때", "항상"]);
                 p.guide();
+                p.update_row();
             }
             (_, 1) => {
                 p.stepper("속도", Key::Speed);
@@ -505,7 +538,7 @@ pub fn cursor(l: &mut List, c: (f32, f32), s: &Settings, down: bool, scroll: boo
 mod tests {
     use super::*;
     fn view(set: &Settings) -> View<'_> {
-        View { set, connected: false, active: false, open: true, paused: false, practice: Practice::default() }
+        View { set, connected: false, active: false, open: true, paused: false, practice: Practice::default(), update: &Update::Latest }
     }
     #[test]
     fn every_control_fits_small_and_large_screens() {

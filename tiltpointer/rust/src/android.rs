@@ -2,7 +2,7 @@
 use crate::app::{App, Cmd, Screen};
 use crate::sensors::Hub;
 use crate::settings::{Key, Settings};
-use crate::ui::{Kind, Msg, Ui};
+use crate::ui::{Kind, Msg, Ui, Update};
 use jni::objects::{GlobalRef, JByteArray, JClass, JStaticMethodID, JString};
 use jni::signature::{Primitive, ReturnType};
 use jni::sys::{jboolean, jbyteArray, jfloat, jint, jvalue};
@@ -77,6 +77,8 @@ fn send(env: &mut JNIEnv, j: &Java, c: Cmd) {
         Cmd::OpenApp => (11, 0, z, z, 0.0),
         Cmd::Permission => (12, 0, z, z, 0.0),
         Cmd::AppInfo => (13, 0, z, z, 0.0),
+        Cmd::CheckUpdate => (15, 0, z, z, 0.0),
+        Cmd::Install => (16, 0, z, z, 0.0),
     };
     let args = [
         jvalue { i: op },
@@ -149,6 +151,9 @@ export!(Java_dev_tilt_pointer_Core_panel(w: jint, h: jint, d: jfloat, l: jint, t
             c.app.panel = None;
             return;
         }
+        if c.app.panel.is_none() {
+            c.app.check_update();
+        }
         let ui = c.app.panel.get_or_insert_with(|| Ui::new(Kind::Panel, 0.0, 0.0, d));
         (ui.w, ui.h, ui.density) = (w as f32 / d, h as f32 / d, d);
         ui.inset = [l, t, r, b].map(|v| v as f32 / d);
@@ -167,6 +172,22 @@ export!(Java_dev_tilt_pointer_Core_change(key: jint, delta: jint) {
     })
 });
 
+#[no_mangle]
+pub extern "system" fn Java_dev_tilt_pointer_Core_update(mut env: JNIEnv, _c: JClass, kind: jint, value: jint, text: JString) {
+    let text: String = env.get_string(&text).map(Into::into).unwrap_or_default();
+    // 번호는 Updater.java와 짝
+    let u = match kind {
+        1 => Update::Latest,
+        2 => Update::Ready(text),
+        3 => Update::Loading(value),
+        4 => Update::Installing,
+        _ => Update::Failed(text),
+    };
+    with(|c| {
+        c.app.update = u;
+        c.app.redraw_panel();
+    });
+}
 #[no_mangle]
 pub extern "system" fn Java_dev_tilt_pointer_Core_draw(env: JNIEnv, _c: JClass, id: jint) -> jbyteArray {
     // 그리기는 상태를 바꾸지 않으므로 명령을 보내지 않는다

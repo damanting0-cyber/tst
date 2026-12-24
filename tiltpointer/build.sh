@@ -6,7 +6,7 @@
 #   ABIS                기본 arm64-v8a. 에뮬레이터는 "arm64-v8a x86_64"
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION=1.1.0 CODE=2
+VERSION=${VERSION:-1.2.0} CODE=${CODE:-3}
 OUT=$PWD/build BT=$ANDROID_HOME/build-tools/36.0.0 JAR=$ANDROID_HOME/platforms/android-36/android.jar
 CLANG=$(echo "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin)
 rm -rf "$OUT"; mkdir -p "$OUT/classes" "$OUT/gen" "$OUT/apk"
@@ -37,4 +37,5 @@ fi
 export KEY_PASS
 "$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass env:KEY_PASS --out "$OUT/tilt-pointer.apk" "$OUT/aligned.apk"
 "$BT/apksigner" verify --min-sdk-version 31 "$OUT/tilt-pointer.apk"
+echo "$CODE $VERSION" > "$OUT/version.txt" # 앱이 새 버전인지 비교하는 파일
 ls -la "$OUT/tilt-pointer.apk"

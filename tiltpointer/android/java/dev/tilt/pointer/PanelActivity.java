@@ -35,6 +35,7 @@ public final class PanelActivity extends Activity {
         super.onResume();
         Core.activity = this;
         layout();
+        Updater.resume(this);
     }
 
     @Override protected void onPause() {

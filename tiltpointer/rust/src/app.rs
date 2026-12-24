@@ -4,7 +4,7 @@ use crate::draw::{alpha, List, Rect};
 use crate::motion::{Motion, Tuning};
 use crate::settings::{Key, Settings};
 use crate::touch::{Segment, Touch};
-use crate::ui::{cursor, cursor_radius, Act, Kind, Msg, Practice, Ui, View};
+use crate::ui::{cursor, cursor_radius, Act, Kind, Msg, Practice, Ui, Update, View};
 
 pub const PANEL: u8 = 0;
 pub const MENU: u8 = 1;
@@ -30,6 +30,8 @@ pub enum Cmd {
     OpenApp,
     Permission,
     AppInfo,
+    CheckUpdate,
+    Install,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -80,6 +82,7 @@ pub struct App {
     pub panel: Option<Ui>,
     panel_finger: bool,
     practice: Practice,
+    pub update: Update,
     later: Option<(f64, Act)>,
     moved_at: f64,
     armed: f32, // 자동 클릭: 마지막 클릭 뒤 움직인 거리(px)
@@ -122,6 +125,7 @@ impl App {
             panel: None,
             panel_finger: false,
             practice: Practice { p: (0.5, 0.5), target: (0.8, 0.25), ..Default::default() },
+            update: Update::Latest,
             later: None,
             moved_at: 0.0,
             armed: 0.0,
@@ -177,6 +181,7 @@ impl App {
             open: self.open(),
             paused: self.paused,
             practice: self.practice,
+            update: &self.update,
         }
     }
 
@@ -743,6 +748,14 @@ impl App {
             Msg::Permission => self.cmds.push(Cmd::Permission),
             Msg::AppInfo => self.cmds.push(Cmd::AppInfo),
             Msg::Target => self.hit_target(),
+            Msg::Update => match self.update {
+                Update::Ready(_) => {
+                    self.update = Update::Loading(0);
+                    self.cmds.push(Cmd::Install);
+                }
+                Update::Latest | Update::Failed(_) => self.check_update(),
+                _ => {}
+            },
             Msg::Do(a) => self.choose(a, now),
         }
         self.panel_finger = false;
@@ -751,6 +764,14 @@ impl App {
         }
         self.redraw_panel();
         self.plan(now);
+    }
+    /// 설정 화면을 열 때마다, 그리고 직접 누를 때
+    pub fn check_update(&mut self) {
+        if !matches!(self.update, Update::Checking | Update::Loading(_) | Update::Installing) {
+            self.update = Update::Checking;
+            self.cmds.push(Cmd::CheckUpdate);
+            self.redraw_panel();
+        }
     }
     fn changed(&mut self, k: Key, now: f64) {
         if k == Key::Enabled {
@@ -1147,6 +1168,19 @@ mod tests {
         t = tilt(&mut a, t, 300.0, [-3.0, 0.0, 9.3]);
         assert_eq!(a.sensors().gravity_us, 20_000);
         assert!(t > 0.0);
+    }
+    #[test]
+    fn update_is_one_tap() {
+        let mut a = opened();
+        a.check_update();
+        a.check_update();
+        assert_eq!(a.cmds.iter().filter(|c| **c == Cmd::CheckUpdate).count(), 1);
+        a.update = Update::Ready("9.9".into());
+        a.message(Msg::Update, 500.0);
+        a.message(Msg::Update, 510.0);
+        assert_eq!(a.cmds.iter().filter(|c| **c == Cmd::Install).count(), 1, "두 번 눌러도 한 번만");
+        a.check_update();
+        assert_eq!(a.update, Update::Loading(0), "받는 중에는 다시 확인하지 않는다");
     }
     #[test]
     fn practice_on_cover_while_closed() {

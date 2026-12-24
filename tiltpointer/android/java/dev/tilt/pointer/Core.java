@@ -23,6 +23,7 @@ final class Core {
     static native void finger(int id, int phase, float x, float y);
     static native void panel(int w, int h, float density, int l, int t, int r, int b);
     static native void change(int key, int delta);
+    static native void update(int kind, int value, String text);
     static native byte[] draw(int id);
     static native byte[] status();
 
@@ -60,6 +61,8 @@ final class Core {
                 v.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK));
                 return;
             case 12: permission(); return;
+            case 15: Updater.check(app); return;
+            case 16: Updater.install(app); return;
             case 13:
                 open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.getPackageName())));
                 return;
@@ -78,7 +81,7 @@ final class Core {
         }
     }
 
-    private static void open(Intent i) {
+    static void open(Intent i) {
         if (activity != null) activity.startActivity(i);
         else app.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
