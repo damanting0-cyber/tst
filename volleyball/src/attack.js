@@ -45,7 +45,7 @@ SC.roles=(L,E)=>{const M=[[3.6,-1],[-3.6,-1],[0,-3.8]];const hand=V(SET[0],2.1,S
    [t4,pt([1.3,.7,-7]),2.3],[t4+1.5,pt([hand.x,hand.y,hand.z]),0],[t4+9,pt([hand.x,hand.y,hand.z]),0]],
   shots:[{to:99,a:[[0,0],[99,99]],c0:{p:[0,11.2,-17.6],t:[0,0,-4.6],fov:35},c1:{p:[0,10.6,-16.4],t:[0,0,-4.3],fov:35}}],
   cues:[{k:'zone',ids:['set'],from:.6,to:99,c:YEL},{k:'tag',a:'set',t:'세터',from:.8,to:99},{k:'zone',ids:[0,2,4],from:L(1),to:99,c:'#fff'},
-   {k:'tag',a:0,t:'레프트',from:L(1)+.2,to:L(3)},{k:'tag',a:2,t:'라이트',from:L(1)+.3,to:L(3)},{k:'tag',a:4,t:'에이스',from:L(1)+.4,to:99},
+   {k:'tag',a:0,t:'레프트',from:L(1)+.2,to:L(3)},{k:'tag',a:2,t:'라이트',from:L(1)+.3,to:L(3)},{k:'tag',a:4,t:'중위 센터',from:L(1)+.4,to:99},
    {k:'arrows',list:[[[.3,-.85],[3.3,-1]],[[.3,-.85],[-3.3,-1]],[[.3,-.85],[0,-3.3]]],from:L(1)+.6,to:L(3)},
    {k:'chip',txt:'세 갈래 공격',from:L(1)+.8,to:E(1)+.3},{k:'chip',txt:'어디서든 점프해 때릴 수 있다',from:L(2)+.5,to:E(2)+.3},
    {k:'arrows',list:[[[1.3,-6.8],[.4,-1.3]]],from:L(3)+.4,to:99},{k:'chip',txt:'목표: 세터 머리 위, 네트에서 한 걸음',from:L(3)+.6,to:99}]}};
@@ -87,7 +87,7 @@ SC.right=attack({hx:-3.7,hz:-.75,ts:-1.05,arc:1.8,who:2,yaw:.35,target:[-4.5,7],
 SC.quick=attack({hx:-.8,hz:-.7,ts:-.17,arc:.12,who:2,yaw:.45,target:[-2.6,4.6],flight:.42,blocks:[blk(0,3,3,false),blk(1,0,1.2),blk(2,-3,-3,false)]},
  (L,E,p)=>[{k:'chip',txt:'공격수 점프 → 그다음 토스',from:L(1)+.4,to:E(1)+.3},{k:'chip',txt:'리시브가 정확할 때만',from:L(2)+.3,to:99},goal([-2.6,4.6],L(1)+1)]);
 SC.back=(L,E)=>{const base=attack({hx:0,hz:-2.2,ts:-.95,arc:1.4,who:4,target:[2.8,7.2],flight:.62,blocks:[blk(0,3,.3),blk(1,0,-.55),blk(2,-3,-3,false)]},
- (L,E,p)=>[{k:'chip',txt:'높게, 에이스 머리 앞으로',from:L(1)+.3,to:E(1)+.3},{k:'path',p:[[0,-5.3],[0,-2.5]],from:L(2)+.2,to:E(2)},{k:'chip',txt:'앞으로 뛰며 때린다',from:L(2)+.6,to:E(2)+.3},{k:'chip',txt:'리시브가 흔들려도 가능',from:L(3)+.3,to:99},goal([2.8,7.2],L(3))])(L,E);
+ (L,E,p)=>[{k:'chip',txt:'높게, 중위 센터 머리 앞으로',from:L(1)+.3,to:E(1)+.3},{k:'path',p:[[0,-5.3],[0,-2.5]],from:L(2)+.2,to:E(2)},{k:'chip',txt:'앞으로 뛰며 때린다',from:L(2)+.6,to:E(2)+.3},{k:'chip',txt:'리시브가 흔들려도 가능',from:L(3)+.3,to:99},goal([2.8,7.2],L(3))])(L,E);
  base.shots[2].to=L(3)-.15;base.shots.push({to:99,a:[[0,-.4],[1.6,-.05],[2.4,.08],[3.6,.62],[8,1.6]],...mid,tag:'슬로모션',sk:.7});return base};
 SC.fake=attack({hx:0,hz:-2.2,ts:-.95,arc:1.4,who:4,target:[-2.2,7],flight:.6,decoy:{n:2,x:-1.1,t:-.42,yaw:.4},blocks:[blk(0,3,3,false),{...op(1,.2,.5,block(-.45)),keep:1},{...op(2,-1.1,.5,block(-.42)),keep:1}]},
  (L,E,p)=>[{k:'tag',a:'decoy',t:'속공 척',from:L(1)+.2,to:E(1)+.3},{k:'tag',a:'me',t:'진짜 공격',from:L(2)+.2,to:L(2)+3},{k:'chip',txt:'블로커가 먼저 뛰게 만든다',from:L(1)+.6,to:E(1)+.3},{k:'chip',txt:'내려올 때 때린다',from:L(2)+.4,to:99},goal([-2.2,7],L(2)+.6)]);
@@ -109,7 +109,7 @@ SC.choose=(L,E)=>{const act=[...mates([1,7]),us(7,1.3,-7.2,still(P.ready),{id:'r
   cues:[{k:'chip',txt:'좋은 리시브 → 속공·시간차',from:L(1)+.2,to:E(1)+.3,c:GRN},{k:'arrows',list:[[S,[-2.6,-.9]],[S,[2.6,-.9]],[S,A]],from:L(1)+.3,to:L(2)-.1},
    {k:'chip',txt:'네트에서 먼 공 → 오픈·백어택',from:L(2)+.2,to:E(2)+.3},{k:'arrows',list:[[[1.6,-5],Lf],[[1.6,-5],A]],from:L(2)+.3,to:L(3)-.1},
    {k:'chip',txt:'블로커가 양옆 → 가운데 백어택',from:L(3)+.3,to:99},{k:'arrows',list:[[S,A],[A,[.3,3.5]]],from:L(3)+1.1,to:99},
-   {k:'tag',a:'set',t:'세터',from:.6,to:99},{k:'tag',a:4,t:'에이스',from:.6,to:99},{k:'zone',ids:[4],from:.6,to:99,c:YEL}]}};
+   {k:'tag',a:'set',t:'세터',from:.6,to:99},{k:'tag',a:4,t:'중위 센터',from:.6,to:99},{k:'zone',ids:[4],from:.6,to:99,c:YEL}]}};
 
 SC.outro=(L,E)=>{const p=play({hx:0,hz:-2.2,ts:-.95,arc:1.4,who:4,target:[2.6,7],flight:.6,blocks:[blk(0,3,.3),blk(1,0,-.55),blk(2,-3,-3,false)]}),q=[L(0)+.2,L(0)+2,L(1)+.2];
  return{act:p.act,B:p.B,shots:[{to:L(1),a:[[0,p.td-.4],[1.6,p.ts-.2],[3.4,-.3],[L(1),.1]],...wide(0),tag:'슬로모션',all:1},{to:99,a:[[0,-1],[3,.6],[9,2.4]],...wide(0),all:1}],

@@ -25,7 +25,7 @@ SC.pos=(L,E)=>{const w0=L(1)+.1,w1=w0+1.5,q0=L(2)+.1,q1=q0+1.6,r0=L(3),R=P.ready
   B:[[r0+.3,pt([-2.9,2.85,.9]),.9],[r0+2.2,pt([0,1.5,-7.9]),0]],nolabelBall:1,
   cues:[...[['LB','레프트백'],['CB','백센터'],['CB2','백센터'],['RB','라이트백']].map(([a,t])=>({k:'tag',a,t,from:.9,to:L(1)-.1})),{k:'zone',ids:['LB','CB','CB2','RB'],from:.6,to:E(3)+1,c:YEL},{k:'zone',ids:[3,5],from:w0+.6,to:q0,c:'#ffffff'},
    {k:'zig',ids:['LB',3,'CB','CB2',5,'RB'],from:w1-.2,to:q0-.05},{k:'chip',txt:'서브 리시브: 뒷줄 4 + 가운뎃줄 양옆 2',from:w0+.2,to:q0-.05},
-   {k:'tag',a:4,t:'에이스는 공격 준비',from:w1-.2,to:q0-.05},
+   {k:'tag',a:4,t:'중위 센터는 공격 준비',from:w1-.2,to:q0-.05},
    {k:'shadow',from:q1-.1,to:r0-.05},{k:'tag',a:'LB',t:'크로스',from:q1+.3,to:r0-.05},{k:'tag',a:'CB2',t:'블록 위로 넘는 공',from:q1+.5,to:r0-.05},{k:'tag',a:'CB',t:'깊은 공',from:q1+.5,to:r0-.05},{k:'tag',a:'RB',t:'직선',from:q1+.4,to:r0-.05},
    {k:'chip',txt:'스파이크 수비: 블로커 옆으로 뚫린 코스',from:q0+.2,to:r0-.05},
    {k:'chip',txt:'사이 공: 먼저 판단한 사람이 콜',from:r0+.2,to:99},{k:'bubble',a:'CB',t:'마이!',from:r0+1.9,to:99}]}};

@@ -43,7 +43,7 @@ function ballAt(S,t){const B=S.B;if(!B||!B.length||t<B[0][0])return null;let i=0
  const u=(t-B[i][0])/(B[i+1][0]-B[i][0]);const p=B[i].p.clone().lerp(B[i+1].p,u);p.y+=4*B[i][2]*u*(1-u);return p}
 
 const PI=Math.PI,us=(n,x,z,k,o={})=>({t:'us',n,x,z,yaw:0,k,...o}),op=(n,x,z,k,o={})=>({t:'op',n,x,z,yaw:PI,k,...o});
-// 3-3-4: 0 레프트 1 세터 2 라이트 | 3 가운뎃줄 좌 4 에이스 5 가운뎃줄 우 | 6~9 뒷줄(좌→우)
+// 3-3-4: 0 레프트 1 세터 2 라이트 | 3 가운뎃줄 좌 4 중위 센터 5 가운뎃줄 우 | 6~9 뒷줄(좌→우)
 const FORM=[[3,-1],[0,-1.1],[-3,-1],[2.6,-4.6],[0,-3.8],[-2.6,-4.6],[3.9,-7.8],[1.3,-8.8],[-1.3,-8.8],[-3.9,-7.8]];
 const crowd=(skip=[])=>FORM.map((p,i)=>op(i,p[0],i<3?1.3:-p[1],still(P.watch))).filter(a=>!skip.includes(a.n));
 const mates=(skip=[])=>FORM.map((p,i)=>us(i,...p,still(i<3?P.net:P.ready))).filter(a=>!skip.includes(a.n));
@@ -55,14 +55,16 @@ const lab=(s,d,j,txt,x,y,o={})=>({k:'lab',s,d,j,txt,x,y,...o});
 const REAR=(x=0)=>({c0:{p:[x-2.6,3.3,-14.2],t:[x*.5,.55,-4.9],fov:33},c1:{p:[x-2.2,3.1,-13.7],t:[x*.5,.55,-4.9],fov:33}});
 const VID=new URLSearchParams(location.search).get('v')||'defense';
 const{SC,TITLE,HEAD,TAIL,file,big}=(await import('./'+VID+'.js')).default({T,V,P,flip,shift,foot,walk,get,N,PI,add,spike,block,dig,still,setK,pt,onPlat,onHand,near,us,op,crowd,mates,rally,mk,lab,REAR,RED,GRN,YEL,INK,FORM});
+const CMP=(await import('./compare.js')).default({P,mk,flip,shift,walk,dig,spike,block,still,pt,onPlat,onHand,near,us,op});
+Object.assign(SC,CMP.SC);Object.assign(TITLE,CMP.TITLE);
 const script=await(await fetch('./'+file)).json(),dur=await(await fetch('/work/'+VID+'/dur.json')).json();
 /* ---------- 시간표 ---------- */
-function plan(gap){let t=0;const out=[];for(const s of script){let u=HEAD[s.id]??.2;const st=[],en=[];s.lines.forEach((l,i)=>{st.push(u);u+=dur[s.id+'_'+i];en.push(u);u+=gap});u=en.at(-1)+(TAIL[s.id]||.8);out.push({id:s.id,s:s,t0:t,len:u,st,en});t+=u}return[out,t]}
-let lo=.05,hi=1.5;for(let i=0;i<40;i++){const m=(lo+hi)/2;plan(m)[1]<180?lo=m:hi=m}
-const [TL,TOT]=plan(lo);const FR=5400;
+function plan(gap){let t=0;const out=[];for(const s of script){let u=HEAD[s.id]??.2;const st=[],en=[];s.lines.forEach((l,i)=>{st.push(u);u+=dur[s.id+'_'+i];en.push(u);u+=gap});u=Math.max(en.at(-1)+(TAIL[s.id]||.8),s.min||0);out.push({id:s.id,s:s,t0:t,len:u,st,en});t+=u}return[out,t]}
+for(const s of script){const x=SC[s.id](()=>0,()=>0);if(x.min)s.min=x.min}
+const lo=.3,[TL,TOT]=plan(lo);const TEMPO=1.25;const FR=Math.round(TOT/TEMPO*30); // TEMPO: 화면 빠르기(음성은 ffmpeg atempo로 맞춤)
 for(const s of TL){const L=i=>s.st[Math.min(i,s.st.length-1)],E=i=>s.en[Math.min(i,s.en.length-1)];const d=s.d=SC[s.id](L,E);s.L=L;s.E=E;
  const prep=(S)=>{const cnt={us:0,op:0};S.pl={};S.actById={};S.acts=S.act.map(a=>{const p=pool[a.t][a.n];const key=a.id??a.n;if(a.t=='us'||a.id){S.pl[key]=p;S.actById[key]=a}return{a,p}});S.act=S.actById;S.B=(S.B||[]).map(b=>{b.p=b[1](S);return b})};
- prep(d);if(d.alt)prep(d.alt);
+ prep(d);if(d.alt)prep(d.alt);for(const h of d.shots)if(h.cmp){prep(h.cmp.bad);prep(h.cmp.good)}
  for(const sh of d.shots){const A=(sh.alt?d.alt:d).acts;sh.hide=new Set();const M=A.find(x=>x.a.id=='me');if(s.id=='pos'||sh.all||!M)continue;for(const x of A){if(x.a.id=='me'||x.a.keep)continue;const ks=x.a.k;
   for(const q of[0,.33,.66,1]){const c=sh.c0.p.map((v,i)=>v+(sh.c1.p[i]-v)*q),cx=c[0],cz=c[2],tx=M.a.x,tz=M.a.z+(s.id=='short'?.5:0),dx=tx-cx,dz=tz-cz,l2=dx*dx+dz*dz,h=((x.a.x-cx)*dx+(x.a.z-cz)*dz)/l2,l=Math.sqrt(l2);
    const px=x.a.x-cx,pz=x.a.z-cz,off=Math.abs(px*dz-pz*dx)/l;if(Math.hypot(px,pz)<2.7||(h>0&&h<.97&&off<.95)||(l<6&&h>0&&h<1.6&&off<.8&&x.a.t=='us'&&x.a.id==null))sh.hide.add(x.a)}}}}
@@ -81,9 +83,52 @@ const pw=(k,x)=>{let i=0;while(i<k.length-2&&k[i+1][0]<=x)i++;const[a,b]=k[i],[c
 /* ---------- 한 프레임 ---------- */
 const buf=new Float64Array(N);
 function stateAt(t){const s=TL.findLast(x=>x.t0<=t+1e-6),u=t-s.t0,d=s.d;let i=0;while(i<d.shots.length-1&&d.shots[i].to<=u)i++;const sh=d.shots[i],b=i?d.shots[i-1].to:0,e=Math.min(sh.to,s.len);return{s,u,d,sh,b,e,v:u-b,at:pw(sh.a,u-b),S:sh.alt?{...d,...d.alt}:d}}
+// 우측 하단 '네트터치 확인' 화면: 네트 옆(선 방향)에서 살짝 위로 내려다본다
+const cam2=cam.clone();
+function touching(me){for(const[j,r]of[['head',.11],['chest',.13],['pelvis',.11],['elbL',.04],['elbR',.04],['wriL',.03],['wriR',.03],['hanL',.03],['hanR',.03],['kneL',.06],['kneR',.06]]){const p=me.J[j];if(p.y>NET-1&&p.y<NET&&p.z>-r)return true}return false}
+function netInset(me,x,y,w,h){
+ const px=me.J.pelvis.x,side=px>0?-1:1,hid=[];
+ for(const n of['us','op'])for(const p of pool[n])if(p!==me&&p.root.visible){p.root.visible=false;hid.push(p)}
+ const pz=Math.max(-3,Math.min(0,me.J.pelvis.z)),cz=pz/2-.1,d=4.6+Math.abs(pz)*.9;cam2.fov=34;cam2.aspect=W/H;cam2.position.set(px+side*d,3.3,cz);cam2.lookAt(px,1.55,cz);cam2.updateProjectionMatrix();cam2.updateMatrixWorld();gl.render(sc,cam2);
+ for(const p of hid)p.root.visible=true;
+ const hit=touching(me),sw=H*w/h;g.save();rr(x,y,w,h,18);g.clip();g.drawImage(gl.domElement,(W-sw)/2,0,sw,H,x,y,w,h);
+ const scr=(yy)=>{const p=V(px,yy,0).project(cam2);return[x+((p.x+1)/2*W-(W-sw)/2)*w/sw,y+(1-p.y)/2*h]},a=scr(NET),b=scr(NET-1),c=scr(0);
+ g.lineCap='butt';g.lineWidth=3;g.strokeStyle='#ffffffaa';g.beginPath();g.moveTo(...b);g.lineTo(...c);g.stroke();
+ g.lineWidth=8;g.strokeStyle=hit?RED:'#ffffff';g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke();g.fillStyle=hit?RED:YEL;g.fillRect(a[0]-9,a[1]-5,18,10);g.restore();
+ g.lineWidth=6;g.strokeStyle=hit?RED:INK;rr(x,y,w,h,18);g.stroke();
+ pill('네트터치 확인',x+w/2,y+4,24,INK,'#fff');pill(hit?'✕ 네트 터치!':'○ 안 닿음',x+w/2,y+h-28,26,hit?RED:GRN,'#fff',{w:800})}
+const NETS=/^(approach|jump|land|left|right|quick|back|tip|y_approach|y_jump|y_net|y_quick)$/;
+const nearNet=(S,id)=>VID=='attack'&&NETS.test(id)&&S.pl.me&&S.actById.me&&S.actById.me.z>-2.5;
+function shot(c,S,at,t){ // 비교 장면의 한쪽
+ const k=c.cam;cam.fov=k.fov*(c.zoom||.84);cam.position.set(...k.p);cam.lookAt(...k.t);cam.updateProjectionMatrix();cam.updateMatrixWorld();
+ light(V(k.t[0],0,k.t[2]),5);fpn=0;FP.forEach(e=>e.visible=false);
+ for(const n of['us','op'])for(const p of pool[n])p.root.visible=false;
+  const bp=ballAt(S,at);
+  S.acts.forEach(({a,p},i)=>{p.root.visible=true;p.place(a.x,a.z,a.yaw);sample(a.k,at,buf);const look=bp&&bp.y<6?bp:a.t=='us'?V(a.x*.3,1.9,3):V(a.x*.3,1.6,-6);
+   p.update(buf[15]>.05||buf[20]>.05?buf:sway(buf,t,i),look,0,a.id=='me'?.6:0)});
+  ball.visible=!!bp;ghosts.forEach(m=>m.visible=false);
+  if(bp){ball.position.copy(bp);ball.rotation.set(-at*8,.5,.3);ghosts.forEach((m,i)=>{const z=ballAt(S,at-.014*(i+1));if(z&&z.distanceTo(bp)>.1){m.visible=true;m.position.copy(z);m.scale.setScalar(1-i*.055)}})}
+  gl.render(sc,cam);
+}
+function drawCmp(c,v,s,u,t){
+ const at=Math.min(c.t1,c.t0+(v%c.loop)*c.rate),k=c.cam;cam.fov=k.fov*(c.zoom||.84);cam.position.set(...k.p);cam.lookAt(...k.t);cam.updateProjectionMatrix();cam.updateMatrixWorld();
+ light(V(k.t[0],0,k.t[2]),5);fpn=0;FP.forEach(e=>e.visible=false);
+ [c.bad,c.good].forEach((S,side)=>{shot(c,S,at,t);
+  const x0=side*960,sx=480+(c.dx||0);g.drawImage(gl.domElement,sx,0,960,1080,x0,0,960,1080);
+  g.save();g.beginPath();g.rect(x0,0,960,1080);g.clip();
+  const scr=v3=>{const p=pj(v3);return[p[0]-sx+x0,p[1]]},me=S.pl.me;
+  if(S.B.length){g.setLineDash([3,14]);g.lineCap='round';g.strokeStyle=side?'#14a85c':RED;g.lineWidth=8;g.beginPath();let on=0;for(let x=Math.max(c.t0,S.B[0][0]);x<=at;x+=.02){const z=ballAt(S,x);if(!z||z.clone().applyMatrix4(cam.matrixWorldInverse).z>-2.2){on=0;continue}const p=scr(z);on?g.lineTo(...p):g.moveTo(...p);on=1}g.stroke();g.setLineDash([])}
+  if(!side&&c.ring&&me){const r=40+Math.sin(t*7)*5;for(const j of c.ring){const p=scr(me.J[j]);g.lineWidth=13;g.strokeStyle='#fff';g.beginPath();g.arc(...p,r,0,7);g.stroke();g.lineWidth=7;g.strokeStyle=RED;g.stroke()}}
+  if(c.call&&side&&at>0&&at<c.t1){const p=scr(me.J.head);pill('마이!',p[0],p[1]-90,48,YEL,INK,{w:800,r:20})}
+  if(nearNet(S,s.id))netInset(me,side?1920-364:24,636,340,270);
+  g.restore();
+  pill(side?'○ 바른 예':'✕ 잘못된 예',x0+480,196,46,side?GRN:RED,'#fff',{w:800});pill(c.tags[side],x0+480,274,36,INK,'#fff')});
+ g.fillStyle='#fff';g.fillRect(956,0,8,1080);
+}
 function draw(f){
- const t=f/FPS,{s,u,d,sh,b,e,v,at,S}=stateAt(t),q=cl(v/(e-b)),qq=q*q*(3-2*q);
+ const t=f*TEMPO/FPS,{s,u,d,sh,b,e,v,at,S}=stateAt(t),q=cl(v/(e-b)),qq=q*q*(3-2*q);
  const mix=(a,b)=>a.map((x,i)=>x+(b[i]-x)*qq);cam.fov=sh.c0.fov+(sh.c1.fov-sh.c0.fov)*qq;cam.position.set(...mix(sh.c0.p,sh.c1.p));cam.lookAt(...mix(sh.c0.t,sh.c1.t));cam.updateProjectionMatrix();cam.updateMatrixWorld();
+ if(sh.cmp)drawCmp(sh.cmp,v,s,u,t);else{
  for(const k of['us','op'])for(const p of pool[k])p.root.visible=false;
  const bp=ballAt(S,at);const xr=sh.xr?pw(sh.xr,u):0;
  const wide=S.acts.length>6;
@@ -132,8 +177,11 @@ function draw(f){
   if(c.k=='list')c.items.forEach((x,i)=>{const n=easeO((u-c.at[i])/.35);if(n<=0)return;g.globalAlpha=o*n;const y=330+i*118,x0=150-40*(1-n);const on=i==c.at.findLastIndex(z=>u>=z);g.fillStyle=on?YEL:INK;rr(x0,y-48,470,96,14);g.fill();g.fillStyle=on?INK:YEL;fnt(800,50);g.textAlign='left';g.textBaseline='middle';g.fillText(i+1,x0+34,y+3);g.fillStyle=on?INK:'#fff';fnt(700,46);g.fillText(x,x0+92,y+3)});
   if(c.k=='big'){const n=easeO((u-c.from)/.6);g.textAlign='left';g.textBaseline='alphabetic';const gr=g.createLinearGradient(0,0,1250,0);gr.addColorStop(0,'rgba(15,39,49,.88)');gr.addColorStop(.6,'rgba(15,39,49,.6)');gr.addColorStop(1,'rgba(15,39,49,0)');g.fillStyle=gr;g.fillRect(0,0,1250,H);const x=120-50*(1-n);g.fillStyle=YEL;fnt(700,46);g.fillText(big[0],x,340);g.fillStyle='#fff';fnt(800,106);g.fillText(big[1],x,475);g.fillText(big[2],x,600)}
   g.globalAlpha=1}
+ }
+ if(!sh.cmp&&nearNet(S,s.id))netInset(S.pl.me,1920-484,590,460,330);
  // 머리글
  const tt=TITLE[s.id];if(tt){const n=easeO(u/.4);g.globalAlpha=n;fnt(800,44);const w1=g.measureText(tt[0]).width+48;fnt(700,44);const w2=g.measureText(tt[1]).width+56;const x=60-30*(1-n);g.fillStyle=YEL;g.beginPath();g.roundRect(x,52,w1,82,[12,0,0,12]);g.fill();g.fillStyle=INK;g.beginPath();g.roundRect(x+w1,52,w2,82,[0,12,12,0]);g.fill();g.textBaseline='middle';g.textAlign='left';fnt(800,44);g.fillText(tt[0],x+24,96);g.fillStyle='#fff';fnt(700,44);g.fillText(tt[1],x+w1+26,96);g.globalAlpha=1}
+ if(sh.cmp){fnt(700,34);pill('느린 화면',1780,92,34,'#ffffff',INK)}
  if(sh.tag&&s.id!='intro'){fnt(700,34);const w=g.measureText(sh.tag).width+38;pill(sh.tag,W-60-w/2,92,34,sh.tag=='슬로모션'?'#ffffff':INK,sh.tag=='슬로모션'?INK:'#ffffff')}
  if(sh.mark!=null){const x=590,y=93;pill(sh.mark?'바른 예':'잘못된 예',x,y,46,sh.mark?GRN:RED,'#fff',{w:800})}
  // 자막
@@ -145,8 +193,11 @@ function draw(f){
  const fd=Math.min(1,f/12,(FR-1-f)/18);if(fd<1){g.globalAlpha=1-fd;g.fillStyle=INK;g.fillRect(0,0,W,H);g.globalAlpha=1}
 }
 /* 효과음 시각: 동작 시간이 접촉 시각을 지나는 프레임 */
-window.meta=()=>{const ev=[];let pr=null;for(let f=0;f<FR;f++){const x=stateAt(f/FPS);if(pr&&pr.sh===x.sh)for(const b of x.S.B||[])if(b[3]&&pr.at<b[0]&&x.at>=b[0])ev.push([f/FPS,b[3],(x.at-pr.at)*FPS]);pr=x}
+window.touches=()=>{const out=[];for(let f=0;f<FR;f+=2){const{sh,at}=stateAt(f*TEMPO/FPS),x=stateAt(f*TEMPO/FPS);for(const[S,k]of sh.cmp?[[sh.cmp.bad,'bad'],[sh.cmp.good,'good']]:[[x.S,'main']]){if(!nearNet(S,x.s.id))continue;const c=sh.cmp,tt=c?Math.min(c.t1,c.t0+(x.v%c.loop)*c.rate):at,a=S.actById.me,p=S.pl.me;p.place(a.x,a.z,a.yaw);sample(a.k,tt,buf);p.update(buf,V(0,2,0),0,0);if(touching(p))out.push([+(f/FPS).toFixed(1),x.s.id,k])}}return out};
+window.meta=()=>{const ev=[];let pr=null;for(let f=0;f<Math.round(TOT*30);f++){const x=stateAt(f/FPS);if(pr&&pr.sh===x.sh)for(const b of x.S.B||[])if(b[3]&&pr.at<b[0]&&x.at>=b[0])ev.push([f/FPS,b[3],(x.at-pr.at)*FPS]);pr=x}
  const net=[];for(const x of TL){const S=x.d,B=S.B||[];for(let i=0;i<B.length-1;i++){const a=B[i].p,b=B[i+1].p;if(a.z*b.z<0){const u=-a.z/(b.z-a.z);net.push([x.id,+(a.y+(b.y-a.y)*u+4*B[i][2]*u*(1-u)).toFixed(2)])}}}
- return{net,total:TOT,gap:lo,ev,lines:TL.flatMap(s=>s.st.map((x,i)=>[s.id+'_'+i,s.t0+x,s.s.lines[i][0],s.en[i]-x])),scenes:TL.map(s=>[s.id,s.t0,s.len,s.d.shots.map(x=>x.to),(TITLE[s.id]||['','도입']).join(' ')])}};
+ return{net,total:TOT,gap:lo,ev,lines:TL.flatMap(s=>s.st.map((x,i)=>[s.id+'_'+i,s.t0+x,s.s.lines[i][0],s.en[i]-x])),scenes:TL.map(s=>[s.id,s.t0,s.len,s.d.shots[0].cmp?.loop,s.d.shots.map(x=>x.to),(TITLE[s.id]||['','도입']).join(' ')])}};
 window.grab=(f,q=.93)=>{draw(f);return cv.toDataURL('image/jpeg',q).split(',')[1]};
+if(new URLSearchParams(location.search).get('reel')){const line=(id,i)=>({txt:script.find(x=>x.id==id).lines[i][0],d:dur[`${id}_${i}`]});
+ (await import('./reel.js')).default({g,gl,cv,cam,TEMPO,VID,TL,TITLE,shot,pj,pill,fnt,rr,netInset,nearNet,ball,ghosts,ballAt,INK,YEL,RED,GRN,line})}
 window.ready=1;

@@ -2,19 +2,20 @@
 
 | 영상 | 내용 | 자막 |
 |---|---|---|
-| `volleyball-receive-9.mp4` (3분) | 강한 서브·스파이크 리시브: 수비 위치 → 4단계 기본기 → 5가지 상황 | `volleyball-receive-9.srt` |
-| `volleyball-attack-9.mp4` (3분) | 공격 구사법: 배치 → 도움닫기·타격·착지 → 6가지 공격 → 상황별 선택 | `volleyball-attack-9.srt` |
+| `volleyball-receive-9.mp4` (약 2분) | 강한 서브·스파이크 리시브: 수비 위치 → 4단계 기본기 → 5가지 상황 | `volleyball-receive-9.srt` |
+| `volleyball-attack-9.mp4` (약 1분 50초) | 공격 구사법: 배치 → 도움닫기·타격·착지 → 6가지 공격 → 상황별 선택 | `volleyball-attack-9.srt` |
 
 1920×1080, 30fps, 한국어 내레이션·자막 포함.
+동작마다 **잘못된 예(왼쪽) ↔ 바른 예(오른쪽)** 느린 화면 비교가 들어 있습니다(수비 9개, 공격 8개).
 
-대형: 앞줄 3(가운데가 세터) · 가운뎃줄 3(가운데가 에이스) · 뒷줄 4.
+대형: 앞줄 3(가운데가 세터) · 가운뎃줄 3(가운데가 중위 센터) · 뒷줄 4.
 네트 높이는 화면상 2.38m로 그렸으니, 실제 대회 요강의 중학부 높이를 확인하세요.
 
 ## 다시 만들기
 
-- `src/script.json`·`src/attack.json` 대본, `src/defense.js`·`src/attack.js` 장면, `src/main.js` 공통 엔진, `src/rig.js` 관절 리그, `src/poses.js` 자세, `src/gym.js` 경기장
+- `src/script.json`·`src/attack.json` 대본, `src/defense.js`·`src/attack.js` 장면, `src/compare.js` 잘못된 예 비교 장면, `src/main.js` 공통 엔진, `src/rig.js` 관절 리그, `src/poses.js` 자세, `src/gym.js` 경기장
 - 음성: `python src/tts.py <supertonic-3 모델 폴더> <work/defense|work/attack> <대본.json>` (`dur.json`도 함께 생성)
-- 렌더: `node src/render.js <시작> <끝> <out.mp4> <defense|attack>` (전체 0~5400 프레임)
+- 렌더: `node src/render.js <시작> <끝> <out.mp4> <defense|attack>` (전체 프레임 수 = `meta.json`의 `total` × 30)
 - 정적 서버(`http://127.0.0.1:8123`)가 `src/`를 `/`로, three.js 0.180의 `build/`를 `/three/`로, Pretendard OTF를 `/font/`로, 음성 폴더의 상위(`work/`)를 `/work/`로 제공해야 합니다.
 - 음성·효과음 믹스: `python src/mix.py <meta.json> <음성 폴더> <out.wav> <out.srt>` (`meta.json`은 렌더러 페이지의 `meta()` 반환값)
 

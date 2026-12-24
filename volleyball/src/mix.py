@@ -1,6 +1,6 @@
 # 내레이션 + 합성 효과음 믹스, 자막 파일: python mix.py <meta.json> <음성 폴더> <out.wav> <out.srt>
 import sys,json,numpy as np,soundfile as sf
-m=json.load(open(sys.argv[1]));SR=44100;n=int(180*SR);v=np.zeros(n);fx=np.zeros(n);r=np.random.default_rng(3)
+m=json.load(open(sys.argv[1]));SR=44100;n=int(round(m['total']*SR));v=np.zeros(n);fx=np.zeros(n);r=np.random.default_rng(3)
 def put(b,x,t):
   i=int(t*SR);x=x[:max(0,n-i)];b[i:i+len(x)]+=x
 def hit(kind,rate):
