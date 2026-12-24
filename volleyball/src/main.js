@@ -61,7 +61,7 @@ const script=await(await fetch('./'+file)).json(),dur=await(await fetch('/work/'
 /* ---------- 시간표 ---------- */
 function plan(gap){let t=0;const out=[];for(const s of script){let u=HEAD[s.id]??.2;const st=[],en=[];s.lines.forEach((l,i)=>{st.push(u);u+=dur[s.id+'_'+i];en.push(u);u+=gap});u=Math.max(en.at(-1)+(TAIL[s.id]||.8),s.min||0);out.push({id:s.id,s:s,t0:t,len:u,st,en});t+=u}return[out,t]}
 for(const s of script){const x=SC[s.id](()=>0,()=>0);if(x.min)s.min=x.min}
-const lo=.3,[TL,TOT]=plan(lo);const TEMPO=1.25;const FR=Math.round(TOT/TEMPO*30); // TEMPO: 화면 빠르기(음성은 ffmpeg atempo로 맞춤)
+const lo=.7,[TL,TOT]=plan(lo);const TEMPO=1;const FR=Math.round(TOT/TEMPO*30); // TEMPO: 화면 빠르기(음성은 ffmpeg atempo로 맞춤)
 for(const s of TL){const L=i=>s.st[Math.min(i,s.st.length-1)],E=i=>s.en[Math.min(i,s.en.length-1)];const d=s.d=SC[s.id](L,E);s.L=L;s.E=E;
  const prep=(S)=>{const cnt={us:0,op:0};S.pl={};S.actById={};S.acts=S.act.map(a=>{const p=pool[a.t][a.n];const key=a.id??a.n;if(a.t=='us'||a.id){S.pl[key]=p;S.actById[key]=a}return{a,p}});S.act=S.actById;S.B=(S.B||[]).map(b=>{b.p=b[1](S);return b})};
  prep(d);if(d.alt)prep(d.alt);for(const h of d.shots)if(h.cmp){prep(h.cmp.bad);prep(h.cmp.good)}
@@ -99,12 +99,22 @@ function netInset(me,x,y,w,h){
  pill('네트터치 확인',x+w/2,y+4,24,INK,'#fff');pill(hit?'✕ 네트 터치!':'○ 안 닿음',x+w/2,y+h-28,26,hit?RED:GRN,'#fff',{w:800})}
 const NETS=/^(approach|jump|land|left|right|quick|back|tip|y_approach|y_jump|y_net|y_quick)$/;
 const nearNet=(S,id)=>VID=='attack'&&NETS.test(id)&&S.pl.me&&S.actById.me&&S.actById.me.z>-2.5;
+// 공이 오는데 굳어 있지 않게: 가만히 있는 선수는 공 쪽으로 몸을 돌리고 준비 자세로 낮춘다
+const rb=new Float64Array(N),rc=new Float64Array(N);
+function react(a,S,at,buf){
+ if(a.id=='me'||a.id=='set'||a.id=='sp'||a.noreact||!S.B||!S.B.length)return a.yaw;
+ sample(a.k,at-.4,rb);sample(a.k,at+.4,rc);let mv=0;for(let k=0;k<N;k++)mv=Math.max(mv,Math.abs(rb[k]-rc[k]));
+ let n=0,bx=0,bz=0,w=0;for(let i=0;i<6;i++){const p=ballAt(S,at-i*.08);if(at-i*.08>=S.B[0][0]&&p){bx+=p.x;bz+=p.z;n++}}
+ if(!n)return a.yaw;w=cl((at-S.B[0][0])/.6)*cl(1-(mv-.05)/.25);if(w<=0)return a.yaw;
+ let d=Math.atan2(bx/n-(a.x+buf[0]),bz/n-(a.z+buf[2]))-a.yaw;d=Math.atan2(Math.sin(d),Math.cos(d));
+ if(buf[1]>.84){const q=shift(P.ready,buf[0],buf[2]);for(let k=0;k<N;k++)buf[k]+=(q[k]-buf[k])*w*.75}
+ return a.yaw+Math.max(-.75,Math.min(.75,d))*w*cl((Math.PI-Math.abs(d))/.8)}
 function shot(c,S,at,t){ // 비교 장면의 한쪽
  const k=c.cam;cam.fov=k.fov*(c.zoom||.84);cam.position.set(...k.p);cam.lookAt(...k.t);cam.updateProjectionMatrix();cam.updateMatrixWorld();
  light(V(k.t[0],0,k.t[2]),5);fpn=0;FP.forEach(e=>e.visible=false);
  for(const n of['us','op'])for(const p of pool[n])p.root.visible=false;
   const bp=ballAt(S,at);
-  S.acts.forEach(({a,p},i)=>{p.root.visible=true;p.place(a.x,a.z,a.yaw);sample(a.k,at,buf);const look=bp&&bp.y<6?bp:a.t=='us'?V(a.x*.3,1.9,3):V(a.x*.3,1.6,-6);
+  S.acts.forEach(({a,p},i)=>{p.root.visible=true;sample(a.k,at,buf);p.place(a.x,a.z,react(a,S,at,buf));const look=bp&&bp.y<6?bp:a.t=='us'?V(a.x*.3,1.9,3):V(a.x*.3,1.6,-6);
    p.update(buf[15]>.05||buf[20]>.05?buf:sway(buf,t,i),look,0,a.id=='me'?.6:0)});
   ball.visible=!!bp;ghosts.forEach(m=>m.visible=false);
   if(bp){ball.position.copy(bp);ball.rotation.set(-at*8,.5,.3);ghosts.forEach((m,i)=>{const z=ballAt(S,at-.014*(i+1));if(z&&z.distanceTo(bp)>.1){m.visible=true;m.position.copy(z);m.scale.setScalar(1-i*.055)}})}
@@ -132,7 +142,7 @@ function draw(f){
  for(const k of['us','op'])for(const p of pool[k])p.root.visible=false;
  const bp=ballAt(S,at);const xr=sh.xr?pw(sh.xr,u):0;
  const wide=S.acts.length>6;
- S.acts.forEach(({a,p},i)=>{p.root.visible=!sh.hide.has(a);p.place(a.x,a.z,a.yaw);sample(a.k,at,buf);const me=a.id=='me';
+ S.acts.forEach(({a,p},i)=>{p.root.visible=!sh.hide.has(a);sample(a.k,at,buf);p.place(a.x,a.z,react(a,S,at,buf));const me=a.id=='me';
   let look=bp&&(bp.y<6)?bp:a.look?V(...a.look):a.t=='us'?V(a.x*.3,1.9,3):V(a.x*.3,1.6,-6);
   if(!bp&&!a.look&&S.actById.hit)look=V(S.actById.hit.x,2,1.5);
   const sk=me?(sh.sk===true||typeof sh.sk=='number'?sh.sk*.85:Array.isArray(sh.sk)?.7:0):0;

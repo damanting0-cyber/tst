@@ -33,7 +33,7 @@ function draw(f){
  const say=v>=it.at[1]?1:0;g.lineWidth=10;g.strokeStyle=say?GRN:RED;g.strokeRect(5,PY[say]+5,W-10,PH-10);
  pill(`${i+1} / ${items.length}`,540,170,34,'#ffffff',INK,{w:800});
  pill(TITLE[it.id][1],540,260,58,YEL,INK,{w:800});
- const L=say?it.b:it.a;pill(L.txt,540,1690,L.txt.length>20?38:44,'#000000b0','#fff');
+ const L=say?it.b:it.a;let sz=44;fnt(700,sz);while(g.measureText(L.txt).width+sz*1.1>1040)fnt(700,--sz);pill(L.txt,540,1690,sz,'#000000b0','#fff');
  g.fillStyle='#ffffff33';g.fillRect(90,1760,900,8);g.fillStyle=YEL;g.fillRect(90,1760,900*Math.min(1,t/TOT),8);
  if(t<1.6)card(hook,'끝까지 보고 내 자세를 확인하세요',t<1.35?1:(1.6-t)/.25);
  const rest=TOT-t;if(rest<2.2)card(tail,'저장해 두고 연습 전에 한 번 더',Math.min(1,(2.2-rest)/.25))}

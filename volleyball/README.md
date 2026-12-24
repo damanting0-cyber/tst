@@ -2,8 +2,8 @@
 
 | 영상 | 내용 | 자막 |
 |---|---|---|
-| `volleyball-receive-9.mp4` (약 2분) | 강한 서브·스파이크 리시브: 수비 위치 → 4단계 기본기 → 5가지 상황 | `volleyball-receive-9.srt` |
-| `volleyball-attack-9.mp4` (약 1분 50초) | 공격 구사법: 배치 → 도움닫기·타격·착지 → 6가지 공격 → 상황별 선택 | `volleyball-attack-9.srt` |
+| `volleyball-receive-9.mp4` (약 4분 20초) | 강한 서브·스파이크 리시브: 수비 위치 → 4단계 기본기 → 5가지 상황 | `volleyball-receive-9.srt` |
+| `volleyball-attack-9.mp4` (약 3분 50초) | 공격 구사법: 배치 → 도움닫기·타격·착지 → 6가지 공격 → 상황별 선택 | `volleyball-attack-9.srt` |
 | `reels-receive-9.mp4` (39초) | 인스타 릴스용 세로(1080×1920): 리시브 잘못된 예 ↔ 바른 예 9개 | 화면에 포함 |
 | `reels-attack-9.mp4` (35초) | 인스타 릴스용 세로(1080×1920): 공격 잘못된 예 ↔ 바른 예 8개 | 화면에 포함 |
 
@@ -15,7 +15,7 @@
 
 ## 다시 만들기
 
-- 화면은 1.25배속(`main.js`의 `TEMPO`)이라, 음성은 인코딩할 때 `-filter:a atempo=1.25`로 맞추고 자막 시각은 1.25로 나눕니다. 내레이션은 `tts.py`에 속도 `1.12`로 합성했습니다.
+- 내레이션은 `tts.py` 기본 속도(1.05)로 합성하고, 화면 배속은 없습니다(`main.js`의 `TEMPO=1`).
 - 릴스는 `src/reel.js`이며, 렌더러 인자에 `'defense&reel=1'`·`'attack&reel=1'`을 줍니다.
 
 - `src/script.json`·`src/attack.json` 대본, `src/defense.js`·`src/attack.js` 장면, `src/compare.js` 잘못된 예 비교 장면, `src/reel.js` 릴스 화면, `src/main.js` 공통 엔진, `src/rig.js` 관절 리그, `src/poses.js` 자세, `src/gym.js` 경기장
