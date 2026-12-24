@@ -155,3 +155,18 @@ test('프로그램이 잠깐 멈춰도 밀린 만큼 빨리 재생하지 않는�
   const real = (performance.now() - resumed) / 1000;
   assert.ok(Math.abs(played - real) < 0.15, `${real.toFixed(2)}초 동안 ${played.toFixed(2)}초 재생`);
 });
+
+test('음량은 재생을 다시 시작하지 않고 바뀐다', async (t) => {
+  const s = await start();
+  t.after(() => s.close());
+  await s.upload('a.mp3', tagged);
+  await until(() => s.player.position > 0.3);
+  const resource = s.player.audio.state.resource;
+  const before = s.player.position;
+  await s.control('volume', { value: 30 });
+  assert.equal(s.player.audio.state.resource, resource);
+  assert.equal(resource.volume.volume, 0.3);
+  assert.equal(s.player.audio.state.status, 'playing');
+  await wait(300);
+  assert.ok(s.player.position > before + 0.2);
+});

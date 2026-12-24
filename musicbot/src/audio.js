@@ -36,17 +36,15 @@ export async function probe(file) {
   }
 }
 
-/** 파일을 디스코드가 바로 받는 Ogg Opus(48kHz 스테레오)로 변환하는 ffmpeg 프로세스 */
-export function transcode(file, { start = 0, volume = 100 } = {}) {
+/** 파일을 48kHz 스테레오 PCM으로 푸는 ffmpeg 프로세스. 음량과 Opus 인코딩은 재생 쪽에서 해야 끊김 없이 바뀐다. */
+export function transcode(file, { start = 0 } = {}) {
   const proc = spawn('ffmpeg', [
     '-v', 'error', '-nostdin', ...SAFE_INPUT,
     ...(start > 0 ? ['-ss', start.toFixed(2)] : []),
     '-i', file,
     '-map', '0:a:0', '-map_metadata', '-1',
-    '-af', `volume=${volume / 100}`,
     '-ar', '48000', '-ac', '2',
-    '-c:a', 'libopus', '-b:a', '128k', '-frame_duration', '20',
-    '-f', 'ogg', 'pipe:1',
+    '-f', 's16le', 'pipe:1',
   ], { stdio: ['ignore', 'pipe', 'pipe'] });
   proc.stderr.on('data', (d) => console.warn('[ffmpeg]', d.toString().trim()));
   proc.on('error', (err) => console.error('[ffmpeg] 실행 실패:', err.message));

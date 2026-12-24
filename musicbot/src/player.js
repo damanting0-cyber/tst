@@ -8,6 +8,7 @@ import { transcode } from './audio.js';
 import { steadyPace } from './pacing.js';
 
 const LOOPS = ['off', 'all', 'one'];
+const BITRATE = 96_000;
 
 /** 사용자에게 그대로 보여 줄 수 있는 오류 */
 export class UserError extends Error {
@@ -30,7 +31,7 @@ export class GuildPlayer {
   #offset = 0; // 지금 리소스가 시작된 곡 내 위치(초)
   #resource = null;
   #proc = null;
-  #stale = false; // 일시정지 중에 위치나 음량이 바뀌어 다시 변환해야 함
+  #stale = false; // 일시정지 중에 위치가 바뀌어 다시 변환해야 함
   #failures = 0;
 
   constructor(guildId, dataDir, audioOptions = {}) {
@@ -121,8 +122,10 @@ export class GuildPlayer {
     this.paused = false;
     this.#stale = false;
     this.#offset = start;
-    this.#proc = transcode(this.fileOf(id), { start, volume: this.volume });
-    this.#resource = createAudioResource(this.#proc.stdout, { inputType: StreamType.OggOpus });
+    this.#proc = transcode(this.fileOf(id), { start });
+    this.#resource = createAudioResource(this.#proc.stdout, { inputType: StreamType.Raw, inlineVolume: true });
+    this.#resource.volume.setVolume(this.volume / 100);
+    this.#resource.encoder.setBitrate(BITRATE);
     this.audio.play(this.#resource);
   }
 
@@ -177,18 +180,15 @@ export class GuildPlayer {
   seek(seconds) {
     const track = this.tracks[this.#index(this.currentId)];
     if (!track) return;
-    this.#restartAt(Math.min(Math.max(0, seconds), Math.max(0, track.duration - 1)));
+    const to = Math.min(Math.max(0, seconds), Math.max(0, track.duration - 1));
+    if (this.paused) this.#restartLater(to);
+    else this.play(this.currentId, to);
   }
 
   setVolume(volume) {
     this.volume = Math.round(Math.min(Math.max(0, volume), 150));
     this.save();
-    if (this.currentId) this.#restartAt(this.position);
-  }
-
-  #restartAt(seconds) {
-    if (!this.paused) return this.play(this.currentId, seconds);
-    this.#restartLater(seconds);
+    this.#resource?.volume.setVolume(this.volume / 100);
   }
 
   #restartLater(seconds) {
