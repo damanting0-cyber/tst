@@ -40,7 +40,10 @@ async function api(path, options = {}) {
   const body = await res.json().catch(() => ({ error: '서버가 응답하지 않습니다.' }));
   if (res.status === 401) gate(body.error);
   if (!res.ok) throw new Error(body.error);
-  if (mine === version) apply(body);
+  if (mine !== version) return;
+  apply(body);
+  // 다음에 열 때 바로 보여 줄 수 있게 남겨 둔다
+  localStorage.last = JSON.stringify({ token: localStorage.token, state: body });
 }
 
 async function control(action, args = {}) {
@@ -293,11 +296,25 @@ $('quieter').onclick = () => changeVolume(-10);
 $('louder').onclick = () => changeVolume(10);
 
 if (localStorage.token) {
+  // 서버 답을 기다리는 동안 지난 화면을 먼저 보여 준다 (시간은 흐르지 않게 일시정지로)
+  try {
+    const last = JSON.parse(localStorage.last);
+    if (last.token === localStorage.token) apply({ ...last.state, jobs: [], paused: true });
+  } catch { /* 처음 여는 경우 */ }
+
+  let timer;
+  let polling = false;
   const poll = async () => {
+    if (polling) return;
+    polling = true;
+    clearTimeout(timer);
     if (!document.hidden && $('gate').hidden) await api('state').catch((err) => { if ($('gate').hidden) toast(err.message); });
-    setTimeout(poll, 2000);
+    polling = false;
+    timer = setTimeout(poll, 1000);
   };
   poll();
+  // 다른 앱에 갔다가 돌아오면 바로 새로 읽는다
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
   setInterval(tick, 500);
 } else {
   gate('디스코드에서 /노래 를 입력하면 나오는 링크로 들어와 주세요.');

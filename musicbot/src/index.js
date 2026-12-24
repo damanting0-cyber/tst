@@ -93,7 +93,11 @@ const bot = {
 
 const library = createLibrary({ bot, maxFileMb: Number(MAX_FILE_MB), maxGuildMb: Number(MAX_GUILD_MB) });
 
-const webUrl = (guildId, userId) => `${PUBLIC_URL}/#${tokens.create(guildId, userId)}`;
+const webUrl = (guildId, userId) => {
+  // 방금 명령을 쓴 사람은 멤버가 확실하므로, 웹을 처음 열 때 디스코드에 다시 묻지 않는다
+  memberChecks.set(`${guildId}:${userId}`, { ok: true, until: Date.now() + MEMBER_CACHE_MS });
+  return `${PUBLIC_URL}/#${tokens.create(guildId, userId)}`;
+};
 const panel = createPanel({ bot, library, dataDir: DATA_DIR, webUrl });
 
 const commands = {
