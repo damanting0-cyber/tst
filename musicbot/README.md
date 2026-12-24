@@ -45,6 +45,18 @@ npm install
 npm start
 ```
 
+**안드로이드폰에서 실행** (서버가 없을 때)
+
+[F-Droid의 Termux](https://f-droid.org/packages/com.termux/)에 아래 줄을 붙여넣으면 설치하고 토큰을 물어봅니다. 다시 실행하면 업데이트됩니다.
+
+```
+curl -fsSL https://raw.githubusercontent.com/damanting0-cyber/tst/claude/upbeat-goodall-0gc10v/musicbot/termux.sh | bash
+```
+
+- `musicbot`: 켜기. 웹 링크는 그 폰에서만 열립니다.
+- `musicbot share`: 친구도 열 수 있는 임시 주소로 켜기(Cloudflare 터널). 주소는 켤 때마다 바뀝니다.
+- 폰과 Termux가 켜져 있는 동안만 작동합니다. 안드로이드 설정에서 Termux의 배터리 사용을 '제한 없음'으로 두세요.
+
 ## 서버 고를 때
 
 - 항상 켜져 있고, 디스크가 유지되고, 밖으로 나가는 UDP가 되는 서버가 필요합니다. 보통의 VPS면 됩니다. GitHub Pages나 서버리스에서는 돌아가지 않습니다.
