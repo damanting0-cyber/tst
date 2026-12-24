@@ -5,6 +5,7 @@ import {
   ActionRowBuilder, ApplicationCommandOptionType, ButtonBuilder, ButtonStyle, ChannelType, Client, Events,
   GatewayIntentBits, InteractionContextType, MessageFlags, PermissionFlagsBits, RESTJSONErrorCodes,
 } from 'discord.js';
+import { watchUpdates } from './auto-update.js';
 import { createLibrary } from './library.js';
 import { createPanel } from './panel.js';
 import { GuildPlayer, UserError } from './player.js';
@@ -198,12 +199,20 @@ const server = createWeb({
   console.log(`웹 주소: ${PUBLIC_URL}`);
 });
 
-for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.once(signal, async () => {
-    for (const player of players.values()) player.leave();
-    server.close();
-    await client.destroy();
-    process.exit(0);
+async function shutdown(code) {
+  for (const player of players.values()) player.leave();
+  server.close();
+  await client.destroy();
+  process.exit(code);
+}
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => shutdown(0));
+
+// 폰(start.sh)에서만 켜 둔 채 업데이트한다. 75로 끝나면 start.sh가 다시 켠다.
+if (process.env.MUSICBOT_AUTO) {
+  watchUpdates({
+    dir: fileURLToPath(new URL('..', import.meta.url)),
+    isIdle: () => [...players].every(([guildId, p]) => !p.currentId && library.jobs(guildId).every((j) => j.error)),
+    restart: () => shutdown(75),
   });
 }
 

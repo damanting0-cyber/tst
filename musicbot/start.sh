@@ -73,7 +73,12 @@ run() {
     fi
   fi
   echo "끄려면 Ctrl+C"
-  npm start --silent
+  # 75는 "새 버전으로 다시 켜 달라"는 뜻. 공유 주소(터널)는 그대로 둔다.
+  while :; do
+    MUSICBOT_AUTO=1 node --env-file-if-exists=.env src/index.js
+    [ $? = 75 ] || break
+    echo "새 버전으로 다시 시작합니다..."
+  done
 }
 
 main() {
