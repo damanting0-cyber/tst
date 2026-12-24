@@ -7,6 +7,8 @@ REPO=damanting0-cyber/tst
 echo "[1/3] 필요한 프로그램 설치"
 command -v ffmpeg >/dev/null || pkg install -y ffmpeg
 command -v node >/dev/null || pkg install -y nodejs
+command -v python >/dev/null || pkg install -y python
+pip install -qU "yt-dlp[default]" || echo "yt-dlp 설치 실패: 유튜브 링크만 못 씁니다."
 command -v cloudflared >/dev/null || pkg install -y cloudflared || echo "cloudflared 설치 실패: 'musicbot share'만 못 씁니다."
 if ! node -e 'const [a,b]=process.versions.node.split(".");process.exit(a>22||a==22&&b>=12?0:1)'; then
   echo "Node.js가 오래됐습니다. 'pkg upgrade'를 실행한 뒤 다시 시도해 주세요."; exit 1

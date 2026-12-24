@@ -53,7 +53,7 @@ export class GuildPlayer {
       this.loop = saved.loop;
     }
     // 업로드 도중 꺼졌을 때 남은 조각 정리
-    for (const f of fs.readdirSync(this.dir)) if (f.endsWith('.part')) fs.rmSync(path.join(this.dir, f));
+    for (const f of fs.readdirSync(this.dir)) if (f.endsWith('.part')) fs.rmSync(path.join(this.dir, f), { recursive: true });
   }
 
   save() {

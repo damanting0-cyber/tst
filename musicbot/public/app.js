@@ -114,6 +114,13 @@ function apply(next) {
   $('shuffle').hidden = state.tracks.length < 2;
   $('empty').hidden = state.tracks.length > 0;
 
+  $('jobs').replaceChildren(...state.jobs.map((job) => {
+    const text = job.error ?? (job.progress === null ? '기다리는 중' : `받는 중 ${job.progress}%`);
+    const row = el('li', { className: job.error ? 'bad' : '' }, el('span', { textContent: job.title }), el('span', { textContent: text }));
+    row.style.setProperty('--p', `${job.error ? 0 : job.progress ?? 0}%`);
+    return row;
+  }));
+
   // 목록이 바뀔 때만 다시 그린다 (누르는 도중 버튼이 사라지지 않게)
   const key = JSON.stringify([state.currentId, state.tracks.map((t) => t.id)]);
   if (key !== listKey) {
@@ -203,6 +210,18 @@ addEventListener('drop', (e) => {
   $('drop').classList.remove('over');
   if (state) upload([...e.dataTransfer.files]);
 });
+
+$('youtube').onsubmit = async (e) => {
+  e.preventDefault();
+  // 유튜브 앱의 공유는 제목과 링크를 같이 복사하기도 해서 주소만 골라낸다
+  const url = $('link').value.match(/https?:\/\/\S+/)?.[0] ?? `https://${$('link').value.trim()}`;
+  try {
+    await api('youtube', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+    $('link').value = '';
+  } catch (err) {
+    toast(err.message);
+  }
+};
 
 // ── 조작 ──
 

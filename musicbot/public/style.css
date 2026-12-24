@@ -19,11 +19,15 @@ header p{color:var(--mute)}
 #drop span{font-size:14px}
 #drop input{position:absolute;opacity:0;width:1px;height:1px}
 #drop.over{background:#fff}
-#uploads li{position:relative;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;font-size:14px;border-bottom:1px solid var(--line)}
-#uploads li::after{content:"";position:absolute;left:0;bottom:-1px;height:2px;width:var(--p,0%);background:var(--acc)}
-#uploads span:first-child,.track b,.track small,.now b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#uploads span:last-child{color:var(--mute);flex:none;max-width:60%;text-align:right}
-#uploads .bad span:last-child{color:var(--bad)}
+#youtube{display:flex;gap:8px;margin:12px 0 4px}
+#youtube input{flex:1;height:48px;padding:0 14px;font:inherit;color:inherit;background:var(--raise);border:1px solid var(--line);border-radius:12px}
+#youtube input::placeholder{color:var(--mute)}
+#youtube button{height:48px;padding:0 20px;border-radius:12px;background:var(--raise);color:var(--acc);font-weight:600;flex:none}
+.progress li{position:relative;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;font-size:14px;border-bottom:1px solid var(--line)}
+.progress li::after{content:"";position:absolute;left:0;bottom:-1px;height:2px;width:var(--p,0%);background:var(--acc)}
+.progress span:first-child,.track b,.track small,.now b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.progress span:last-child{color:var(--mute);flex:none;max-width:60%;text-align:right}
+.progress .bad span:last-child{color:var(--bad)}
 
 .bar{display:flex;align-items:center;margin-top:28px}
 .bar h2{font-size:18px;flex:1}

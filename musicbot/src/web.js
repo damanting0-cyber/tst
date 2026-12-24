@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { probe } from './audio.js';
 import { UserError } from './player.js';
+import { YoutubeQueue } from './youtube.js';
 
 const PUBLIC = fileURLToPath(new URL('../public', import.meta.url));
 const MB = 1024 * 1024;
@@ -18,6 +19,7 @@ const MB = 1024 * 1024;
  * }
  */
 export function createWeb({ bot, tokens, maxFileMb, maxGuildMb }) {
+  const youtube = new YoutubeQueue(maxFileMb);
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => {
@@ -49,6 +51,7 @@ export function createWeb({ bot, tokens, maxFileMb, maxGuildMb }) {
     return {
       ...bot.info(req.who.guildId),
       tracks: p.tracks,
+      jobs: youtube.list(req.who.guildId),
       currentId: p.currentId,
       paused: p.paused,
       position: p.position,
@@ -60,12 +63,36 @@ export function createWeb({ bot, tokens, maxFileMb, maxGuildMb }) {
     };
   };
 
+  const full = () => new UserError('저장 공간이 가득 찼습니다. 안 듣는 노래를 지워 주세요.', 413);
+
+  /** 받은 파일을 검사해 목록에 넣는다. 아무것도 안 틀고 있으면 바로 재생한다. */
+  async function addFile(who, player, id, file, { name, artist }) {
+    const info = await probe(file);
+    if (!info) throw new UserError('재생할 수 있는 노래 파일이 아닙니다.', 415);
+    const { size } = fs.statSync(file);
+    if (player.usedBytes + size > maxGuildMb * MB) throw full();
+    fs.renameSync(file, player.fileOf(id));
+    player.add({
+      id, size,
+      title: info.title || name?.slice(0, 200) || '제목 없음',
+      artist: info.artist || artist?.slice(0, 200) || null,
+      duration: info.duration,
+      by: who.userId,
+    });
+    if (player.currentId) return;
+    try {
+      await bot.ensureJoined(who.guildId, who.userId);
+      if (!player.currentId) player.play(id);
+    } catch (err) {
+      if (!(err instanceof UserError)) throw err; // 음성 채널에 없으면 목록에만 담는다
+    }
+  }
+
   api.get('/state', (req, res) => res.json(state(req)));
 
   api.post('/tracks', async (req, res) => {
     const { player } = req;
     const tooBig = () => new UserError(`파일 하나는 ${maxFileMb}MB까지 올릴 수 있습니다.`, 413);
-    const full = () => new UserError('저장 공간이 가득 찼습니다. 안 듣는 노래를 지워 주세요.', 413);
     const declared = Number(req.get('content-length')) || 0;
     if (declared > maxFileMb * MB) throw tooBig();
     if (player.usedBytes + declared > maxGuildMb * MB) throw full();
@@ -81,32 +108,21 @@ export function createWeb({ bot, tokens, maxFileMb, maxGuildMb }) {
         },
       });
       await pipeline(req, limit, fs.createWriteStream(part));
-      const info = await probe(part);
-      if (!info) throw new UserError('재생할 수 있는 노래 파일이 아닙니다.', 415);
-      if (player.usedBytes + size > maxGuildMb * MB) throw full();
-      fs.renameSync(part, player.fileOf(id));
-      const name = path.parse(String(req.query.name ?? '')).name.slice(0, 200);
-      player.add({
-        id, size,
-        title: info.title || name || '제목 없음',
-        artist: info.artist,
-        duration: info.duration,
-        by: req.who.userId,
-      });
+      const name = path.parse(String(req.query.name ?? '')).name;
+      await addFile(req.who, player, id, part, { name });
     } finally {
       fs.rmSync(part, { force: true });
     }
 
-    // 아무것도 안 틀고 있으면 방금 올린 곡부터 재생. 음성 채널에 없으면 목록에만 담는다.
-    if (!player.currentId) {
-      try {
-        await bot.ensureJoined(req.who.guildId, req.who.userId);
-        if (!player.currentId) player.play(id);
-      } catch (err) {
-        if (!(err instanceof UserError)) throw err;
-      }
-    }
     res.status(201).json(state(req));
+  });
+
+  api.post('/youtube', express.json(), (req, res) => {
+    const { who, player } = req;
+    if (player.usedBytes >= maxGuildMb * MB) throw full();
+    youtube.add(who.guildId, player, req.body?.url, ({ file, title, artist }) =>
+      addFile(who, player, crypto.randomUUID(), file, { name: title, artist }));
+    res.status(202).json(state(req));
   });
 
   api.delete('/tracks/:id', (req, res) => {
