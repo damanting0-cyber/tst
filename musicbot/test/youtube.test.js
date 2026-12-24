@@ -12,6 +12,7 @@ after(() => fs.rmSync(bin, { recursive: true }));
 song(path.join(bin, 'song.m4a'), 3);
 fs.writeFileSync(path.join(bin, 'yt-dlp'), `#!/bin/bash
 url="\${@: -1}"
+case "$url" in ytsearch*) echo '{"entries":[{"id":"goodgoodgoo","title":"찾은 노래","channel":"채널","duration":61},{"id":"livelivelil","title":"방송","live_status":"is_live"}]}'; exit;; esac
 while [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done
 case "$url" in
   *goodgoodgoo) echo 'INFO {"title": "영상 제목", "uploader": "채널"}'; echo 'PROGRESS 42.7'; sleep 0.5; cp "${bin}/song.m4a" "\${out/\\%(ext)s/m4a}";;
@@ -56,4 +57,12 @@ test('링크를 넣으면 받아서 재생하고, 실패하면 이유를 알려 
   assert.match(failed[0], /실시간/);
   assert.match(failed[1], /제한된/);
   assert.deepEqual(fs.readdirSync(s.player.dir).filter((f) => f.endsWith('.part')), []);
+});
+
+test('검색하면 실시간 방송을 뺀 결과를 준다', async (t) => {
+  const s = await start();
+  t.after(() => s.close());
+  const find = (query) => s.call('search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query }) });
+  assert.equal((await find('  ')).status, 400);
+  assert.deepEqual((await find('노래')).body.results, [{ id: 'goodgoodgoo', title: '찾은 노래', channel: '채널', duration: 61 }]);
 });

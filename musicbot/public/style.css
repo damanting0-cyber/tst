@@ -23,6 +23,10 @@ header p{color:var(--mute)}
 #youtube input{flex:1;height:48px;padding:0 14px;font:inherit;color:inherit;background:var(--raise);border:1px solid var(--line);border-radius:12px}
 #youtube input::placeholder{color:var(--mute)}
 #youtube button{height:48px;padding:0 20px;border-radius:12px;background:var(--raise);color:var(--acc);font-weight:600;flex:none}
+#youtube button:disabled{opacity:.6}
+#found .bar{margin-top:12px}
+.add{flex:none;min-height:44px;padding:0 14px;border-radius:8px;color:var(--acc);font-weight:600}
+.add:disabled{color:var(--mute)}
 .progress li{position:relative;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;font-size:14px;border-bottom:1px solid var(--line)}
 .progress li::after{content:"";position:absolute;left:0;bottom:-1px;height:2px;width:var(--p,0%);background:var(--acc)}
 .progress span:first-child,.track b,.track small,.now b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

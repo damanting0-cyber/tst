@@ -211,17 +211,66 @@ addEventListener('drop', (e) => {
   if (state) upload([...e.dataTransfer.files]);
 });
 
+const postJson = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+async function addLink(url) {
+  await api('youtube', postJson({ url }));
+}
+
+function resultRow(video) {
+  const info = el('div', {}, el('b', { textContent: video.title }));
+  if (video.channel) info.append(el('small', { textContent: video.channel }));
+  const add = el('button', { className: 'add', type: 'button', textContent: '담기' });
+  add.onclick = async () => {
+    add.disabled = true;
+    try {
+      await addLink(`https://youtu.be/${video.id}`);
+      add.textContent = '담음';
+    } catch (err) {
+      add.disabled = false;
+      toast(err.message);
+    }
+  };
+  const row = el('li', { className: 'item' }, el('div', { className: 'track' }, info));
+  if (video.duration) row.firstChild.append(el('time', { textContent: clock(video.duration) }));
+  row.append(add);
+  return row;
+}
+
+async function find(query) {
+  const button = $('youtube').querySelector('button');
+  button.disabled = true;
+  button.textContent = '찾는 중';
+  try {
+    const res = await fetch('api/search', { ...postJson({ query }), headers: { ...auth(), 'Content-Type': 'application/json' } });
+    const body = await res.json();
+    if (res.status === 401) gate(body.error);
+    if (!res.ok) throw new Error(body.error);
+    $('results').replaceChildren(...body.results.map(resultRow));
+    if (!body.results.length) $('results').append(el('li', { className: 'item track', textContent: '검색 결과가 없습니다.' }));
+    $('found').hidden = false;
+  } finally {
+    button.disabled = false;
+    button.textContent = '찾기';
+  }
+}
+
 $('youtube').onsubmit = async (e) => {
   e.preventDefault();
+  const text = $('link').value.trim();
+  if (!text) return;
   // 유튜브 앱의 공유는 제목과 링크를 같이 복사하기도 해서 주소만 골라낸다
-  const url = $('link').value.match(/https?:\/\/\S+/)?.[0] ?? `https://${$('link').value.trim()}`;
+  const url = text.match(/https?:\/\/\S+/)?.[0] ?? (/^(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//.test(text) ? `https://${text}` : null);
+  $('link').blur();
   try {
-    await api('youtube', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+    if (!url) return await find(text);
+    await addLink(url);
     $('link').value = '';
   } catch (err) {
     toast(err.message);
   }
 };
+$('closeFound').onclick = () => { $('found').hidden = true; $('link').value = ''; };
 
 // ── 조작 ──
 

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { probe } from './audio.js';
 import { UserError } from './player.js';
-import { YoutubeQueue } from './youtube.js';
+import { YoutubeQueue, search } from './youtube.js';
 
 const PUBLIC = fileURLToPath(new URL('../public', import.meta.url));
 const MB = 1024 * 1024;
@@ -123,6 +123,20 @@ export function createWeb({ bot, tokens, maxFileMb, maxGuildMb }) {
     youtube.add(who.guildId, player, req.body?.url, ({ file, title, artist }) =>
       addFile(who, player, crypto.randomUUID(), file, { name: title, artist }));
     res.status(202).json(state(req));
+  });
+
+  const searching = new Set(); // 한 서버에서 검색은 한 번에 하나
+  api.post('/search', express.json(), async (req, res) => {
+    const { guildId } = req.who;
+    const query = String(req.body?.query ?? '').trim().slice(0, 200);
+    if (!query) throw new UserError('검색어를 입력해 주세요.');
+    if (searching.has(guildId)) throw new UserError('검색 중입니다. 잠시만 기다려 주세요.', 429);
+    searching.add(guildId);
+    try {
+      res.json({ results: await search(query) });
+    } finally {
+      searching.delete(guildId);
+    }
   });
 
   api.delete('/tracks/:id', (req, res) => {

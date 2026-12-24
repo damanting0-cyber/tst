@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -71,6 +71,23 @@ export function download(url, dir, maxFileMb, onUpdate) {
       const name = fs.readdirSync(dir).find((f) => f.startsWith('audio.') && !f.endsWith('.part'));
       if (!name) return reject(new UserError(`실시간 방송이거나 ${maxFileMb}MB보다 큰 영상입니다.`));
       resolve({ file: path.join(dir, name), title: info.title, artist: info.uploader });
+    });
+  });
+}
+
+/** 유튜브에서 검색해 [{ id, title, channel, duration }]를 돌려준다. 실시간 방송은 뺀다. */
+export function search(query) {
+  return new Promise((resolve, reject) => {
+    const args = ['--ignore-config', '--js-runtimes', 'node', '--flat-playlist', '-J', '--', `ytsearch10:${query}`];
+    execFile('yt-dlp', args, { timeout: 30_000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err?.code === 'ENOENT') return reject(new UserError('yt-dlp가 설치되어 있지 않습니다. 설치 명령을 다시 실행해 주세요.', 503));
+      if (err) {
+        console.warn('[yt-dlp]', stderr.trim());
+        return reject(new UserError('검색하지 못했습니다. 잠시 뒤 다시 시도해 주세요.', 502));
+      }
+      resolve(JSON.parse(stdout).entries
+        .filter((v) => /^[\w-]{11}$/.test(v.id) && v.live_status !== 'is_live')
+        .map((v) => ({ id: v.id, title: v.title ?? v.id, channel: v.channel ?? v.uploader ?? null, duration: v.duration ?? null })));
     });
   });
 }

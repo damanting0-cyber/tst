@@ -35,9 +35,13 @@
     <span id="limit"></span>
   </label>
   <form id="youtube">
-    <input id="link" type="text" inputmode="url" autocomplete="off" placeholder="유튜브 링크 붙여넣기" aria-label="유튜브 링크">
-    <button>추가</button>
+    <input id="link" type="text" inputmode="url" autocomplete="off" placeholder="유튜브 검색어 또는 링크" aria-label="유튜브 검색어 또는 링크" enterkeyhint="search">
+    <button>찾기</button>
   </form>
+  <div id="found" hidden>
+    <div class="bar"><h2>검색 결과</h2><button id="closeFound" type="button" class="text">닫기</button></div>
+    <ul id="results"></ul>
+  </div>
   <ul id="uploads" class="progress"></ul>
   <ul id="jobs" class="progress"></ul>
 
