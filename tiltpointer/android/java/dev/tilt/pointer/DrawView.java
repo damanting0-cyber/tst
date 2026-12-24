@@ -1,6 +1,7 @@
 package dev.tilt.pointer;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -17,6 +18,7 @@ final class DrawView extends View {
     private final int id;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
+    private Bitmap bitmap;
 
     DrawView(Context c, int id) {
         super(c);
@@ -64,6 +66,16 @@ final class DrawView extends View {
                     break;
                 }
                 case 6: c.restore(); break;
+                case 7: {
+                    float x = b.getFloat(), y = b.getFloat();
+                    int n = b.getInt();
+                    if (bitmap == null || bitmap.getWidth() != n) bitmap = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+                    int end = b.position() + n * n * 4;
+                    bitmap.copyPixelsFromBuffer(b);
+                    b.position(end);
+                    c.drawBitmap(bitmap, x, y, null);
+                    break;
+                }
                 default: return;
             }
         }

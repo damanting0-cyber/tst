@@ -98,6 +98,18 @@ impl List {
         self.out.extend_from_slice(&(s.len() as u16).to_le_bytes());
         self.out.extend_from_slice(s.as_bytes());
     }
+    /// 정사각형 RGBA 그림. 가운데 위치만 dp, 크기는 픽셀
+    pub fn image(&mut self, c: (f32, f32), size: usize, rgba: &[u8]) {
+        self.out.push(7);
+        let half = size as f32 / 2.0;
+        self.f(((c.0 + self.off.0) * self.d - half).round());
+        self.f(((c.1 + self.off.1) * self.d - half).round());
+        self.out.extend_from_slice(&(size as u32).to_le_bytes());
+        self.out.extend_from_slice(rgba);
+    }
+    pub fn density(&self) -> f32 {
+        self.d
+    }
     pub fn clip(&mut self, r: Rect) {
         self.out.push(5);
         self.pt(r.x, r.y);

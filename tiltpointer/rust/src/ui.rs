@@ -1,4 +1,5 @@
 //! 화면 두 개(커버·앱 설정, 포인터 메뉴)를 그리고, 눌린 곳을 메시지로 바꾼다.
+use crate::ball::Ball;
 use crate::draw::{alpha, mix, Align, List, Rect};
 use crate::settings::{Key, Settings, COLORS};
 
@@ -20,6 +21,7 @@ pub enum Act {
     ScrollMode,
     Pause,
     OpenApp,
+    Ball,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -54,6 +56,7 @@ pub struct View<'a> {
     pub paused: bool,
     pub practice: Practice,
     pub update: &'a Update,
+    pub ball: Ball,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -116,6 +119,7 @@ const TWICE: &str = "O 12 12 3 O 12 12 8.5";
 const LONG: &str = "O 12 12 8.5 M 12 7 L 12 12 L 16 14";
 const ZOOM_IN: &str = "O 10.5 10.5 6.5 M 15.5 15.5 L 20 20 M 7.5 10.5 L 13.5 10.5 M 10.5 7.5 L 10.5 13.5";
 const ZOOM_OUT: &str = "O 10.5 10.5 6.5 M 15.5 15.5 L 20 20 M 7.5 10.5 L 13.5 10.5";
+const MARBLE: &str = "O 12 12 8.5 M 5 8 Q 13 9 12 20.5 M 12 3.5 Q 14 9 20.5 12";
 const SPLIT: &str = "M 5 4 L 19 4 L 19 10 L 5 10 Z M 5 14 L 19 14 L 19 20 L 5 20 Z";
 
 type Tile = (&'static str, &'static str, Act);
@@ -133,7 +137,7 @@ const ACTIONS: [Tile; 12] = [
     ("전원 메뉴", POWER, Act::Global(6)),
     ("정지", PAUSE, Act::Pause),
 ];
-const GESTURES: [Tile; 11] = [
+const GESTURES: [Tile; 12] = [
     ("위로 보기", UP, Act::Swipe(0, -1)),
     ("아래로 보기", DOWN, Act::Swipe(0, 1)),
     ("스크롤 모드", SCROLL, Act::ScrollMode),
@@ -145,6 +149,7 @@ const GESTURES: [Tile; 11] = [
     ("길게 누르기", LONG, Act::LongPress),
     ("분할 화면", SPLIT, Act::Global(7)),
     ("전체 설정", QUICK, Act::OpenApp),
+    ("구슬 모드", MARBLE, Act::Ball),
 ];
 
 const PANEL_TABS: [&str; 4] = ["홈", "포인터", "표시", "연습"];
@@ -187,6 +192,31 @@ impl Pen<'_> {
         self.l.rect(t, 15.0, if on { self.accent } else { RAISED }, 0.0);
         let cx = if on { t.x + 35.0 } else { t.x + 15.0 };
         self.l.circle((cx, t.cy()), 11.0, if on { INK } else { DIM }, 0.0);
+    }
+    /// 구슬 모드 스위치: 손잡이가 굴러가면서 진짜 구슬로 변한다
+    fn marble(&mut self) {
+        let r = self.card(106.0);
+        let on = self.v.set.on(Key::Ball);
+        let c = self.button(r, Msg::Set(Key::Ball, !on as u8), CARD);
+        self.l.rect(r, 18.0, c, 0.0);
+        self.label(r, "3D 구슬 모드", r.w - 100.0);
+        let word = if on { "ON" } else { "OFF" };
+        self.l.text(word, r.x + r.w - 16.0, r.y + 28.0, 15.0, if on { self.accent } else { DIM }, Align::Right, true, 60.0);
+        let t = Rect::new(r.x + 12.0, r.y + 50.0, r.w - 24.0, 44.0);
+        let k = 1.0 - (1.0 - self.v.ball.t).powi(3);
+        self.l.rect(t, 22.0, BG, 0.0);
+        self.l.rect(Rect::new(t.x, t.y, 44.0 + (t.w - 44.0) * k, t.h), 22.0, alpha(self.accent, 0.30 * k), 0.0);
+        let at = (t.x + 22.0 + (t.w - 44.0) * k, t.cy());
+        if self.v.ball.t > 0.0 {
+            let mut b = Ball::new(true);
+            b.roll(at.0 - t.x, 0.0, 18.0);
+            let d = self.l.density();
+            let size = (46.0 * d) as usize;
+            let px = b.render(size, 18.0 * d, self.accent, false);
+            self.l.image(at, size, &px);
+        } else {
+            self.l.circle(at, 16.0, DIM, 0.0);
+        }
     }
     fn stepper(&mut self, s: &str, k: Key) {
         let r = self.card(60.0);
@@ -415,6 +445,7 @@ impl Ui {
                 p.toggle("위아래 반대로", Key::InvertY);
             }
             (_, 2) => {
+                p.marble();
                 p.colors();
                 p.stepper("포인터 크기", Key::Size);
                 p.segments("작동 중 테두리 빛", Key::Bezel, &["전체", "위쪽만", "끔"]);
@@ -435,7 +466,7 @@ impl Ui {
                 p.l.circle(t, 22.0, p.accent, 2.0);
                 p.hits.push((Rect::new(t.0 - 28.0, t.1 - 28.0, 56.0, 56.0), Msg::Target));
                 if !v.active {
-                    cursor(&mut p.l, at(pr.p), v.set, pr.down, false);
+                    cursor(&mut p.l, at(pr.p), v.set, pr.down, false, &v.ball);
                 }
                 self.pad = pad.inset(28.0);
                 p.y = pad.y + pad.h + 10.0;
@@ -518,8 +549,41 @@ pub fn cursor_radius(s: &Settings) -> f32 {
     7.0 + s.get(Key::Size) as f32 * 2.6
 }
 
+/// 포인터 창의 반지름(dp). 구슬은 그림자와 튀는 동작까지 들어가야 한다.
+pub fn cursor_half(s: &Settings) -> f32 {
+    let r = cursor_radius(s);
+    if s.on(Key::Ball) { r * BALL * 1.36 } else { r + 4.0 }
+}
+/// 구슬은 고리보다 살짝 크게
+const BALL: f32 = 1.15;
+pub fn ball_radius(s: &Settings) -> f32 {
+    cursor_radius(s) * BALL
+}
+
+fn marble(l: &mut List, c: (f32, f32), s: &Settings, down: bool, scroll: bool, ball: &Ball) {
+    let (r, d) = (ball_radius(s), l.density());
+    let size = (cursor_half(s) * 2.0 * d).ceil() as usize;
+    let px = ball.render(size, r * d * ball.scale() * if down { 0.86 } else { 1.0 }, s.accent(), down);
+    l.image(c, size, &px);
+    if ball.t < 1.0 {
+        // 변신하는 순간 퍼져 나가는 빛 고리
+        l.circle(c, r * (0.5 + 0.8 * ball.t), alpha(0xFFFFFFFF, (1.0 - ball.t) * 0.9), 2.5 * (1.0 - ball.t) + 0.5);
+    }
+    if scroll {
+        l.icon(SCROLL, c, r * 1.5, 0xB0000000, 4.0);
+        l.icon(SCROLL, c, r * 1.5, 0xFFFFFFFF, 2.0);
+    } else {
+        // 정확히 어디가 눌리는지는 늘 보여야 한다
+        l.circle(c, 3.0, 0xA0000000, 0.0);
+        l.circle(c, 1.9, 0xFFFFFFFF, 0.0);
+    }
+}
+
 /// 밝은 화면·어두운 화면 어디서나 보이도록 어두운 테두리를 두른 고리 + 가운데 점
-pub fn cursor(l: &mut List, c: (f32, f32), s: &Settings, down: bool, scroll: bool) {
+pub fn cursor(l: &mut List, c: (f32, f32), s: &Settings, down: bool, scroll: bool, ball: &Ball) {
+    if s.on(Key::Ball) {
+        return marble(l, c, s, down, scroll, ball);
+    }
     let r = cursor_radius(s) * if down { 0.78 } else { 1.0 };
     let a = s.accent();
     l.circle(c, r, alpha(a, if down { 0.6 } else { 0.18 }), 0.0);
@@ -538,7 +602,7 @@ pub fn cursor(l: &mut List, c: (f32, f32), s: &Settings, down: bool, scroll: boo
 mod tests {
     use super::*;
     fn view(set: &Settings) -> View<'_> {
-        View { set, connected: false, active: false, open: true, paused: false, practice: Practice::default(), update: &Update::Latest }
+        View { set, connected: false, active: false, open: true, paused: false, practice: Practice::default(), update: &Update::Latest, ball: Ball::new(false) }
     }
     #[test]
     fn every_control_fits_small_and_large_screens() {

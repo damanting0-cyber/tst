@@ -18,10 +18,11 @@ pub enum Key {
     BezelWidth,
     Haptic,
     Accel, // 기울인 채 있으면 점점 빨라진다
+    Ball,  // 포인터를 3D 구슬로
 }
 
 /// 이름, 기본값, 최소, 최대
-const TABLE: [(&str, u8, u8, u8); 14] = [
+const TABLE: [(&str, u8, u8, u8); 15] = [
     ("enabled", 1, 0, 1),
     ("when", 0, 0, 1),
     ("mode", 0, 0, 1),
@@ -36,13 +37,14 @@ const TABLE: [(&str, u8, u8, u8); 14] = [
     ("bezel_width", 2, 1, 4),
     ("haptic", 1, 0, 1),
     ("accel", 1, 0, 1),
+    ("ball", 0, 0, 1),
 ];
 
 pub const COLORS: [u32; 5] = [0xFFFF6B4A, 0xFFFFD23F, 0xFF3DDC84, 0xFF4DB8FF, 0xFFFFFFFF];
 const DWELL_MS: [f64; 4] = [0.0, 800.0, 1200.0, 1800.0];
 
 pub struct Settings {
-    v: [u8; 14],
+    v: [u8; 15],
     file: Option<PathBuf>,
 }
 

@@ -1,10 +1,11 @@
 //! 앱 전체의 두뇌. 안드로이드와는 입력 함수와 `Cmd` 목록으로만 이야기한다.
 //! 시간은 전부 밀리초(now)로 받아서 기기 없이도 테스트할 수 있다.
+use crate::ball::Ball;
 use crate::draw::{alpha, List, Rect};
 use crate::motion::{Motion, Tuning};
 use crate::settings::{Key, Settings};
 use crate::touch::{Segment, Touch};
-use crate::ui::{cursor, cursor_radius, Act, Kind, Msg, Practice, Ui, Update, View};
+use crate::ui::{ball_radius, cursor, cursor_half, Act, Kind, Msg, Practice, Ui, Update, View};
 
 pub const PANEL: u8 = 0;
 pub const MENU: u8 = 1;
@@ -83,6 +84,7 @@ pub struct App {
     panel_finger: bool,
     practice: Practice,
     pub update: Update,
+    ball: Ball,
     later: Option<(f64, Act)>,
     moved_at: f64,
     armed: f32, // 자동 클릭: 마지막 클릭 뒤 움직인 거리(px)
@@ -102,6 +104,7 @@ struct Held {
 impl App {
     pub fn new(set: Settings) -> Self {
         App {
+            ball: Ball::new(set.on(Key::Ball)),
             set,
             cmds: vec![],
             connected: false,
@@ -182,6 +185,7 @@ impl App {
             paused: self.paused,
             practice: self.practice,
             update: &self.update,
+            ball: self.ball,
         }
     }
 
@@ -247,7 +251,7 @@ impl App {
     // ───────── 창 ─────────
 
     fn cursor_side(&self) -> i32 {
-        ((cursor_radius(&self.set) + 4.0) * 2.0 * self.screen.d).ceil() as i32
+        (cursor_half(&self.set) * 2.0 * self.screen.d).ceil() as i32
     }
     fn place_cursor(&mut self) {
         let s = self.cursor_side();
@@ -313,7 +317,7 @@ impl App {
             CURSOR => {
                 let mut l = List::new(self.screen.d);
                 let c = self.cursor_side() as f32 / 2.0 / self.screen.d;
-                cursor(&mut l, (c, c), &self.set, self.held.is_some(), self.scroll_mode);
+                cursor(&mut l, (c, c), &self.set, self.held.is_some(), self.scroll_mode, &self.ball);
                 l.out
             }
             _ => self.draw_edge((id - EDGE) as usize),
@@ -376,6 +380,7 @@ impl App {
         self.framing = false;
         let dt = ((now - self.last_frame) / 1000.0).clamp(0.0, 0.05) as f32;
         let mut again = false;
+        let morphing = self.ball.t != self.set.get(Key::Ball) as f32;
         if self.panel.as_mut().is_some_and(|p| p.glide()) {
             self.redraw_panel();
             again = true;
@@ -390,6 +395,13 @@ impl App {
                 }
             }
             again |= self.motion.moving();
+        }
+        if self.ball.morph(self.set.on(Key::Ball), dt) {
+            again = true;
+        }
+        if morphing {
+            self.cmds.push(Cmd::Redraw(CURSOR));
+            self.redraw_panel();
         }
         if again {
             self.want_frame(now);
@@ -421,7 +433,8 @@ impl App {
             (self.pos.0 + d.0).clamp(0.0, self.screen.w - 1.0),
             (self.pos.1 + d.1).clamp(0.0, self.screen.h - 1.0),
         );
-        let step = (p.0 - self.pos.0).hypot(p.1 - self.pos.1);
+        let d = (p.0 - self.pos.0, p.1 - self.pos.1);
+        let step = d.0.hypot(d.1);
         if step < 0.01 {
             self.unstick(now);
             return;
@@ -434,6 +447,10 @@ impl App {
             self.glow();
         }
         self.place_cursor();
+        if self.set.on(Key::Ball) {
+            self.ball.roll(d.0, d.1, ball_radius(&self.set) * self.screen.d);
+            self.cmds.push(Cmd::Redraw(CURSOR));
+        }
         let held = self.held.as_ref().map(|h| h.menu);
         match held {
             Some(true) => {
@@ -471,6 +488,7 @@ impl App {
         let p = &mut self.practice;
         let to = ((p.p.0 + d.0 / pad.w).clamp(0.0, 1.0), (p.p.1 + d.1 / pad.h).clamp(0.0, 1.0));
         if to != p.p {
+            self.ball.roll((to.0 - p.p.0) * pad.w, (to.1 - p.p.1) * pad.h, ball_radius(&self.set));
             p.p = to;
             self.moved_at = now;
             self.redraw_panel();
@@ -781,7 +799,11 @@ impl App {
             self.motion.recenter();
         }
         self.refresh(now);
-        if self.active && k == Key::Size {
+        if k == Key::Ball {
+            self.buzz();
+            self.want_frame(now); // 변신 시작
+        }
+        if self.active && matches!(k, Key::Size | Key::Ball) {
             self.win.0 = i32::MIN;
             self.place_cursor();
         }
@@ -808,6 +830,11 @@ impl App {
             Act::Pause => {
                 self.paused = true;
                 self.refresh(now);
+            }
+            Act::Ball => {
+                self.set.set(Key::Ball, 1 - self.set.get(Key::Ball));
+                self.changed(Key::Ball, now);
+                self.redraw_panel();
             }
             Act::ScrollMode => {
                 self.scroll_mode = true;
@@ -1168,6 +1195,20 @@ mod tests {
         t = tilt(&mut a, t, 300.0, [-3.0, 0.0, 9.3]);
         assert_eq!(a.sensors().gravity_us, 20_000);
         assert!(t > 0.0);
+    }
+    #[test]
+    fn marble_morphs_rolls_and_rests() {
+        let mut a = opened();
+        a.message(Msg::Do(Act::Ball), 500.0);
+        a.timer(600.0);
+        assert!(a.set.on(Key::Ball) && a.framing);
+        let t = tilt(&mut a, 600.0, 1300.0, [0.0, 0.0, 9.8]);
+        assert_eq!(a.ball.t, 1.0);
+        assert!(!a.framing, "변신이 끝나고 멈춰 있으면 다시 그리지 않는다");
+        a.cmds.clear();
+        tilt(&mut a, t, 300.0, [-3.0, 0.0, 9.3]);
+        assert!(a.cmds.contains(&Cmd::Redraw(CURSOR)), "구르는 동안 회전");
+        assert_eq!(a.pos.0.round() as i32, a.win.0 + a.cursor_side() / 2, "클릭 위치는 구슬 한가운데");
     }
     #[test]
     fn update_is_one_tap() {
