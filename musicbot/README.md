@@ -13,7 +13,7 @@
 
 일시정지, 위치 이동, 음량, 반복, 섞기, 순서 바꾸기, 삭제는 웹에서 합니다. mp3, m4a, flac, wav, ogg 등 대부분의 오디오 파일을 쓸 수 있습니다.
 
-유튜브 링크를 붙여넣어도 됩니다. `yt-dlp`로 소리만 받아 목록에 넣습니다. 유튜브가 바뀌어 안 받아지면 `yt-dlp`를 업데이트하세요(Termux는 설치 명령 다시 실행, Docker는 `docker compose build --no-cache` 뒤 `docker compose up -d`). 유튜브 약관은 허락 없는 다운로드를 금지하므로, 받을 권리가 있는 영상에만 쓰고 공개 봇으로 운영하지 마세요.
+유튜브 링크를 붙여넣어도 됩니다. `yt-dlp`로 소리만 받아 목록에 넣습니다. 유튜브가 바뀌어 안 받아지면 `yt-dlp`를 업데이트하세요(Termux는 자동, Docker는 `docker compose build --no-cache` 뒤 `docker compose up -d`). 유튜브 약관은 허락 없는 다운로드를 금지하므로, 받을 권리가 있는 영상에만 쓰고 공개 봇으로 운영하지 마세요.
 
 ## 1. 디스코드에서 봇 만들기
 
@@ -49,7 +49,7 @@ npm start
 
 **안드로이드폰에서 실행** (서버가 없을 때)
 
-[F-Droid의 Termux](https://f-droid.org/packages/com.termux/)에 아래 줄을 붙여넣으면 설치하고 토큰을 물어봅니다. 다시 실행하면 업데이트됩니다.
+[F-Droid의 Termux](https://f-droid.org/packages/com.termux/)에 아래 줄을 붙여넣으면 설치하고 토큰을 물어봅니다. 한 번만 하면 되고, 이후에는 `musicbot`을 켤 때마다 자동으로 업데이트됩니다.
 
 ```
 curl -fsSL https://raw.githubusercontent.com/damanting0-cyber/tst/claude/upbeat-goodall-0gc10v/musicbot/termux.sh | bash
