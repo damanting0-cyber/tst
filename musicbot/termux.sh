@@ -29,5 +29,11 @@ if ! grep -qs '^DISCORD_TOKEN=.' .env; then
 fi
 printf '#!/data/data/com.termux/files/usr/bin/bash\nexec bash "$HOME/musicbot/start.sh" "$@"\n' > "$PREFIX/bin/musicbot"
 chmod +x "$PREFIX/bin/musicbot"
+if ! grep -qs '# musicbot launcher' "$HOME/.bashrc"; then
+  printf '%s\n' '' '# musicbot launcher' \
+    'pgrep -f musicbot/launcher.js >/dev/null || nohup node "$HOME/musicbot/launcher.js" >/dev/null 2>&1 &' >> "$HOME/.bashrc"
+fi
+pgrep -f musicbot/launcher.js >/dev/null || nohup node "$DIR/launcher.js" >/dev/null 2>&1 &
+echo "폰 브라우저에서 http://127.0.0.1:8766 을 열면 버튼으로 켤 수 있습니다."
 echo
 echo "설치 끝! 이제 musicbot 을 입력하면 켜집니다. 업데이트는 켤 때마다 자동입니다."

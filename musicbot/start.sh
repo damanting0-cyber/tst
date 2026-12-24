@@ -41,6 +41,16 @@ update_ytdlp() {
   pip install -qU "yt-dlp[default]" && touch "$DIR/.ytdlp" || echo "yt-dlp 업데이트 실패: 유튜브 링크가 안 될 수 있습니다."
 }
 
+# 브라우저의 켜기 버튼(http://127.0.0.1:8766)을 받는 서버. Termux를 열 때마다 자동으로 켜지게 한다.
+ensure_launcher() {
+  if ! grep -qs '# musicbot launcher' "$HOME/.bashrc"; then
+    printf '%s\n' '' '# musicbot launcher' \
+      'pgrep -f musicbot/launcher.js >/dev/null || nohup node "$HOME/musicbot/launcher.js" >/dev/null 2>&1 &' >> "$HOME/.bashrc"
+    echo "이제 폰 브라우저에서 http://127.0.0.1:8766 을 열어 켜고 끌 수 있습니다."
+  fi
+  pgrep -f musicbot/launcher.js >/dev/null || nohup node "$DIR/launcher.js" >/dev/null 2>&1 &
+}
+
 run() {
   local tunnel=
   trap '[ -n "$tunnel" ] && kill "$tunnel" 2>/dev/null; termux-wake-unlock 2>/dev/null' EXIT
@@ -76,6 +86,7 @@ main() {
     MUSICBOT_CHECKED=1 exec bash "$DIR/start.sh" "$@"   # 새로 받은 스크립트로 이어서 실행
   fi
   unset MUSICBOT_CHECKED
+  ensure_launcher
   run "$@"
 }
 

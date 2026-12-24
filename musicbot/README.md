@@ -59,6 +59,8 @@ curl -fsSL https://raw.githubusercontent.com/damanting0-cyber/tst/claude/upbeat-
 - `musicbot local`: 웹 링크가 그 폰에서만 열리게 켜기.
 - 폰과 Termux가 켜져 있는 동안만 작동합니다. 안드로이드 설정에서 Termux의 배터리 사용을 '제한 없음'으로 두세요.
 
+**브라우저에서 켜고 끄기**: 봇이 있는 폰에서 http://127.0.0.1:8766 을 엽니다. Termux 앱이 뒤에 떠 있어야 합니다.
+
 ## 서버 고를 때
 
 - 항상 켜져 있고, 디스크가 유지되고, 밖으로 나가는 UDP가 되는 서버가 필요합니다. 보통의 VPS면 됩니다. GitHub Pages나 서버리스에서는 돌아가지 않습니다.
