@@ -108,11 +108,12 @@ function apply(next) {
   $('guild').textContent = state.guild ?? '';
   $('channel').textContent = state.channel ? `${state.channel} 채널에 있음` : '음성 채널에 없음';
   $('leave').hidden = !state.channel;
-  $('limit').textContent = `여러 개를 한 번에 골라도 됩니다. 파일당 최대 ${mb(state.maxFileBytes)}`;
+  $('limit').textContent = `파일당 최대 ${mb(state.maxFileBytes)}`;
   $('count').textContent = state.tracks.length ? `${state.tracks.length}곡, ${mb(state.usedBytes)} / ${mb(state.maxBytes)}` : '';
   $('loop').textContent = LOOPS[state.loop];
   $('shuffle').hidden = state.tracks.length < 2;
   $('empty').hidden = state.tracks.length > 0;
+  $('clear').hidden = !state.tracks.length;
 
   $('jobs').replaceChildren(...state.jobs.map((job) => {
     const text = job.error ?? (job.progress === null ? '기다리는 중' : `받는 중 ${job.progress}%`);
@@ -277,6 +278,9 @@ $('closeFound').onclick = () => { $('found').hidden = true; $('link').value = ''
 for (const button of document.querySelectorAll('[data-action]')) button.onclick = () => control(button.dataset.action);
 $('leave').onclick = () => control('leave');
 $('shuffle').onclick = () => control('shuffle');
+$('clear').onclick = () => {
+  if (confirm(`목록의 노래 ${state.tracks.length}곡을 모두 지울까요? 되돌릴 수 없습니다.`)) control('clear');
+};
 $('loop').onclick = () => {
   const names = Object.keys(LOOPS);
   control('loop', { value: names[(names.indexOf(state.loop) + 1) % names.length] });

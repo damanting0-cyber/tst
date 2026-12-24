@@ -20,8 +20,10 @@ async function add(library, interaction, links) {
 }
 
 /** 검색어면 고를 목록을 보여 주고, 링크면 바로 담는다 */
-export async function searchCommand(library, interaction) {
-  const query = interaction.options.getString('검색어', true).trim();
+export const searchCommand = (library, interaction) => searchSongs(library, interaction, interaction.options.getString('검색어', true));
+
+export async function searchSongs(library, interaction, text) {
+  const query = text.trim();
   if (videoId(query)) return add(library, interaction, [query]);
   const results = await library.search(interaction.guildId, query);
   if (!results.length) return interaction.editReply('검색 결과가 없습니다.');

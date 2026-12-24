@@ -29,11 +29,13 @@
     <button id="leave" class="text">내보내기</button>
   </header>
 
-  <label id="drop">
-    <input id="file" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg,.opus,.aac,.wma,.webm,.mp4" multiple>
-    <strong>노래 파일 고르기</strong>
+  <div id="upload">
+    <label id="drop">
+      <input id="file" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg,.opus,.aac,.wma,.webm,.mp4" multiple>
+      + 노래 파일 올리기
+    </label>
     <span id="limit"></span>
-  </label>
+  </div>
   <form id="youtube">
     <input id="link" type="text" inputmode="url" autocomplete="off" placeholder="유튜브 검색어 또는 링크" aria-label="유튜브 검색어 또는 링크" enterkeyhint="search">
     <button>찾기</button>
@@ -50,6 +52,7 @@
       <h2>목록 <span id="count"></span></h2>
       <button id="shuffle" class="text">섞기</button>
       <button id="loop" class="text"></button>
+      <button id="clear" class="text">전체 삭제</button>
     </div>
     <ol id="tracks"></ol>
     <p id="empty">아직 노래가 없습니다. 파일을 올리면 여기에 쌓입니다.</p>

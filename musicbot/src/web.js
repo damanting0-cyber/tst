@@ -123,6 +123,7 @@ export function createWeb({ bot, tokens, maxFileMb, maxGuildMb, library = create
     volume: ({ player }, { value }) => player.setVolume(number(value)),
     loop: ({ player }, { value }) => player.setLoop(value),
     shuffle: ({ player }) => player.shuffle(),
+    clear: ({ player }) => player.clear(),
     playNext: ({ player }, { id }) => player.playNext(id),
     leave: ({ player }) => player.leave(),
   };

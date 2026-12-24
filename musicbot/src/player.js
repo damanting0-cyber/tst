@@ -228,6 +228,14 @@ export class GuildPlayer {
     fs.rmSync(this.fileOf(id), { force: true });
   }
 
+  clear() {
+    const ids = this.tracks.map((t) => t.id);
+    this.stop();
+    this.tracks = [];
+    this.save();
+    for (const id of ids) fs.rmSync(this.fileOf(id), { force: true });
+  }
+
   /** 지금 곡 바로 다음(재생 중이 아니면 맨 앞)으로 옮긴다 */
   playNext(id) {
     const i = this.#index(id);

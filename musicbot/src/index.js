@@ -3,9 +3,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ActionRowBuilder, ApplicationCommandOptionType, ButtonBuilder, ButtonStyle, ChannelType, Client, Events,
-  GatewayIntentBits, InteractionContextType, MessageFlags, RESTJSONErrorCodes,
+  GatewayIntentBits, InteractionContextType, MessageFlags, PermissionFlagsBits, RESTJSONErrorCodes,
 } from 'discord.js';
 import { createLibrary } from './library.js';
+import { createPanel } from './panel.js';
 import { GuildPlayer, UserError } from './player.js';
 import { PICK_ID, pickSong, searchCommand } from './search-command.js';
 import { Tokens } from './token.js';
@@ -16,6 +17,8 @@ const {
 } = process.env;
 const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
 const DATA_DIR = process.env.DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), '../data');
+// 채널 보기, 메시지 보내기, 메시지 기록 보기, 채널 관리, 음성 연결, 말하기
+const INVITE_PERMISSIONS = 3214352;
 const EMPTY_LEAVE_MS = 3 * 60_000;
 const MEMBER_CACHE_MS = 5 * 60_000;
 
@@ -66,6 +69,10 @@ const bot = {
     return { guild: guild?.name ?? null, channel: channel?.name ?? null };
   },
 
+  channel: (id) => client.channels.fetch(id),
+
+  inviteUrl: () => `https://discord.com/oauth2/authorize?client_id=${client.application.id}&scope=bot%20applications.commands&permissions=${INVITE_PERMISSIONS}`,
+
   async ensureJoined(guildId, userId, { follow = false } = {}) {
     const player = bot.player(guildId);
     const guild = client.guilds.cache.get(guildId);
@@ -86,7 +93,15 @@ const bot = {
 
 const library = createLibrary({ bot, maxFileMb: Number(MAX_FILE_MB), maxGuildMb: Number(MAX_GUILD_MB) });
 
+const webUrl = (guildId, userId) => `${PUBLIC_URL}/#${tokens.create(guildId, userId)}`;
+const panel = createPanel({ bot, library, dataDir: DATA_DIR, webUrl });
+
 const commands = {
+  세팅: {
+    description: '노래 전용 채널과 조작판을 만듭니다',
+    permissions: PermissionFlagsBits.ManageChannels,
+    run: (interaction) => panel.setup(interaction),
+  },
   검색: {
     description: '유튜브에서 노래를 찾아 목록에 담습니다',
     options: [{ type: ApplicationCommandOptionType.String, name: '검색어', description: '노래 제목, 가수 또는 유튜브 링크', required: true, max_length: 200 }],
@@ -104,7 +119,7 @@ const commands = {
         if (!(err instanceof UserError)) throw err;
         text = `${err.message}\n노래 목록은 아래에서 볼 수 있습니다.`;
       }
-      const url = `${PUBLIC_URL}/#${tokens.create(guildId, user.id)}`;
+      const url = webUrl(guildId, user.id);
       const note = '-# 나만 쓰는 링크입니다. 7일 동안 쓸 수 있습니다.';
       // 디스코드 버튼은 localhost 주소를 거절할 수 있어, 그때는 본문에 링크를 쓴다
       if (new URL(url).hostname === 'localhost') return interaction.editReply(`${text}\n${url}\n${note}`);
@@ -133,6 +148,7 @@ const commands = {
 
 client.on(Events.InteractionCreate, async (interaction) => {
   if (interaction.isStringSelectMenu() && interaction.customId === PICK_ID) return pickSong(library, interaction);
+  if ((interaction.isButton() || interaction.isModalSubmit()) && interaction.customId.startsWith('panel:')) return panel.handle(interaction);
   if (!interaction.isChatInputCommand() || !Object.hasOwn(commands, interaction.commandName)) return;
   try {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -164,9 +180,10 @@ client.on(Events.Error, (err) => console.error('[디스코드 오류]', err));
 
 client.once(Events.ClientReady, async (ready) => {
   console.log(`${ready.user.tag} 로그인 완료`);
-  console.log(`초대 링크: https://discord.com/oauth2/authorize?client_id=${ready.application.id}&scope=bot%20applications.commands&permissions=3146752`);
-  await ready.application.commands.set(Object.entries(commands).map(([name, { description, options }]) => ({
-    name, description, options, contexts: [InteractionContextType.Guild],
+  console.log(`초대 링크: ${bot.inviteUrl()}`);
+  panel.start();
+  await ready.application.commands.set(Object.entries(commands).map(([name, { description, options, permissions }]) => ({
+    name, description, options, defaultMemberPermissions: permissions, contexts: [InteractionContextType.Guild],
   })));
 });
 
