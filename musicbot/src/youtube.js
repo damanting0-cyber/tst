@@ -126,6 +126,8 @@ export class YoutubeQueue {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     };
-    this.#tails.set(guildId, (this.#tails.get(guildId) ?? Promise.resolve()).then(run));
+    const done = (this.#tails.get(guildId) ?? Promise.resolve()).then(run).then(() => job);
+    this.#tails.set(guildId, done);
+    return done;
   }
 }

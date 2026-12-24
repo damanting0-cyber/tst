@@ -2,10 +2,12 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, Client, Events,
+  ActionRowBuilder, ApplicationCommandOptionType, ButtonBuilder, ButtonStyle, ChannelType, Client, Events,
   GatewayIntentBits, InteractionContextType, MessageFlags, RESTJSONErrorCodes,
 } from 'discord.js';
+import { createLibrary } from './library.js';
 import { GuildPlayer, UserError } from './player.js';
+import { PICK_ID, pickSong, searchCommand } from './search-command.js';
 import { Tokens } from './token.js';
 import { createWeb } from './web.js';
 
@@ -82,7 +84,14 @@ const bot = {
   },
 };
 
+const library = createLibrary({ bot, maxFileMb: Number(MAX_FILE_MB), maxGuildMb: Number(MAX_GUILD_MB) });
+
 const commands = {
+  검색: {
+    description: '유튜브에서 노래를 찾아 목록에 담습니다',
+    options: [{ type: ApplicationCommandOptionType.String, name: '검색어', description: '노래 제목, 가수 또는 유튜브 링크', required: true, max_length: 200 }],
+    run: (interaction) => searchCommand(library, interaction),
+  },
   노래: {
     description: '봇을 음성 채널로 부르고, 노래를 올릴 웹 링크를 받습니다',
     async run(interaction) {
@@ -123,6 +132,7 @@ const commands = {
 };
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  if (interaction.isStringSelectMenu() && interaction.customId === PICK_ID) return pickSong(library, interaction);
   if (!interaction.isChatInputCommand() || !Object.hasOwn(commands, interaction.commandName)) return;
   try {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -155,13 +165,13 @@ client.on(Events.Error, (err) => console.error('[디스코드 오류]', err));
 client.once(Events.ClientReady, async (ready) => {
   console.log(`${ready.user.tag} 로그인 완료`);
   console.log(`초대 링크: https://discord.com/oauth2/authorize?client_id=${ready.application.id}&scope=bot%20applications.commands&permissions=3146752`);
-  await ready.application.commands.set(Object.entries(commands).map(([name, { description }]) => ({
-    name, description, contexts: [InteractionContextType.Guild],
+  await ready.application.commands.set(Object.entries(commands).map(([name, { description, options }]) => ({
+    name, description, options, contexts: [InteractionContextType.Guild],
   })));
 });
 
 const server = createWeb({
-  bot, tokens, maxFileMb: Number(MAX_FILE_MB), maxGuildMb: Number(MAX_GUILD_MB),
+  bot, tokens, library, maxFileMb: Number(MAX_FILE_MB), maxGuildMb: Number(MAX_GUILD_MB),
 }).listen(Number(PORT), (err) => {
   if (err) throw err;
   console.log(`웹 주소: ${PUBLIC_URL}`);

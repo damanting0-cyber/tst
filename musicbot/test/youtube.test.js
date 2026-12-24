@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
+import { createLibrary } from '../src/library.js';
+import { pickSong, searchCommand } from '../src/search-command.js';
 import { videoId } from '../src/youtube.js';
 import { song, start, tmp } from './helpers.js';
 
@@ -65,4 +67,21 @@ test('검색하면 실시간 방송을 뺀 결과를 준다', async (t) => {
   const find = (query) => s.call('search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query }) });
   assert.equal((await find('  ')).status, 400);
   assert.deepEqual((await find('노래')).body.results, [{ id: 'goodgoodgoo', title: '찾은 노래', channel: '채널', duration: 61 }]);
+});
+
+test('디스코드 /검색: 결과를 고르면 담고 알려 준다', async (t) => {
+  const s = await start();
+  t.after(() => s.close());
+  const library = createLibrary({ bot: { player: () => s.player, ensureJoined: async () => {} }, maxFileMb: 1, maxGuildMb: 2 });
+  const replies = [];
+  const base = { guildId: '1', user: { id: '2' }, editReply: async (m) => replies.push(m), deferUpdate: async () => {} };
+  await searchCommand(library, { ...base, options: { getString: () => '노래' } });
+  const menu = replies[0].components[0].toJSON().components[0];
+  assert.deepEqual(JSON.parse(JSON.stringify(menu.options)), [{ label: '찾은 노래', value: 'goodgoodgoo', description: '채널 · 1:01' }]);
+  await pickSong(library, { ...base, values: ['goodgoodgoo'] });
+  assert.match(replies[1].content, /받는 중/);
+  assert.match(replies[2], /담았습니다: 영상 제목/);
+  assert.equal(s.player.tracks.length, 1);
+  await pickSong(library, { ...base, values: ['privateprvt'] });
+  assert.match(replies.at(-1), /실패/);
 });

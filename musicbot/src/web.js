@@ -5,9 +5,8 @@ import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { probe } from './audio.js';
 import { UserError } from './player.js';
-import { YoutubeQueue, search } from './youtube.js';
+import { createLibrary } from './library.js';
 
 const PUBLIC = fileURLToPath(new URL('../public', import.meta.url));
 const MB = 1024 * 1024;
@@ -18,8 +17,7 @@ const MB = 1024 * 1024;
  *   ensureJoined(guildId, userId) → 봇이 음성 채널에 없으면 사용자의 채널로 들어감
  * }
  */
-export function createWeb({ bot, tokens, maxFileMb, maxGuildMb }) {
-  const youtube = new YoutubeQueue(maxFileMb);
+export function createWeb({ bot, tokens, maxFileMb, maxGuildMb, library = createLibrary({ bot, maxFileMb, maxGuildMb }) }) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => {
@@ -51,7 +49,7 @@ export function createWeb({ bot, tokens, maxFileMb, maxGuildMb }) {
     return {
       ...bot.info(req.who.guildId),
       tracks: p.tracks,
-      jobs: youtube.list(req.who.guildId),
+      jobs: library.jobs(req.who.guildId),
       currentId: p.currentId,
       paused: p.paused,
       position: p.position,
@@ -63,31 +61,6 @@ export function createWeb({ bot, tokens, maxFileMb, maxGuildMb }) {
     };
   };
 
-  const full = () => new UserError('저장 공간이 가득 찼습니다. 안 듣는 노래를 지워 주세요.', 413);
-
-  /** 받은 파일을 검사해 목록에 넣는다. 아무것도 안 틀고 있으면 바로 재생한다. */
-  async function addFile(who, player, id, file, { name, artist }) {
-    const info = await probe(file);
-    if (!info) throw new UserError('재생할 수 있는 노래 파일이 아닙니다.', 415);
-    const { size } = fs.statSync(file);
-    if (player.usedBytes + size > maxGuildMb * MB) throw full();
-    fs.renameSync(file, player.fileOf(id));
-    player.add({
-      id, size,
-      title: info.title || name?.slice(0, 200) || '제목 없음',
-      artist: info.artist || artist?.slice(0, 200) || null,
-      duration: info.duration,
-      by: who.userId,
-    });
-    if (player.currentId) return;
-    try {
-      await bot.ensureJoined(who.guildId, who.userId);
-      if (!player.currentId) player.play(id);
-    } catch (err) {
-      if (!(err instanceof UserError)) throw err; // 음성 채널에 없으면 목록에만 담는다
-    }
-  }
-
   api.get('/state', (req, res) => res.json(state(req)));
 
   api.post('/tracks', async (req, res) => {
@@ -95,7 +68,7 @@ export function createWeb({ bot, tokens, maxFileMb, maxGuildMb }) {
     const tooBig = () => new UserError(`파일 하나는 ${maxFileMb}MB까지 올릴 수 있습니다.`, 413);
     const declared = Number(req.get('content-length')) || 0;
     if (declared > maxFileMb * MB) throw tooBig();
-    if (player.usedBytes + declared > maxGuildMb * MB) throw full();
+    if (player.usedBytes + declared > maxGuildMb * MB) throw library.full();
 
     const id = crypto.randomUUID();
     const part = path.join(player.dir, `${id}.part`);
@@ -109,7 +82,7 @@ export function createWeb({ bot, tokens, maxFileMb, maxGuildMb }) {
       });
       await pipeline(req, limit, fs.createWriteStream(part));
       const name = path.parse(String(req.query.name ?? '')).name;
-      await addFile(req.who, player, id, part, { name });
+      await library.addFile(req.who, player, id, part, { name });
     } finally {
       fs.rmSync(part, { force: true });
     }
@@ -118,25 +91,12 @@ export function createWeb({ bot, tokens, maxFileMb, maxGuildMb }) {
   });
 
   api.post('/youtube', express.json(), (req, res) => {
-    const { who, player } = req;
-    if (player.usedBytes >= maxGuildMb * MB) throw full();
-    youtube.add(who.guildId, player, req.body?.url, ({ file, title, artist }) =>
-      addFile(who, player, crypto.randomUUID(), file, { name: title, artist }));
+    library.addYoutube(req.who, req.body?.url);
     res.status(202).json(state(req));
   });
 
-  const searching = new Set(); // 한 서버에서 검색은 한 번에 하나
   api.post('/search', express.json(), async (req, res) => {
-    const { guildId } = req.who;
-    const query = String(req.body?.query ?? '').trim().slice(0, 200);
-    if (!query) throw new UserError('검색어를 입력해 주세요.');
-    if (searching.has(guildId)) throw new UserError('검색 중입니다. 잠시만 기다려 주세요.', 429);
-    searching.add(guildId);
-    try {
-      res.json({ results: await search(query) });
-    } finally {
-      searching.delete(guildId);
-    }
+    res.json({ results: await library.search(req.who.guildId, req.body?.query) });
   });
 
   api.delete('/tracks/:id', (req, res) => {
