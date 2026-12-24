@@ -5,7 +5,7 @@
 set -o pipefail
 DIR="$HOME/musicbot"
 REPO=damanting0-cyber/tst
-BRANCHES="main claude/upbeat-goodall-0gc10v"
+BRANCHES="claude/upbeat-goodall-0gc10v main"   # 앞의 브랜치가 없어지면(합쳐진 뒤 삭제) main을 쓴다
 
 # GitHub의 최신 musicbot 폴더를 받는다. 실패하면 지금 있는 것은 그대로 둔다. 토큰(.env)과 노래(data/)는 건드리지 않는다.
 update() {
