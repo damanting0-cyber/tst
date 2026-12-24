@@ -155,6 +155,7 @@ impl App {
             speed: self.set.get(Key::Speed),
             steady: self.set.get(Key::Steady),
             invert: (self.set.on(Key::InvertX), self.set.on(Key::InvertY)),
+            accel: self.set.on(Key::Accel),
         }
     }
     /// 지금 꼭 필요한 센서만, 가만히 있을 때는 더 느리게
@@ -375,7 +376,7 @@ impl App {
             again = true;
         }
         if self.active || self.practicing() {
-            let d = self.motion.take(dt);
+            let d = self.motion.take(dt, self.set.on(Key::Accel));
             if d != (0.0, 0.0) {
                 if self.active {
                     self.shift((d.0 * self.screen.d, d.1 * self.screen.d), now);
@@ -569,11 +570,7 @@ impl App {
             return true;
         }
         if let Some((at, false)) = self.chord {
-            self.chord = Some((at, true));
-            if self.active {
-                self.motion.recenter(); // 짧게: 지금 자세를 기준으로, 포인터는 그 자리에
-                self.buzz();
-            }
+            self.chord = Some((at, true)); // 꾹 누르지 않고 뗐으면 아무 일도 하지 않는다
         }
         if self.raw == [false; 2] {
             self.chord = None;
@@ -1042,7 +1039,7 @@ mod tests {
         mine & a.key(true, false, false, t + ms + 30.0)
     }
     #[test]
-    fn both_keys_short_sets_neutral_here() {
+    fn both_keys_short_does_nothing() {
         let mut a = opened();
         let tilted = [-3.0, 0.0, 9.3];
         let t = tilt(&mut a, 400.0, 300.0, tilted);
@@ -1051,10 +1048,8 @@ mod tests {
         assert!(chord(&mut a, t, 200.0));
         assert!(touches(&mut a).is_empty(), "클릭되지 않는다");
         assert!(a.menu.is_none() && a.active);
-        let t = tilt(&mut a, t + 300.0, 800.0, tilted);
-        assert!((a.pos.0 - p.0).abs() < 3.0, "그 자세에서 멈춤 {p:?} {:?}", a.pos);
-        tilt(&mut a, t, 400.0, [0.0, 0.0, 9.8]);
-        assert!(a.pos.0 < p.0 - 20.0, "평평하게 하면 왼쪽");
+        tilt(&mut a, t + 300.0, 300.0, tilted);
+        assert!(a.pos.0 > p.0 + 5.0, "기준이 바뀌지 않아 계속 오른쪽으로 {p:?} {:?}", a.pos);
     }
     #[test]
     fn both_keys_long_pauses_until_long_again() {

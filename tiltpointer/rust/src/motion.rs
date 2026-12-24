@@ -8,6 +8,7 @@ pub struct Tuning {
     pub speed: u8,
     pub steady: u8,
     pub invert: (bool, bool),
+    pub accel: bool,
 }
 
 impl Tuning {
@@ -31,7 +32,9 @@ pub struct Motion {
     saved: Option<(f32, f32)>, // 누르는 동안 임시 기준을 쓰므로 원래 기준을 보관
     calib_start: Option<f64>,
     stable: Option<((f32, f32), f64)>,
-    vel: (f32, f32),     // dp/s
+    vel: (f32, f32),     // 기울기가 정한 속도, dp/s
+    roll: (f32, f32),    // 관성을 더한 실제 속도, dp/s
+    rolling: f32,        // 같은 쪽으로 구른 시간, 초
     pending: (f32, f32), // dp
     last: f64,
 }
@@ -62,6 +65,8 @@ impl Motion {
             self.saved = self.neutral;
             self.neutral = Some(self.ang);
             self.vel = (0.0, 0.0);
+            self.roll = (0.0, 0.0);
+            self.rolling = 0.0;
         } else if !on {
             if let Some(n) = self.saved.take() {
                 self.neutral = Some(n);
@@ -69,15 +74,33 @@ impl Motion {
         }
     }
     pub fn moving(&self) -> bool {
-        self.vel != (0.0, 0.0) || self.pending != (0.0, 0.0)
+        self.vel != (0.0, 0.0) || self.roll != (0.0, 0.0) || self.pending != (0.0, 0.0)
     }
     pub fn steady_for(&self, now: f64) -> f64 {
         self.stable.map_or(0.0, |s| now - s.1)
     }
     /// 이번 프레임에 움직일 거리(dp)
-    pub fn take(&mut self, dt: f32) -> (f32, f32) {
+    pub fn take(&mut self, dt: f32, accel: bool) -> (f32, f32) {
         let p = std::mem::take(&mut self.pending);
-        (p.0 + self.vel.0 * dt, p.1 + self.vel.1 * dt)
+        if accel {
+            self.accelerate(dt);
+        } else {
+            self.roll = self.vel;
+        }
+        (p.0 + self.roll.0 * dt, p.1 + self.roll.1 * dt)
+    }
+    /// 구슬처럼: 서서히 출발하고, 계속 기울이면 최대 1.6배까지 빨라지고, 되돌리면 금방 멈춘다.
+    fn accelerate(&mut self, dt: f32) {
+        let (v, r) = (self.vel, self.roll);
+        let stop = v == (0.0, 0.0);
+        let turn = v.0 * r.0 + v.1 * r.1 < 0.0;
+        self.rolling = if stop || turn { 0.0 } else { (self.rolling + dt).min(1.2) };
+        let boost = 1.0 + 0.6 * self.rolling / 1.2;
+        let k = dt / (if stop || turn { 0.05 } else { 0.14 } + dt);
+        self.roll = (r.0 + (v.0 * boost - r.0) * k, r.1 + (v.1 * boost - r.1) * k);
+        if stop && self.roll.0.hypot(self.roll.1) < 10.0 {
+            self.roll = (0.0, 0.0);
+        }
     }
 
     pub fn gyro(&mut self, w: [f32; 3], rot: u8, now: f64, t: &Tuning) {
@@ -151,7 +174,7 @@ impl Motion {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const T: Tuning = Tuning { gyro: false, speed: 5, steady: 3, invert: (false, false) };
+    const T: Tuning = Tuning { gyro: false, speed: 5, steady: 3, invert: (false, false), accel: true };
 
     /// 앞뒤 pitch, 좌우 roll(오른쪽이 내려가면 +) 자세의 센서값
     fn g(pitch: f32, roll: f32) -> [f32; 3] {
@@ -209,9 +232,22 @@ mod tests {
         for i in 0..=50 {
             m.gyro([0.0, 0.5, 0.0], 0, i as f64 * 10.0, &T);
         }
-        let d = m.take(0.0);
+        let d = m.take(0.0, true);
         assert!(d.0 > 200.0 && d.0 < 700.0 && d.1 == 0.0, "{d:?}");
         assert!(!m.moving());
+    }
+    #[test]
+    fn accelerates_like_a_ball_and_brakes_fast() {
+        let mut m = Motion { vel: (100.0, 0.0), ..Default::default() };
+        let run = |m: &mut Motion, ms: i32| (0..ms / 16).map(|_| m.take(0.016, true).0).sum::<f32>();
+        assert!(run(&mut m, 100) < 7.0, "서서히 출발");
+        run(&mut m, 2000);
+        assert!((m.roll.0 - 160.0).abs() < 3.0, "계속 기울이면 1.6배: {}", m.roll.0);
+        m.vel = (0.0, 0.0);
+        assert!(run(&mut m, 400) < 14.0, "되돌리면 금방 멈춤");
+        assert!(!m.moving());
+        m.vel = (100.0, 0.0);
+        assert!((m.take(0.01, false).0 - 1.0).abs() < 1e-4, "끄면 기울기 그대로");
     }
     #[test]
     fn upside_down_wraps() {
