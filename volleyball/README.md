@@ -1,19 +1,21 @@
-# 9인제 배구 뒷줄 수비 강의 영상
+# 9인제 룰 배구 강의 영상 (10인 3-3-4 대형, 중학교 3학년)
 
-`volleyball-receive-9.mp4` — 3분, 1920×1080, 30fps, 한국어 내레이션·자막 포함 (`volleyball-receive-9.srt`는 별도 자막)
+| 영상 | 내용 | 자막 |
+|---|---|---|
+| `volleyball-receive-9.mp4` (3분) | 강한 서브·스파이크 리시브: 수비 위치 → 4단계 기본기 → 5가지 상황 | `volleyball-receive-9.srt` |
+| `volleyball-attack-9.mp4` (3분) | 공격 구사법: 배치 → 도움닫기·타격·착지 → 6가지 공격 → 상황별 선택 | `volleyball-attack-9.srt` |
 
-| 순서 | 내용 |
-|---|---|
-| 수비 위치 | 9인제 뒷줄의 역할, 서브 리시브 대형, 스파이크 수비 대형, 콜 |
-| 1~4단계 | 준비 자세 → 읽기와 스플릿 스텝 → 팔로 면 만들기 → 충격 흡수 |
-| 상황 1~5 | 스파이크 서브, 정면 스파이크, 옆으로 빠지는 공, 가슴보다 높은 공, 앞에 떨어지는 공 |
-| 정리 | 네 가지 핵심 |
+1920×1080, 30fps, 한국어 내레이션·자막 포함.
+
+대형: 앞줄 3(가운데가 세터) · 가운뎃줄 3(가운데가 에이스) · 뒷줄 4.
+네트 높이는 화면상 2.38m로 그렸으니, 실제 대회 요강의 중학부 높이를 확인하세요.
 
 ## 다시 만들기
 
-- `src/script.json` 대본, `src/poses.js` 자세, `src/rig.js` 관절 리그, `src/main.js` 장면·카메라·자막, `src/gym.js` 경기장
-- `src/tts.py` 음성 합성(sherpa-onnx + Supertonic 3), `src/render.js` 프레임 렌더링(Playwright + ffmpeg), `src/mix.py` 음성·효과음·자막
-- 렌더러는 `http://127.0.0.1:8123`에서 `src/`를 `/`로, three.js 0.180의 `build/`를 `/three/`로, Pretendard OTF 폴더를 `/font/`로, 음성 길이 `dur.json`(`{"intro_0": 초, …}`)이 든 폴더를 `/work/`로 제공해야 합니다.
-- 믹스에 필요한 `meta.json`은 렌더러 페이지의 `meta()` 반환값입니다.
+- `src/script.json`·`src/attack.json` 대본, `src/defense.js`·`src/attack.js` 장면, `src/main.js` 공통 엔진, `src/rig.js` 관절 리그, `src/poses.js` 자세, `src/gym.js` 경기장
+- 음성: `python src/tts.py <supertonic-3 모델 폴더> <work/defense|work/attack> <대본.json>` (`dur.json`도 함께 생성)
+- 렌더: `node src/render.js <시작> <끝> <out.mp4> <defense|attack>` (전체 0~5400 프레임)
+- 정적 서버(`http://127.0.0.1:8123`)가 `src/`를 `/`로, three.js 0.180의 `build/`를 `/three/`로, Pretendard OTF를 `/font/`로, 음성 폴더의 상위(`work/`)를 `/work/`로 제공해야 합니다.
+- 음성·효과음 믹스: `python src/mix.py <meta.json> <음성 폴더> <out.wav> <out.srt>` (`meta.json`은 렌더러 페이지의 `meta()` 반환값)
 
 글꼴: Pretendard (SIL OFL 1.1)

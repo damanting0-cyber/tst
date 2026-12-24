@@ -4,7 +4,7 @@ export function gym(sc){
  const floorTex=()=>{const c=document.createElement('canvas');c.width=c.height=1024;const x=c.getContext('2d');let s=7;const r=()=>(s=(s*16807)%2147483647)/2147483647;
   for(let i=0;i<16;i++)for(let y=-1;y<5;y++){const l=30+r()*5;x.fillStyle=`hsl(31,${56+r()*6}%,${l+30}%)`;const o=(i%2)*128;x.fillRect(i*64,y*256+o,64,256);x.fillStyle='rgba(90,45,10,.16)';x.fillRect(i*64,y*256+o,64,2);x.fillRect(i*64,y*256+o,2,256)}
   const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t};
- const pl=(w,h,m,x,y,z,rx=-Math.PI/2,ry=0)=>{const e=new T.Mesh(new T.PlaneGeometry(w,h),m);e.position.set(x,y,z);e.rotation.set(rx,ry,0);sc.add(e);e.receiveShadow=true;return e};
+ const pl=(w,h,m,x,y,z,rx=-Math.PI/2,ry=0)=>{const e=new T.Mesh(new T.PlaneGeometry(w,h,Math.ceil(w/1.5),Math.ceil(h/1.5)),m);e.position.set(x,y,z);e.rotation.set(rx,ry,0);sc.add(e);e.receiveShadow=true;return e};
  const S=c=>new T.MeshStandardMaterial({color:c,roughness:.8});
  pl(44,52,S('#1c5a62'),0,-.012,0);
  const ft=floorTex();ft.repeat.set(5,10);pl(HW*2,HL*2,new T.MeshStandardMaterial({map:ft,roughness:.55}),0,0,0);
