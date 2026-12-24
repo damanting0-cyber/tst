@@ -82,6 +82,7 @@ test('디스코드 /검색: 결과를 고르면 담고 알려 준다', async (t)
   assert.match(replies[1].content, /받는 중/);
   assert.match(replies[2], /담았습니다: 영상 제목/);
   assert.equal(s.player.tracks.length, 1);
+  assert.equal(s.player.tracks[0].video, 'goodgoodgoo');
   await pickSong(library, { ...base, values: ['privateprvt'] });
   assert.match(replies.at(-1), /실패/);
 });

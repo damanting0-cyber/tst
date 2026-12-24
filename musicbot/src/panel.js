@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, ContainerBuilder, MessageFlags, ModalBuilder,
-  PermissionFlagsBits, RESTJSONErrorCodes, SeparatorBuilder, TextDisplayBuilder, TextInputBuilder, TextInputStyle,
+  PermissionFlagsBits, RESTJSONErrorCodes, SectionBuilder, SeparatorBuilder, StringSelectMenuBuilder, ThumbnailBuilder, TextDisplayBuilder, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
 import { UserError } from './player.js';
 import { searchSongs } from './search-command.js';
@@ -16,15 +16,24 @@ const GONE = [RESTJSONErrorCodes.UnknownChannel, RESTJSONErrorCodes.UnknownMessa
 // 노래 제목은 남이 정한 글자라서 디스코드 서식이나 링크로 해석되지 않게 한다
 const plain = (text, max = 60) => (text.length > max ? `${text.slice(0, max - 1)}…` : text).replace(/[\\*_~`|<>[\]:#@-]/g, '\\$&');
 
+const clock = (seconds) => {
+  const t = Math.floor(seconds || 0);
+  const h = Math.floor(t / 3600);
+  const m = Math.floor(t / 60) % 60;
+  const sec = String(t % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+};
+
 /** 조작판에 적을 글을 [지금 곡, 다음 곡들, 상태 한 줄]로 나눠 만든다 */
 export function render(player, voiceName, jobs) {
   const i = player.tracks.findIndex((t) => t.id === player.currentId);
   const track = player.tracks[i];
   const now = track
-    ? [`-# ${player.paused ? '일시정지' : '지금 재생'}`, `### ${plain(track.title, 50)}`, ...(track.artist ? [`-# ${plain(track.artist, 40)}`] : [])]
+    ? [`-# ${player.paused ? '일시정지' : '지금 재생'}`, `### ${plain(track.title, 46)}`,
+      `-# ${[track.artist && plain(track.artist, 30), clock(track.duration)].filter(Boolean).join(' · ')}`]
     : ['### 재생 중인 노래 없음', '-# 검색을 눌러 노래를 담아 보세요'];
   const after = [...player.tracks.slice(i + 1), ...(player.loop === 'off' ? [] : player.tracks.slice(0, Math.max(0, i)))];
-  const next = after.slice(0, 3).map((t, n) => `\`${n + 1}\` ${plain(t.title, 36)}`);
+  const next = after.slice(0, 3).map((t, n) => `\`${n + 1}\` ${plain(t.title, 30)}  \`${clock(t.duration)}\``);
   if (after.length > 3) next.push(`-# 외 ${after.length - 3}곡`);
   const waiting = jobs.filter((j) => !j.error).length;
   if (waiting) next.push(`-# ${waiting}곡 받는 중`);
@@ -32,25 +41,29 @@ export function render(player, voiceName, jobs) {
   return [now.join('\n'), next.join('\n'), foot];
 }
 
-/** 휴대폰에서 줄이 밀리지 않게 한 줄에 네 개까지만 둔다 */
-export function buttons(playing = false) {
+/** 자주 쓰는 것만 버튼으로 두고 나머지는 메뉴에 접는다 */
+export function controls(playing = false) {
   const button = (id, label, style = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(`panel:${id}`).setLabel(label).setStyle(style);
+  const more = [['loop', '반복 방식 바꾸기'], ['shuffle', '순서 섞기'], ['web', '웹 열기'], ['leave', '음성 채널에서 내보내기'], ['clear', '목록 비우기']];
   return [
     new ActionRowBuilder().addComponents(
       button('prev', '이전'), button('toggle', playing ? '정지' : '재생', ButtonStyle.Primary), button('next', '다음'), button('search', '검색', ButtonStyle.Success)),
-    new ActionRowBuilder().addComponents(
-      button('quieter', '음량 −'), button('louder', '음량 +'), button('loop', '반복'), button('shuffle', '섞기')),
-    new ActionRowBuilder().addComponents(
-      button('web', '웹 열기'), button('leave', '나가기'), button('clear', '비우기')),
+    new ActionRowBuilder().addComponents(button('quieter', '음량 −'), button('louder', '음량 +')),
+    new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('panel:more').setPlaceholder('더보기')
+      .addOptions(more.map(([value, label]) => ({ value, label })))),
   ];
 }
 
-/** 글과 버튼을 카드 하나에 담은 메시지 */
-function card([now, next, foot], playing) {
+/** 글과 버튼을 카드 하나에 담은 메시지. 유튜브 노래는 섬네일을 곁들인다. */
+function card([now, next, foot], playing, video) {
   const text = (content) => new TextDisplayBuilder().setContent(content);
-  const box = new ContainerBuilder().setAccentColor(0xffd23f).addTextDisplayComponents(text(now));
+  const box = new ContainerBuilder().setAccentColor(0xffd23f);
+  if (video) {
+    box.addSectionComponents(new SectionBuilder().addTextDisplayComponents(text(now))
+      .setThumbnailAccessory(new ThumbnailBuilder().setURL(`https://i.ytimg.com/vi/${video}/mqdefault.jpg`)));
+  } else box.addTextDisplayComponents(text(now));
   if (next) box.addSeparatorComponents(new SeparatorBuilder()).addTextDisplayComponents(text(next));
-  box.addSeparatorComponents(new SeparatorBuilder()).addActionRowComponents(...buttons(playing)).addTextDisplayComponents(text(foot));
+  box.addSeparatorComponents(new SeparatorBuilder()).addActionRowComponents(...controls(playing)).addTextDisplayComponents(text(foot));
   // content와 embeds를 비워야 예전 모양의 조작판도 이 모양으로 고쳐진다
   return { flags: MessageFlags.IsComponentsV2, components: [box], content: null, embeds: [], allowedMentions: { parse: [] } };
 }
@@ -65,7 +78,8 @@ export function createPanel({ bot, library, dataDir, webUrl }) {
   const content = (guildId) => parts(guildId).join('\n'); // 바뀌었는지 비교용
   const view = (guildId) => {
     const player = bot.player(guildId);
-    return card(parts(guildId), !!player.currentId && !player.paused);
+    const video = player.tracks.find((t) => t.id === player.currentId)?.video;
+    return card(parts(guildId), !!player.currentId && !player.paused, video);
   };
 
   const actions = {
@@ -141,8 +155,12 @@ export function createPanel({ bot, library, dataDir, webUrl }) {
 
     /** 조작판의 버튼과 검색창 */
     async handle(interaction) {
-      const action = interaction.customId.slice('panel:'.length);
+      let action = interaction.customId.slice('panel:'.length);
       const { guildId, user } = interaction;
+      // 메뉴에서 고른 것은 버튼을 누른 것과 똑같이 처리하고, 메뉴는 다시 빈 상태로 돌린다
+      const fromMenu = action === 'more';
+      if (fromMenu) action = interaction.values[0];
+      const resetMenu = () => fromMenu && interaction.message.edit(view(guildId)).catch(() => {});
       try {
         if (action === 'search') {
           const input = new TextInputBuilder().setCustomId('query').setLabel('노래 제목, 가수 또는 유튜브 링크')
@@ -155,16 +173,18 @@ export function createPanel({ bot, library, dataDir, webUrl }) {
           return await searchSongs(library, interaction, interaction.fields.getTextInputValue('query'));
         }
         if (action === 'web') {
-          return await interaction.reply({ content: `${webUrl(guildId, user.id)}\n-# 나만 쓰는 링크입니다.`, flags: MessageFlags.Ephemeral });
+          await interaction.reply({ content: `${webUrl(guildId, user.id)}\n-# 나만 쓰는 링크입니다.`, flags: MessageFlags.Ephemeral });
+          return await resetMenu();
         }
         if (action === 'clear') {
           const count = bot.player(guildId).tracks.length;
           if (!count) throw new UserError('지울 노래가 없습니다.');
           const confirm = new ButtonBuilder().setCustomId('panel:clearConfirm').setLabel('모두 지우기').setStyle(ButtonStyle.Danger);
-          return await interaction.reply({
+          await interaction.reply({
             content: `목록의 노래 ${count}곡을 모두 지울까요? 되돌릴 수 없습니다.`,
             components: [new ActionRowBuilder().addComponents(confirm)], flags: MessageFlags.Ephemeral,
           });
+          return await resetMenu();
         }
         if (action === 'clearConfirm') {
           bot.player(guildId).clear();

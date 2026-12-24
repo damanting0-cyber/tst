@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { createLibrary } from '../src/library.js';
-import { buttons, createPanel, render } from '../src/panel.js';
+import { controls, createPanel, render } from '../src/panel.js';
 import { song, start, tmp } from './helpers.js';
 
 const files = tmp();
@@ -32,7 +32,7 @@ test('/세팅: 채널을 만들고, 버튼으로 조작하면 조작판이 바�
   assert.match(replies.at(-1), /<#10>/);
   assert.ok(!json(sent[0]).includes('[링크]'), '제목의 서식은 풀려야 한다');
   assert.deepEqual(sent[0].allowedMentions, { parse: [] });
-  assert.equal(buttons().flatMap((r) => r.toJSON().components).length, 11);
+  assert.deepEqual(controls().map((r) => r.toJSON().components.length), [4, 2, 1]);
 
   const press = (action) => panel.handle({ customId: `panel:${action}`, guildId: '1', user: { id: '2' }, deferUpdate: async () => {}, editReply: async (m) => edits.push(m) });
   await press('quieter');
@@ -40,8 +40,12 @@ test('/세팅: 채널을 만들고, 버튼으로 조작하면 조작판이 바�
   assert.match(json(edits.at(-1)), /음량 95%/);
   await press('toggle');
   assert.equal(s.player.paused, true);
-  await press('loop');
+  await panel.handle({ customId: 'panel:more', values: ['loop'], guildId: '1', user: { id: '2' }, deferUpdate: async () => {}, editReply: async (m) => edits.push(m) });
   assert.equal(s.player.loop, 'one');
+  assert.ok(!json(edits.at(-1)).includes('ytimg'));
+  s.player.tracks[0].video = 'goodgoodgoo';
+  await press('quieter');
+  assert.match(json(edits.at(-1)), /i\.ytimg\.com\/vi\/goodgoodgoo/);
 
   const before = edits.length;
   await panel.refresh();

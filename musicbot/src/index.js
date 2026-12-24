@@ -153,7 +153,7 @@ const commands = {
 
 client.on(Events.InteractionCreate, async (interaction) => {
   if (interaction.isStringSelectMenu() && interaction.customId === PICK_ID) return pickSong(library, interaction);
-  if ((interaction.isButton() || interaction.isModalSubmit()) && interaction.customId.startsWith('panel:')) return panel.handle(interaction);
+  if ((interaction.isButton() || interaction.isModalSubmit() || interaction.isStringSelectMenu()) && interaction.customId.startsWith('panel:')) return panel.handle(interaction);
   if (!interaction.isChatInputCommand() || !Object.hasOwn(commands, interaction.commandName)) return;
   try {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });

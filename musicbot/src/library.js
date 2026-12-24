@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { probe } from './audio.js';
 import { UserError } from './player.js';
-import { YoutubeQueue, search } from './youtube.js';
+import { YoutubeQueue, search, videoId } from './youtube.js';
 
 const MB = 1024 * 1024;
 
@@ -13,7 +13,7 @@ export function createLibrary({ bot, maxFileMb, maxGuildMb }) {
   const full = () => new UserError('저장 공간이 가득 찼습니다. 안 듣는 노래를 지워 주세요.', 413);
 
   /** 받은 파일을 검사해 목록에 넣는다. 아무것도 안 틀고 있으면 바로 재생한다. */
-  async function addFile(who, player, id, file, { name, artist }) {
+  async function addFile(who, player, id, file, { name, artist, video }) {
     const info = await probe(file);
     if (!info) throw new UserError('재생할 수 있는 노래 파일이 아닙니다.', 415);
     const { size } = fs.statSync(file);
@@ -25,6 +25,7 @@ export function createLibrary({ bot, maxFileMb, maxGuildMb }) {
       artist: info.artist || artist?.slice(0, 200) || null,
       duration: info.duration,
       by: who.userId,
+      ...(video ? { video } : {}), // 조작판에 섬네일을 보여 줄 유튜브 영상 ID
     };
     player.add(track);
     if (player.currentId) return track;
@@ -47,7 +48,7 @@ export function createLibrary({ bot, maxFileMb, maxGuildMb }) {
       const player = bot.player(who.guildId);
       if (player.usedBytes >= maxGuildMb * MB) throw full();
       return youtube.add(who.guildId, player, link, ({ file, title, artist }) =>
-        addFile(who, player, crypto.randomUUID(), file, { name: title, artist }));
+        addFile(who, player, crypto.randomUUID(), file, { name: title, artist, video: videoId(link) }));
     },
 
     async search(guildId, text) {
