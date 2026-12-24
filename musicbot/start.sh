@@ -9,10 +9,14 @@ BRANCHES="main claude/upbeat-goodall-0gc10v"
 
 # GitHub의 최신 musicbot 폴더를 받는다. 실패하면 지금 있는 것은 그대로 둔다. 토큰(.env)과 노래(data/)는 건드리지 않는다.
 update() {
-  local stage="$DIR/.update" branch got= new
+  local stage="$DIR/.update" branch got= new tag url
   for branch in $BRANCHES; do
+    url="https://codeload.github.com/$REPO/tar.gz/refs/heads/$branch"
+    # 저장소가 그대로면 내려받지 않는다 (데이터 절약)
+    tag=$(curl -fsSI --connect-timeout 10 --max-time 20 "$url" 2>/dev/null | tr -d '\r' | grep -i '^etag:') || tag=
+    [ -n "$tag" ] && [ "$tag" = "$(cat "$DIR/.etag" 2>/dev/null)" ] && [ -d "$DIR/node_modules" ] && return 0
     rm -rf "$stage"; mkdir -p "$stage"
-    if curl -fsSL --connect-timeout 10 --max-time 180 "https://codeload.github.com/$REPO/tar.gz/refs/heads/$branch" 2>/dev/null |
+    if curl -fsSL --connect-timeout 10 --max-time 180 "$url" 2>/dev/null |
       tar xz -C "$stage" --strip-components=2 --wildcards '*/musicbot/*' 2>/dev/null; then got=1; break; fi
   done
   [ -n "$got" ] && [ -f "$stage/src/index.js" ] || return 1
@@ -27,6 +31,7 @@ update() {
     cp -r "$stage/." "$DIR/" || return 1
     echo "$new" > "$DIR/.version"
   fi
+  echo "$tag" > "$DIR/.etag"
   rm -rf "$stage"
 }
 
