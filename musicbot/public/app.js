@@ -12,7 +12,6 @@ let state = null;
 let stateAt = 0;
 let version = 0; // 늦게 도착한 옛 응답이 새 상태를 덮지 않게 한다
 let seeking = false;
-let volumeBusy = false;
 let listKey = '';
 
 const auth = () => ({ Authorization: `Bearer ${localStorage.token}` });
@@ -136,10 +135,7 @@ function apply(next) {
   $('toggle').querySelector('use').setAttribute('href', playing ? '#i-pause' : '#i-play');
   $('toggle').setAttribute('aria-label', playing ? '일시정지' : '재생');
   $('seek').disabled = !track;
-  if (!volumeBusy) {
-    $('volume').value = state.volume;
-    $('volumeText').textContent = `${state.volume}%`;
-  }
+  $('volumeText').textContent = `${state.volume}%`;
   tick();
 }
 
@@ -287,8 +283,14 @@ $('loop').onclick = () => {
 };
 $('seek').oninput = () => { seeking = true; tick(); };
 $('seek').onchange = async () => { await control('seek', { value: Number($('seek').value) }); seeking = false; };
-$('volume').oninput = () => { volumeBusy = true; $('volumeText').textContent = `${$('volume').value}%`; };
-$('volume').onchange = async () => { await control('volume', { value: Number($('volume').value) }); volumeBusy = false; };
+// 음량은 버튼을 눌렀을 때만 바뀐다. 연달아 눌러도 누른 만큼 바뀌게 직접 계산해 둔다.
+const changeVolume = (step) => {
+  state.volume = Math.min(150, Math.max(0, state.volume + step));
+  $('volumeText').textContent = `${state.volume}%`;
+  control('volume', { value: state.volume });
+};
+$('quieter').onclick = () => changeVolume(-10);
+$('louder').onclick = () => changeVolume(10);
 
 if (localStorage.token) {
   const poll = async () => {

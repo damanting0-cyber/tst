@@ -68,7 +68,11 @@
       <button data-action="toggle" id="toggle" aria-label="재생"><svg><use href="#i-play"/></svg></button>
       <button data-action="next" aria-label="다음 노래"><svg><use href="#i-next"/></svg></button>
     </div>
-    <label class="volume">음량 <input id="volume" type="range" min="0" max="150" step="5"><output id="volumeText"></output></label>
+    <div class="volume">음량
+      <button id="quieter" aria-label="음량 줄이기">−</button>
+      <output id="volumeText"></output>
+      <button id="louder" aria-label="음량 키우기">+</button>
+    </div>
   </div>
 </footer>
 
