@@ -29,6 +29,23 @@
     <button id="leave" class="text">내보내기</button>
   </header>
 
+  <div id="player" hidden>
+    <input id="seek" type="range" min="0" value="0" step="1" aria-label="재생 위치">
+    <div class="row">
+      <div class="now"><b id="title"></b><span id="time"></span></div>
+      <div class="buttons">
+        <button data-action="prev" aria-label="이전 노래"><svg><use href="#i-prev"/></svg></button>
+        <button data-action="toggle" id="toggle" aria-label="재생"><svg><use href="#i-play"/></svg></button>
+        <button data-action="next" aria-label="다음 노래"><svg><use href="#i-next"/></svg></button>
+      </div>
+      <div class="volume">음량
+        <button id="quieter" aria-label="음량 줄이기">−</button>
+        <output id="volumeText"></output>
+        <button id="louder" aria-label="음량 키우기">+</button>
+      </div>
+    </div>
+  </div>
+
   <div id="upload">
     <label id="drop">
       <input id="file" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg,.opus,.aac,.wma,.webm,.mp4" multiple>
@@ -59,22 +76,6 @@
   </section>
 </main>
 
-<footer id="player" hidden>
-  <input id="seek" type="range" min="0" value="0" step="1" aria-label="재생 위치">
-  <div class="row">
-    <div class="now"><b id="title"></b><span id="time"></span></div>
-    <div class="buttons">
-      <button data-action="prev" aria-label="이전 노래"><svg><use href="#i-prev"/></svg></button>
-      <button data-action="toggle" id="toggle" aria-label="재생"><svg><use href="#i-play"/></svg></button>
-      <button data-action="next" aria-label="다음 노래"><svg><use href="#i-next"/></svg></button>
-    </div>
-    <div class="volume">음량
-      <button id="quieter" aria-label="음량 줄이기">−</button>
-      <output id="volumeText"></output>
-      <button id="louder" aria-label="음량 키우기">+</button>
-    </div>
-  </div>
-</footer>
 
 <div id="gate" hidden><h1>링크가 필요합니다</h1><p id="gateText"></p></div>
 <div id="toast" role="status"></div>

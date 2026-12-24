@@ -35,8 +35,8 @@ test('/세팅: 채널을 만들고, 버튼으로 조작하면 조작판이 바�
 
   const press = (action) => panel.handle({ customId: `panel:${action}`, guildId: '1', user: { id: '2' }, deferUpdate: async () => {}, editReply: async (m) => edits.push(m) });
   await press('quieter');
-  assert.equal(s.player.volume, 90);
-  assert.match(edits.at(-1).content, /음량 90%/);
+  assert.equal(s.player.volume, 95);
+  assert.match(edits.at(-1).content, /음량 95%/);
   await press('toggle');
   assert.equal(s.player.paused, true);
   await press('loop');

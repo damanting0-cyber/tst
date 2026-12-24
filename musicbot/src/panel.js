@@ -58,8 +58,8 @@ export function createPanel({ bot, library, dataDir, webUrl }) {
     },
     next: (player) => player.skip(1),
     prev: (player) => (player.position > 3 ? player.seek(0) : player.skip(-1)),
-    quieter: (player) => player.setVolume(player.volume - 10),
-    louder: (player) => player.setVolume(player.volume + 10),
+    quieter: (player) => player.setVolume(player.volume - 5),
+    louder: (player) => player.setVolume(player.volume + 5),
     shuffle: (player) => player.shuffle(),
     loop: (player) => {
       const names = Object.keys(LOOPS);

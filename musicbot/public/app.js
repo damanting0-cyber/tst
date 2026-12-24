@@ -292,8 +292,8 @@ const changeVolume = (step) => {
   $('volumeText').textContent = `${state.volume}%`;
   control('volume', { value: state.volume });
 };
-$('quieter').onclick = () => changeVolume(-10);
-$('louder').onclick = () => changeVolume(10);
+$('quieter').onclick = () => changeVolume(-5);
+$('louder').onclick = () => changeVolume(5);
 
 if (localStorage.token) {
   // 서버 답을 기다리는 동안 지난 화면을 먼저 보여 준다 (시간은 흐르지 않게 일시정지로)
