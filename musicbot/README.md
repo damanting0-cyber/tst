@@ -55,8 +55,8 @@ npm start
 curl -fsSL https://raw.githubusercontent.com/damanting0-cyber/tst/claude/upbeat-goodall-0gc10v/musicbot/termux.sh | bash
 ```
 
-- `musicbot`: 켜기. 웹 링크는 그 폰에서만 열립니다.
-- `musicbot share`: 친구도 열 수 있는 임시 주소로 켜기(Cloudflare 터널). 주소는 켤 때마다 바뀝니다.
+- `musicbot`: 친구도 열 수 있는 임시 주소로 켜기(Cloudflare 터널). 주소는 켤 때마다 바뀝니다.
+- `musicbot local`: 웹 링크가 그 폰에서만 열리게 켜기.
 - 폰과 Termux가 켜져 있는 동안만 작동합니다. 안드로이드 설정에서 Termux의 배터리 사용을 '제한 없음'으로 두세요.
 
 ## 서버 고를 때

@@ -1,6 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# musicbot          새 버전을 받은 뒤 켜기 (웹 페이지는 이 폰에서만 열림)
-# musicbot share    친구도 열 수 있는 임시 https 주소로 켜기
+# musicbot          새 버전을 받은 뒤 켜기 (친구도 열 수 있는 임시 https 주소)
+# musicbot local    웹 페이지를 이 폰에서만 열리게 켜기
 # musicbot update   받기만 하기
 set -o pipefail
 DIR="$HOME/musicbot"
@@ -46,7 +46,7 @@ run() {
   trap '[ -n "$tunnel" ] && kill "$tunnel" 2>/dev/null; termux-wake-unlock 2>/dev/null' EXIT
   trap : INT TERM
   termux-wake-lock 2>/dev/null   # 화면이 꺼져도 노래가 끊기지 않게
-  if [ "$1" = share ]; then
+  if [ "$1" != local ]; then
     : > tunnel.log
     cloudflared tunnel --url http://localhost:8080 >tunnel.log 2>&1 &
     tunnel=$!
@@ -55,8 +55,12 @@ run() {
       PUBLIC_URL=$(grep -om1 'https://[a-z0-9-]*-[a-z0-9-]*\.trycloudflare\.com' tunnel.log) && break
       sleep 1
     done
-    [ -n "$PUBLIC_URL" ] || { echo "주소를 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요."; exit 1; }
-    export PUBLIC_URL
+    if [ -n "$PUBLIC_URL" ]; then
+      export PUBLIC_URL
+    else
+      unset PUBLIC_URL
+      echo "주소를 만들지 못해 이 폰에서만 열리게 켭니다. 껐다가 다시 켜면 재시도합니다."
+    fi
   fi
   echo "끄려면 Ctrl+C"
   npm start --silent
