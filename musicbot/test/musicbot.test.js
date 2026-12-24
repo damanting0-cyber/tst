@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
+import { watchStalls } from '../src/pacing.js';
 import { GuildPlayer } from '../src/player.js';
 import { Tokens } from '../src/token.js';
 import { song, start, tmp } from './helpers.js';
@@ -169,4 +170,19 @@ test('음량은 재생을 다시 시작하지 않고 바뀐다', async (t) => {
   assert.equal(s.player.audio.state.status, 'playing');
   await wait(300);
   assert.ok(s.player.position > before + 0.2);
+});
+
+test('제때 못 보낸 시간만 알려 준다', async (t) => {
+  const resource = {};
+  let lag = 0;
+  const reports = [];
+  const began = performance.now();
+  const timer = watchStalls(() => ({ resource, pauses: 0, position: (performance.now() - began) / 1000 + 1 - lag }), (m) => reports.push(m), 100);
+  t.after(() => clearInterval(timer));
+  await wait(350);
+  assert.equal(reports.length, 0);
+  lag = 0.5;
+  await wait(250);
+  assert.equal(reports.length, 1);
+  assert.ok(Math.abs(reports[0] - 0.5) < 0.05);
 });

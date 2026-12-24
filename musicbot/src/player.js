@@ -5,7 +5,7 @@ import {
   createAudioPlayer, createAudioResource, entersState, joinVoiceChannel,
 } from '@discordjs/voice';
 import { transcode } from './audio.js';
-import { steadyPace } from './pacing.js';
+import { steadyPace, watchStalls } from './pacing.js';
 
 const LOOPS = ['off', 'all', 'one'];
 const BITRATE = 96_000;
@@ -33,6 +33,7 @@ export class GuildPlayer {
   #proc = null;
   #stale = false; // 일시정지 중에 위치가 바뀌어 다시 변환해야 함
   #failures = 0;
+  #pauses = 0;
 
   constructor(guildId, dataDir, audioOptions = {}) {
     this.dir = path.join(dataDir, 'guilds', guildId);
@@ -45,6 +46,10 @@ export class GuildPlayer {
     this.audio.on(AudioPlayerStatus.Idle, (old) => {
       if (old.resource && old.resource === this.#resource) this.#onEnd(old.resource);
     });
+    watchStalls(
+      () => (this.audio.state.status === 'playing' ? { resource: this.#resource, position: this.position, pauses: this.#pauses } : null),
+      (missing, real) => console.warn(`[끊김] 최근 ${real.toFixed(0)}초 중 ${missing.toFixed(1)}초를 제때 못 보냈습니다. (폰 성능·절전 문제)`),
+    );
   }
 
   #load() {
@@ -160,6 +165,7 @@ export class GuildPlayer {
   pause() {
     if (!this.currentId || this.paused) return;
     const at = this.position;
+    this.#pauses++;
     if (!this.audio.pause(true)) {
       // 아직 소리가 나기 전이면 멈출 수 없으므로, 끄고 이 위치부터 다시 시작한다
       this.#resource = null;
