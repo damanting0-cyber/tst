@@ -1,0 +1,12 @@
+<!doctype html><meta charset=utf8><style>body{margin:0}</style><script type="importmap">{"imports":{"three":"/three/three.module.js"}}</script><canvas id=c></canvas>
+<script type=module>
+import * as T from 'three';import {Player,angle} from './rig.js';import {P} from './poses.js';import {gym} from './gym.js';
+const q=new URLSearchParams(location.search),names=q.get('n')?q.get('n').split(','):Object.keys(P),cols=+(q.get('c')||6),w=+(q.get('w')||320),h=+(q.get('h')||340),yaw=+(q.get('y')||35)*Math.PI/180,xr=+(q.get('x')||0),zoom=+(q.get('z')||1);
+const r=new T.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});r.setSize(cols*w,Math.ceil(names.length/cols)*h);r.shadowMap.enabled=true;r.setScissorTest(true);r.autoClear=false;
+const s=new T.Scene(),L=gym(s),p=new Player(s,'us','7',1),cam=new T.PerspectiveCamera(30,w/h,.1,60);p.place(0,-7,0);window.out=[];
+names.forEach((n,i)=>{const a=P[n];p.over=0;p.update(a,new T.Vector3(0,1.6,0),xr,xr||+(q.get('s')||0));
+ const y=n[0]=='s'&&a[1]>1.2?1.6:n=='block'?1.7:.85,t=new T.Vector3(a[0],y,-7+a[2]+.15);L(t,3);cam.position.copy(t).add(new T.Vector3(Math.sin(yaw)*4.3/zoom,.5,Math.cos(yaw)*4.3/zoom));cam.lookAt(t);
+ const x=i%cols*w,yy=r.domElement.height-(Math.floor(i/cols)+1)*h;r.setViewport(x,yy,w,h);r.setScissor(x,yy,w,h);r.clear();r.render(s,cam);const J=p.J;
+ out.push(n+' over='+(p.over||0).toFixed(2)+' knee='+angle(J.hipL,J.kneL,J.ankL).toFixed(0)+' elb='+angle(J.shoL,J.elbL,J.wriL).toFixed(0)+' shoZ-kneZ='+(J.shoL.z-J.kneL.z).toFixed(2))});
+window.ready=1;
+</script>
