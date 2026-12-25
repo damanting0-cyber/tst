@@ -105,5 +105,5 @@ https://damanting0-cyber.github.io/tst/wordchain/
 
 https://damanting0-cyber.github.io/tst/ping/
 
-- 핑은 게임 서버에 직접 잰 값이 아니라, 아시아 AWS 리전(서울·도쿄·홍콩·싱가포르·뭄바이)까지의 왕복 시간으로 추정합니다.
+- 핑은 게임 서버에 직접 잰 값이 아니라, 아시아·오세아니아 AWS 리전(도쿄·홍콩·싱가포르·뭄바이·시드니)까지의 왕복 시간으로 추정합니다. 한국이 속한 동아시아의 대회 서버는 도쿄입니다.
 - 속도는 Cloudflare 측정 서버(`speed.cloudflare.com`)를 쓰며, 한 번에 데이터를 최대 약 80MB 씁니다.
