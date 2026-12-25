@@ -92,8 +92,8 @@ def choose(cands, count):
 
 def grab(url, t, path):
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-rw_timeout", "30000000", "-ss", f"{t:.2f}", "-i", url,
-                    "-frames:v", "1", "-vf", "scale=640:360:force_original_aspect_ratio=decrease,"
-                    "pad=640:360:(ow-iw)/2:(oh-ih)/2", "-q:v", "3", str(path)], timeout=90)
+                    "-frames:v", "1", "-vf", "scale=1280:720:force_original_aspect_ratio=decrease,"
+                    "pad=1280:720:(ow-iw)/2:(oh-ih)/2", "-q:v", "2", str(path)], timeout=180)
 
 def main():
     OUT.mkdir(exist_ok=True)
@@ -114,7 +114,7 @@ def main():
             continue
         try:
             info = json.loads(ytdlp("-J", f"https://www.youtube.com/watch?v={vid}"))
-            url = next(f["url"] for want in (360, 480, 240) for f in info["formats"]
+            url = next(f["url"] for want in (720, 1080, 480, 360) for f in info["formats"]
                        if f.get("height") == want and f.get("protocol") == "https" and f.get("vcodec") != "none")
             found = list(candidates(info))
             with cf.ThreadPoolExecutor(8) as pool:

@@ -34,6 +34,8 @@ for f in sorted(pathlib.Path(a.frames).glob("*.jpg")):
     img = cv2.imread(str(f))
     if img is None or np.percentile(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), 97) < 40:
         continue
+    if img.shape[1] > 640:             # 가장 큰 칸이 640x360 이라 메모리를 아낀다
+        img = cv2.resize(img, (640, round(img.shape[0] * 640 / img.shape[1])), interpolation=cv2.INTER_AREA)
     sign = cv2.resize(img, (16, 9), interpolation=cv2.INTER_AREA).astype(np.float32).ravel()
     if not images or np.abs(signs - sign).mean(1).min() > a.dedupe:
         images.append(img)
