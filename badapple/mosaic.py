@@ -1,6 +1,6 @@
-"""Bad Apple 영상을 썸네일 모자이크로 다시 그립니다. (pip install pillow numpy, ffmpeg 필요)
+"""Bad Apple 영상을 장면 캡처 모자이크로 다시 그립니다. (pip install pillow numpy, ffmpeg 필요)
 
-python mosaic.py badapple.mp4 thumbs out.mp4
+python mosaic.py badapple.mp4 frames out.mp4
 """
 import argparse, pathlib, subprocess
 import numpy as np
@@ -8,36 +8,59 @@ from PIL import Image, ImageOps
 
 p = argparse.ArgumentParser()
 p.add_argument("video")
-p.add_argument("thumbs")
+p.add_argument("frames")
 p.add_argument("output")
-p.add_argument("--cols", type=int, default=30, help="가로 칸 수 (클수록 윤곽이 선명, 썸네일은 작아짐)")
+p.add_argument("--cols", type=int, default=30, choices=[15, 18, 30, 45, 90], help="가로 칸 수 (클수록 윤곽이 선명, 캡처는 작아짐)")
 p.add_argument("--fps", type=int, default=30)
-p.add_argument("--blocky", action="store_true", help="칸 단위 밝기만 사용 (정통 모자이크)")
+p.add_argument("--keep", type=float, default=0.35, help="원래 장면을 남기는 비율. 높이면 캡처가 잘 보이고 낮추면 윤곽이 또렷함")
 p.add_argument("--seconds", type=float, help="앞부분만 만들어 보기")
 a = p.parse_args()
 
 W, H = 1440, 1080                      # Bad Apple 원본과 같은 4:3
-if W % a.cols or (W // a.cols) % 16:
-    p.error("--cols 는 90, 45, 30, 18, 15, 10 중에서 고르세요")
 tw = W // a.cols
 th = tw * 9 // 16
 rows = H // th
 
-files = sorted(pathlib.Path(a.thumbs).glob("*.jpg"))
+files = sorted(pathlib.Path(a.frames).glob("*.jpg"))
 if not files:
-    p.error(f"{a.thumbs} 에 썸네일이 없습니다")
+    p.error(f"{a.frames} 에 캡처가 없습니다")
 tiles = np.stack([np.asarray(ImageOps.fit(Image.open(f).convert("RGB"), (tw, th))) for f in files])
 
-# 모든 썸네일을 골고루 섞어 배치 (위치는 고정되어 화면이 깜빡이지 않음)
-rng = np.random.default_rng(0)
-need = a.cols * rows
-order = np.concatenate([rng.permutation(len(tiles)) for _ in range(need // len(tiles) + 1)])[:need]
-canvas = tiles[order].reshape(rows, a.cols, th, tw, 3).swapaxes(1, 2).reshape(rows * th, a.cols * tw, 3)
-canvas = np.asarray(Image.fromarray(canvas).resize((W, H)), dtype=np.float32)
+# 배치 알고리즘
+#  1. 칸과 캡처를 4x3 구역의 밝기로 요약한다.
+#  2. 칸의 원본을 흑백 12비트 무늬로 바꾸고, 그 무늬와 가장 닮은 캡처들을 후보로 삼는다.
+#  3. 후보 중 무엇을 쓸지는 칸 위치로 고정한다. 무늬가 같으면 캡처도 그대로라 깜빡이지 않는다.
+#  4. 캡처를 keep 비율, 원본을 (1 - keep) 비율로 섞어 윤곽을 살린다.
+def zones(x):                          # (..., th, tw) -> (..., 12)
+    return x.reshape(*x.shape[:-2], 3, th // 3, 4, tw // 4).mean((-3, -1)).reshape(*x.shape[:-2], 12)
 
-dark = canvas * 0.22                   # 검은 부분
-light = 255 - (255 - canvas) * 0.22    # 흰 부분
-diff = light - dark
+feat = zones(tiles @ np.array([0.299, 0.587, 0.114], np.float32)) / 255
+bits = 1 << np.arange(12)
+pools = {}
+
+def pool(code):
+    if code not in pools:
+        size = len(tiles) // 3 if code in (0, 4095) else 12   # 단색 칸은 많으므로 후보를 넓게
+        pattern = (code & bits) > 0
+        pools[code] = np.argsort(((feat - pattern) ** 2).sum(1))[:max(size, 1)]
+    return pools[code]
+
+pos = np.arange(rows)[:, None] * 7919 + np.arange(a.cols) * 104729
+order = np.zeros((rows, a.cols), int)
+on = np.zeros((rows, a.cols, 12), bool)
+codes = np.full((rows, a.cols), -1)
+
+def compose(gray):
+    global on, codes
+    z = zones(gray.reshape(rows, th, a.cols, tw).swapaxes(1, 2))
+    on = np.where(z > 0.6, True, np.where(z < 0.4, False, on))   # 경계값 근처에서 떨리지 않게
+    new = (on * bits).sum(-1)
+    for r, c in zip(*np.nonzero(new != codes)):
+        cand = pool(int(new[r, c]))
+        order[r, c] = cand[pos[r, c] % len(cand)]
+    codes = new
+    canvas = tiles[order].swapaxes(1, 2).reshape(H, W, 3)
+    return a.keep * canvas + (1 - a.keep) * 255 * gray[..., None]
 
 vf = f"fps={a.fps},scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,format=gray"
 limit = ["-t", str(a.seconds)] if a.seconds else []
@@ -52,11 +75,8 @@ writer = subprocess.Popen(
 
 n = 0
 while len(buf := reader.stdout.read(W * H)) == W * H:
-    gray = Image.frombytes("L", (W, H), buf)
-    if a.blocky:
-        gray = gray.resize((a.cols, rows), Image.BOX).resize((W, H), Image.NEAREST)
-    mask = np.asarray(gray, dtype=np.float32)[..., None] / 255
-    writer.stdin.write((dark + diff * mask).astype(np.uint8).tobytes())
+    gray = np.frombuffer(buf, np.uint8).reshape(H, W).astype(np.float32) / 255
+    writer.stdin.write(compose(gray).astype(np.uint8).tobytes())
     n += 1
     if n % 300 == 0:
         print(f"{n} 프레임")
