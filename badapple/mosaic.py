@@ -19,6 +19,7 @@ p.add_argument("--tone", type=float, default=0.0, help="사진 밝기를 칸 밝
 p.add_argument("--hysteresis", type=float, default=0.01, help="이만큼 더 좋아져야 사진을 교체")
 p.add_argument("--dedupe", type=float, default=4, help="이 값보다 차이가 작은 캡처는 같은 것으로 본다")
 p.add_argument("--fps", type=int, default=30)
+p.add_argument("--start", type=float, default=0, help="이 시각(초)부터. 나눠 렌더링할 때 사용")
 p.add_argument("--seconds", type=float, help="앞부분만 만들어 보기")
 a = p.parse_args()
 if not 12 <= a.tiles <= 127:
@@ -127,11 +128,11 @@ def compose(gray):
 vf = f"fps={a.fps},scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,format=gray"
 limit = ["-t", str(a.seconds)] if a.seconds else []
 reader = subprocess.Popen(
-    ["ffmpeg", "-v", "error", "-i", a.video, *limit, "-vf", vf, "-f", "rawvideo", "-"],
+    ["ffmpeg", "-v", "error", "-ss", str(a.start), "-i", a.video, *limit, "-vf", vf, "-f", "rawvideo", "-"],
     stdout=subprocess.PIPE)
 writer = subprocess.Popen(
     ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}",
-     "-r", str(a.fps), "-i", "-", *limit, "-i", a.video, "-map", "0:v", "-map", "1:a?",
+     "-r", str(a.fps), "-i", "-", "-ss", str(a.start), *limit, "-i", a.video, "-map", "0:v", "-map", "1:a?",
      "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", a.output],
     stdin=subprocess.PIPE)
 
