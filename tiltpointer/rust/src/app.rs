@@ -2,6 +2,7 @@
 //! 시간은 전부 밀리초(now)로 받아서 기기 없이도 테스트할 수 있다.
 use crate::ball::Ball;
 use crate::draw::{alpha, List, Rect};
+use crate::knock::{Knock, Sense};
 use crate::motion::{Motion, Tuning};
 use crate::settings::{Key, Settings};
 use crate::touch::{Segment, Touch};
@@ -40,6 +41,7 @@ pub struct Sensors {
     pub gravity_us: i32, // 0 = 끔
     pub gyro_us: i32,
     pub hinge: bool,
+    pub knock_us: i32,
 }
 
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -55,6 +57,8 @@ pub struct Screen {
 const LONG_MS: f64 = 550.0;
 const CHORD_MS: f64 = 600.0; // 위+아래를 이만큼 누르면 정지·다시 시작
 const WAIT_MS: f64 = 100.0; // 아래 키가 같이 눌리는지 잠깐 기다린다
+const SERIES_MS: f64 = 340.0; // 이 안에 또 치면 이어서 센다
+const TAP_MS: f64 = 70.0; // 톡 클릭이 화면을 누르고 있는 시간
 const IDLE_MS: f64 = 5000.0;
 const FREEZE_MS: f64 = 140.0;
 const DRAG_SLOP: f32 = 14.0; // dp
@@ -85,6 +89,12 @@ pub struct App {
     practice: Practice,
     pub update: Update,
     ball: Ball,
+    knock: Knock,
+    knocks: Option<(u8, f64)>,  // 이어서 친 횟수, 마지막으로 친 시각
+    release_at: Option<f64>, // 톡 클릭을 뗄 시각
+    latched: bool,           // 톡톡으로 누른 채 유지 중
+    key_at: f64,
+    buzzed: bool,
     later: Option<(f64, Act)>,
     moved_at: f64,
     armed: f32, // 자동 클릭: 마지막 클릭 뒤 움직인 거리(px)
@@ -129,6 +139,12 @@ impl App {
             panel_finger: false,
             practice: Practice { p: (0.5, 0.5), target: (0.8, 0.25), ..Default::default() },
             update: Update::Latest,
+            knock: Knock::default(),
+            knocks: None,
+            release_at: None,
+            latched: false,
+            key_at: f64::MIN,
+            buzzed: false,
             later: None,
             moved_at: 0.0,
             armed: 0.0,
@@ -174,6 +190,7 @@ impl App {
             gravity_us: if run && !gyro { if slow { 66_000 } else { 20_000 } } else { 0 },
             gyro_us: if run && gyro { if slow { 40_000 } else { 10_000 } } else { 0 },
             hinge: self.connected && self.set.on(Key::Enabled) && !self.set.on(Key::When) && self.screen.on,
+            knock_us: if run && self.set.on(Key::Knock) { 5_000 } else { 0 },
         }
     }
     fn view(&self) -> View<'_> {
@@ -186,6 +203,7 @@ impl App {
             practice: self.practice,
             update: &self.update,
             ball: self.ball,
+            knock: self.knock.level,
         }
     }
 
@@ -228,6 +246,8 @@ impl App {
     }
     fn activate(&mut self, now: f64) {
         self.active = true;
+        self.knock.mute(now + 700.0); // 폰을 펼치는 충격
+        self.knocks = None;
         self.pos = (self.screen.w / 2.0, self.screen.h / 2.0);
         self.motion.recenter();
         self.moved_at = now;
@@ -243,6 +263,7 @@ impl App {
         self.later = None;
         self.down_at = None;
         self.click_at = None;
+        self.knocks = None;
         self.active = false;
         self.cmds.push(Cmd::Close(CURSOR));
         self.plan(now);
@@ -359,6 +380,63 @@ impl App {
         self.motion.gyro(v, self.screen_rot(), now, &t);
         self.after_sample(now);
     }
+    pub fn on_accel(&mut self, v: [f32; 3], now: f64) {
+        if std::mem::take(&mut self.buzzed) {
+            self.knock.mute(now + 100.0); // 우리가 울린 진동
+        }
+        match self.knock.feed(v, now, self.set.get(Key::KnockSense)) {
+            Sense::Nothing => return,
+            Sense::Weak => {}
+            // 볼륨키를 누르고 떼는 충격은 톡이 아니다
+            Sense::Knock(at) if at - self.key_at > 300.0 && self.raw == [false; 2] => self.knocked(at, now),
+            Sense::Knock(_) => {}
+        }
+        if self.panel.as_ref().is_some_and(|p| p.tab == 1) {
+            self.redraw_panel();
+        }
+        self.plan(now);
+    }
+    fn knocked(&mut self, at: f64, now: f64) {
+        if self.latched {
+            self.click_up(now);
+            return;
+        }
+        if self.held.is_some() {
+            return;
+        }
+        let n = self.knocks.map_or(0, |k| k.0) + 1;
+        let need = self.set.get(Key::Knock);
+        self.knocks = Some((n, at));
+        // 메뉴·스크롤 모드·연습에서는 누른 채 유지할 일이 없으니 바로
+        let quick = self.menu.is_some() || self.scroll_mode || !self.active;
+        if n > need || (quick && n == need) {
+            self.finish_knocks(now);
+        }
+    }
+    fn finish_knocks(&mut self, now: f64) {
+        let Some((n, _)) = self.knocks.take() else { return };
+        let need = self.set.get(Key::Knock);
+        if n < need || need == 0 {
+            return;
+        }
+        if !self.active {
+            if self.practicing() {
+                self.practice_click();
+            }
+            return;
+        }
+        self.click_down(now);
+        if self.held.is_some() {
+            if n > need {
+                self.latched = true;
+            } else {
+                self.release_at = Some(now + TAP_MS);
+            }
+        }
+    }
+    fn knocks_due(&self) -> Option<f64> {
+        self.knocks.map(|k| k.1 + SERIES_MS)
+    }
     fn screen_rot(&self) -> u8 {
         self.screen.rot
     }
@@ -411,8 +489,8 @@ impl App {
     }
 
     fn shift(&mut self, mut d: (f32, f32), now: f64) {
-        if self.click_at.is_some() {
-            return;
+        if self.click_at.is_some() || self.knocks.is_some() || (self.held.is_none() && self.knock.busy(now)) {
+            return; // 치는 동안 흔들려 빗나가지 않게
         }
         if let Some(h) = &mut self.held {
             // 키를 누르는 충격으로 흔들린 것은 무시하고, 확실히 기울였을 때만 끌기
@@ -496,6 +574,13 @@ impl App {
             self.unstick(now);
         }
     }
+    fn practice_click(&mut self) {
+        let Some(pad) = self.panel.as_ref().map(|p| p.pad) else { return };
+        let (p, t) = (self.practice.p, self.practice.target);
+        if ((p.0 - t.0) * pad.w).hypot((p.1 - t.1) * pad.h) < 24.0 {
+            self.hit_target();
+        }
+    }
     fn hit_target(&mut self) {
         let p = &mut self.practice;
         p.hits += 1;
@@ -511,6 +596,8 @@ impl App {
     /// 돌려주는 값이 true면 시스템 음량 조절로 넘어가지 않는다.
     pub fn key(&mut self, up_key: bool, down: bool, repeat: bool, now: f64) -> bool {
         let i = !up_key as usize;
+        self.key_at = now;
+        self.knocks = None;
         if down && !repeat {
             self.keys[i] = self.active || (up_key && self.practicing());
         }
@@ -532,6 +619,11 @@ impl App {
         if self.active {
             match (up_key, down) {
                 (true, true) if !repeat => {
+                    if self.held.is_some() {
+                        self.click_up(now); // 톡톡으로 누르고 있던 것을 놓는다
+                        self.plan(now);
+                        return true;
+                    }
                     self.click_at = Some(now);
                     self.motion.hold(true);
                 }
@@ -557,15 +649,7 @@ impl App {
             self.practice.down = down;
             self.motion.hold(down);
             if down {
-                if let Some(p) = &self.panel {
-                    let (dx, dy) = (
-                        (self.practice.p.0 - self.practice.target.0) * p.pad.w,
-                        (self.practice.p.1 - self.practice.target.1) * p.pad.h,
-                    );
-                    if dx.hypot(dy) < 24.0 {
-                        self.hit_target();
-                    }
-                }
+                self.practice_click();
             }
             self.redraw_panel();
         }
@@ -631,6 +715,8 @@ impl App {
         self.glow();
     }
     fn click_up(&mut self, now: f64) {
+        self.release_at = None;
+        self.latched = false;
         self.motion.hold(false);
         let Some(h) = self.held.take() else { return };
         self.glow();
@@ -645,6 +731,8 @@ impl App {
     }
     /// 화면이 꺼지거나 접힐 때 누르고 있던 것을 놓는다
     fn lift(&mut self) {
+        self.release_at = None;
+        self.latched = false;
         self.motion.hold(false);
         if self.held.take().is_some_and(|h| !h.menu) {
             if let Some(s) = self.touch.release() {
@@ -659,6 +747,7 @@ impl App {
     }
     fn buzz(&mut self) {
         if self.set.on(Key::Haptic) {
+            self.buzzed = true;
             self.cmds.push(Cmd::Buzz);
         }
     }
@@ -798,6 +887,10 @@ impl App {
         if k == Key::Mode {
             self.motion.recenter();
         }
+        if matches!(k, Key::Knock | Key::KnockSense) {
+            self.knock.level = 0.0;
+            self.knocks = None;
+        }
         self.refresh(now);
         if k == Key::Ball {
             self.buzz();
@@ -884,6 +977,8 @@ impl App {
             self.chord.filter(|c| !c.1).map(|c| c.0 + CHORD_MS),
             self.later.map(|l| l.0),
             self.dwell_at(),
+            self.knocks_due(),
+            self.release_at,
             (self.active && !self.idle && self.held.is_none()).then_some(self.moved_at + IDLE_MS),
         ]
         .into_iter()
@@ -900,6 +995,17 @@ impl App {
         if self.click_at.is_some_and(|t| now >= t + WAIT_MS) {
             self.click_at = None;
             self.click_down(now);
+        }
+        if self.release_at.is_some_and(|t| now >= t) {
+            self.click_up(now);
+        }
+        if self.knocks_due().is_some_and(|t| now >= t) {
+            if self.knock.busy(now) {
+                // 막 또 친 참이면 그 결과까지 보고 정한다
+                self.knocks = self.knocks.map(|k| (k.0, now - SERIES_MS + 30.0));
+            } else {
+                self.finish_knocks(now);
+            }
         }
         if let Some((_, n)) = self.unkeep.filter(|u| now >= u.0) {
             self.unkeep = (n > 1).then_some((now + 1000.0, n - 1));
@@ -1195,6 +1301,74 @@ mod tests {
         t = tilt(&mut a, t, 300.0, [-3.0, 0.0, 9.3]);
         assert_eq!(a.sensors().gravity_us, 20_000);
         assert!(t > 0.0);
+    }
+    /// 5ms마다 센서값을 넣으면서 taps 시각(from 기준)에 폰을 톡 친다
+    fn knock_at(a: &mut App, from: f64, ms: f64, taps: &[f64]) -> f64 {
+        let mut t = from;
+        while t < from + ms {
+            t += 5.0;
+            let z: f32 = taps.iter().map(|k| crate::knock::tests::tap(t - from - k, 8.0)).sum();
+            a.on_accel([0.0, 0.0, 9.8 + z], t);
+            if a.timer.is_some_and(|k| t >= k) {
+                a.timer(t);
+            }
+        }
+        t
+    }
+    fn knocking(mode: u8) -> App {
+        let mut a = opened();
+        assert_eq!(a.sensors().knock_us, 0, "끄면 센서도 끔");
+        a.message(Msg::Set(Key::Knock, mode), 500.0);
+        assert_eq!(a.sensors().knock_us, 5_000);
+        touches(&mut a);
+        a
+    }
+    #[test]
+    fn one_knock_clicks_two_hold() {
+        let mut a = knocking(1);
+        let t = knock_at(&mut a, 1000.0, 1000.0, &[200.0]);
+        assert_eq!(touches(&mut a).len(), 1);
+        assert!(a.held.is_none(), "눌렀다 뗌");
+        a.gesture_done(true);
+        touches(&mut a);
+        let t = knock_at(&mut a, t, 1500.0, &[200.0, 400.0]);
+        assert!(a.latched && a.held.is_some(), "톡톡이면 누른 채 유지");
+        let t = knock_at(&mut a, t, 600.0, &[200.0]);
+        assert!(a.held.is_none() && !a.latched, "다시 톡 하면 놓기");
+        // 볼륨 위로도 놓을 수 있고, 그때 새로 클릭되지 않는다
+        let t = knock_at(&mut a, t, 1500.0, &[200.0, 400.0]);
+        assert!(a.latched);
+        a.key(true, true, false, t);
+        a.key(true, false, false, t + 50.0);
+        assert!(a.held.is_none() && a.click_at.is_none());
+    }
+    #[test]
+    fn two_knock_mode_ignores_one() {
+        let mut a = knocking(2);
+        let t = knock_at(&mut a, 1000.0, 1000.0, &[200.0]);
+        assert!(touches(&mut a).is_empty());
+        let t = knock_at(&mut a, t, 1000.0, &[200.0, 420.0]);
+        assert_eq!(touches(&mut a).len(), 1);
+        a.gesture_done(true);
+        knock_at(&mut a, t, 1500.0, &[200.0, 400.0, 600.0]);
+        assert!(a.latched);
+    }
+    #[test]
+    fn key_presses_and_opening_are_not_knocks() {
+        let mut a = knocking(1);
+        // 볼륨 아래를 누르는 충격 뒤 20ms에 키 신호가 온다
+        let t = knock_at(&mut a, 1000.0, 220.0, &[200.0]);
+        a.key(false, true, false, t);
+        a.key(false, false, false, t + 60.0);
+        assert!(a.menu.is_some());
+        knock_at(&mut a, t, 600.0, &[60.0]);
+        assert!(a.menu.is_some() && touches(&mut a).is_empty(), "메뉴가 눌리지 않는다");
+        a.hinge(0.0, 3000.0);
+        assert_eq!(a.sensors().knock_us, 0, "접으면 센서 끔");
+        a.hinge(180.0, 3100.0);
+        touches(&mut a);
+        knock_at(&mut a, 3100.0, 1200.0, &[300.0]);
+        assert!(touches(&mut a).is_empty());
     }
     #[test]
     fn marble_morphs_rolls_and_rests() {

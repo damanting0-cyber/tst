@@ -19,10 +19,12 @@ pub enum Key {
     Haptic,
     Accel, // 기울인 채 있으면 점점 빨라진다
     Ball,  // 포인터를 3D 구슬로
+    Knock, // 폰을 쳐서 클릭: 0 끔, 1 한 번, 2 두 번
+    KnockSense,
 }
 
 /// 이름, 기본값, 최소, 최대
-const TABLE: [(&str, u8, u8, u8); 15] = [
+const TABLE: [(&str, u8, u8, u8); 17] = [
     ("enabled", 1, 0, 1),
     ("when", 0, 0, 1),
     ("mode", 0, 0, 1),
@@ -38,13 +40,15 @@ const TABLE: [(&str, u8, u8, u8); 15] = [
     ("haptic", 1, 0, 1),
     ("accel", 1, 0, 1),
     ("ball", 0, 0, 1),
+    ("knock", 0, 0, 2),
+    ("knock_sense", 3, 1, 5),
 ];
 
 pub const COLORS: [u32; 5] = [0xFFFF6B4A, 0xFFFFD23F, 0xFF3DDC84, 0xFF4DB8FF, 0xFFFFFFFF];
 const DWELL_MS: [f64; 4] = [0.0, 800.0, 1200.0, 1800.0];
 
 pub struct Settings {
-    v: [u8; 15],
+    v: [u8; 17],
     file: Option<PathBuf>,
 }
 

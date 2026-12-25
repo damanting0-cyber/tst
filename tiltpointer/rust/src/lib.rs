@@ -2,6 +2,7 @@
 pub mod app;
 pub mod ball;
 pub mod draw;
+pub mod knock;
 pub mod motion;
 pub mod settings;
 pub mod touch;
