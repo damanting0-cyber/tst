@@ -45,7 +45,7 @@ def pool(code):
         pools[code] = np.argsort(((feat - pattern) ** 2).sum(1))[:max(size, 1)]
     return pools[code]
 
-pos = np.arange(rows)[:, None] * 7919 + np.arange(a.cols) * 104729
+pos = np.random.default_rng(0).integers(0, 2**31, (rows, a.cols))     # 칸마다 고정된 난수
 order = np.zeros((rows, a.cols), int)
 on = np.zeros((rows, a.cols, 12), bool)
 codes = np.full((rows, a.cols), -1)
