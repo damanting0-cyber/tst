@@ -29,7 +29,7 @@ def load(src):
 
 def score(args):
     path, templates = args
-    g = cv2.imread(str(path), 0)
+    g = cv2.cvtColor(path, cv2.COLOR_BGR2GRAY) if hasattr(path, "shape") else cv2.imread(str(path), 0)
     best = 0.0
     for t in templates:
         for w in (56, 66, 78, 92, 108, 126, 150):

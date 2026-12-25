@@ -1,4 +1,6 @@
 frames/
 faces/
+frames15/
+ref/
 *.mp4
 __pycache__/

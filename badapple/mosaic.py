@@ -17,6 +17,7 @@ p.add_argument("--tiles", type=int, default=127, help="한 화면의 사진 수 
 p.add_argument("--blend", type=float, default=0.05, help="원본을 덧입히는 비율")
 p.add_argument("--tone", type=float, default=0.0, help="사진 밝기를 칸 밝기에 맞추는 정도 (0~1, 0이면 원본 색 그대로)")
 p.add_argument("--hysteresis", type=float, default=0.01, help="이만큼 더 좋아져야 사진을 교체")
+p.add_argument("--dedupe", type=float, default=4, help="이 값보다 차이가 작은 캡처는 같은 것으로 본다")
 p.add_argument("--fps", type=int, default=30)
 p.add_argument("--seconds", type=float, help="앞부분만 만들어 보기")
 a = p.parse_args()
@@ -34,7 +35,7 @@ for f in sorted(pathlib.Path(a.frames).glob("*.jpg")):
     if img is None or np.percentile(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), 97) < 40:
         continue
     sign = cv2.resize(img, (16, 9), interpolation=cv2.INTER_AREA).astype(np.float32).ravel()
-    if not images or np.abs(signs - sign).mean(1).min() > 10:
+    if not images or np.abs(signs - sign).mean(1).min() > a.dedupe:
         images.append(img)
         signs = np.vstack([signs, sign])
 if len(images) < a.tiles:
