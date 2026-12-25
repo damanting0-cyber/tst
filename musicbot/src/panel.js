@@ -48,7 +48,7 @@ export function controls(playing = false) {
   return [
     new ActionRowBuilder().addComponents(
       button('prev', '이전'), button('toggle', playing ? '정지' : '재생', ButtonStyle.Primary), button('next', '다음'), button('search', '검색', ButtonStyle.Success)),
-    new ActionRowBuilder().addComponents(button('quieter', '음량 −'), button('louder', '음량 +')),
+    new ActionRowBuilder().addComponents(button('quieter', '음량 −'), button('louder', '음량 +'), button('order', '순서')),
     new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('panel:more').setPlaceholder('더보기')
       .addOptions(more.map(([value, label]) => ({ value, label })))),
   ];
@@ -66,6 +66,42 @@ function card([now, next, foot], playing, video) {
   box.addSeparatorComponents(new SeparatorBuilder()).addActionRowComponents(...controls(playing)).addTextDisplayComponents(text(foot));
   // content와 embeds를 비워야 예전 모양의 조작판도 이 모양으로 고쳐진다
   return { flags: MessageFlags.IsComponentsV2, components: [box], content: null, embeds: [], allowedMentions: { parse: [] } };
+}
+
+const PAGE = 25; // 디스코드 메뉴 하나에 담을 수 있는 최대 개수
+const MOVES = [['next', '바로 다음에'], ['up', '위로'], ['down', '아래로'], ['top', '맨 위로'], ['bottom', '맨 아래로']];
+
+/** 순서 바꾸기 메시지. 노래를 고르면(selected) 옮기는 버튼이 함께 나온다. */
+export function orderView(player, selected = null, page = 0) {
+  const { tracks, currentId } = player;
+  if (!tracks.length) return { content: '목록이 비어 있습니다.', components: [] };
+  const at = tracks.findIndex((t) => t.id === selected);
+  const pages = Math.ceil(tracks.length / PAGE);
+  // 고른 노래가 있으면 그 노래가 있는 쪽을 보여 준다
+  const shownPage = at >= 0 ? Math.floor(at / PAGE) : Math.min(Math.max(0, page), pages - 1);
+  const first = shownPage * PAGE;
+  const part = tracks.slice(first, first + PAGE);
+  const lines = part.map((t, n) => {
+    const line = `\`${first + n + 1}\` ${plain(t.title, 28)}${t.id === currentId ? '  ← 지금' : ''}`;
+    return t.id === selected ? `**${line}**` : line;
+  });
+  const head = at >= 0 ? `**${plain(tracks[at].title, 40)}** 을(를) 어디로 옮길까요?` : '옮길 노래를 고르세요';
+  const menu = new StringSelectMenuBuilder().setCustomId('panel:orderPick').setPlaceholder('옮길 노래')
+    .addOptions(part.map((t, n) => ({
+      label: `${first + n + 1}. ${t.title}`.slice(0, 100), value: t.id, default: t.id === selected,
+    })));
+  const button = (id, label, disabled = false) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(ButtonStyle.Secondary).setDisabled(disabled);
+  const rows = [new ActionRowBuilder().addComponents(menu)];
+  if (at >= 0) {
+    rows.push(new ActionRowBuilder().addComponents(MOVES.map(([where, label]) => button(`panel:move:${where}:${selected}`, label,
+      where === 'next' ? selected === currentId : (where === 'up' || where === 'top' ? at === 0 : at === tracks.length - 1)))));
+  }
+  if (pages > 1) {
+    rows.push(new ActionRowBuilder().addComponents(
+      button(`panel:orderPage:${shownPage - 1}`, '이전 쪽', shownPage === 0),
+      button(`panel:orderPage:${shownPage + 1}`, '다음 쪽', shownPage === pages - 1)));
+  }
+  return { content: `${head}\n\n${lines.join('\n')}`, components: rows, allowedMentions: { parse: [] } };
 }
 
 export function createPanel({ bot, library, dataDir, webUrl }) {
@@ -189,6 +225,19 @@ export function createPanel({ bot, library, dataDir, webUrl }) {
         if (action === 'clearConfirm') {
           bot.player(guildId).clear();
           await interaction.update({ content: '목록을 모두 지웠습니다.', components: [] });
+          return await refresh();
+        }
+        if (action === 'order') {
+          return await interaction.reply({ ...orderView(bot.player(guildId)), flags: MessageFlags.Ephemeral });
+        }
+        if (action === 'orderPick') return await interaction.update(orderView(bot.player(guildId), interaction.values[0]));
+        if (action.startsWith('orderPage:')) return await interaction.update(orderView(bot.player(guildId), null, Number(action.split(':')[1])));
+        if (action.startsWith('move:')) {
+          const [, where, id] = action.split(':');
+          const player = bot.player(guildId);
+          // 그 사이에 지워진 노래면 목록만 새로 보여 준다
+          if (player.tracks.some((t) => t.id === id)) player.move(id, where);
+          await interaction.update(orderView(player, id));
           return await refresh();
         }
         if (!Object.hasOwn(actions, action)) return;

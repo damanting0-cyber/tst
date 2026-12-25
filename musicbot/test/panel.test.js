@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { createLibrary } from '../src/library.js';
-import { controls, createPanel, render } from '../src/panel.js';
+import { controls, createPanel, orderView, render } from '../src/panel.js';
 import { song, start, tmp } from './helpers.js';
 
 const files = tmp();
@@ -32,7 +32,7 @@ test('/세팅: 채널을 만들고, 버튼으로 조작하면 조작판이 바�
   assert.match(replies.at(-1), /<#10>/);
   assert.ok(!json(sent[0]).includes('[링크]'), '제목의 서식은 풀려야 한다');
   assert.deepEqual(sent[0].allowedMentions, { parse: [] });
-  assert.deepEqual(controls().map((r) => r.toJSON().components.length), [4, 2, 1]);
+  assert.deepEqual(controls().map((r) => r.toJSON().components.length), [4, 3, 1]);
 
   const press = (action) => panel.handle({ customId: `panel:${action}`, guildId: '1', user: { id: '2' }, deferUpdate: async () => {}, editReply: async (m) => edits.push(m) });
   await press('quieter');
@@ -80,4 +80,46 @@ test('/세팅: 채널을 만들고, 버튼으로 조작하면 조작판이 바�
   assert.equal(s.player.currentId, null);
   assert.equal(fs.existsSync(file), false);
   assert.match(json(edits.at(-1)), /재생 중인 노래 없음/);
+});
+
+test('순서 버튼: 노래를 골라 옮긴다', async (t) => {
+  const s = await start();
+  t.after(() => s.close());
+  for (const name of ['가', '나', '다']) await s.upload(`${name}.ogg`, audio);
+  const bot = { player: () => s.player, info: () => ({ channel: null }) };
+  const panel = createPanel({ bot, library: { jobs: () => [] }, dataDir: s.dir, webUrl: () => '' });
+  const got = [];
+  const press = (id, values) => panel.handle({
+    customId: id, values, guildId: '1', user: { id: '2' },
+    reply: async (m) => got.push(m), update: async (m) => got.push(m),
+  });
+  const titles = () => s.player.tracks.map((x) => x.title).join('');
+  const [a, , c] = s.player.tracks.map((x) => x.id);
+  const rows = () => got.at(-1).components.map((r) => r.toJSON().components);
+
+  await press('panel:order');
+  assert.match(got.at(-1).content, /옮길 노래를 고르세요/);
+  assert.equal(rows().length, 1);
+  await press('panel:orderPick', [c]);
+  assert.match(got.at(-1).content, /어디로/);
+  assert.deepEqual(rows()[1].map((b) => b.disabled), [false, false, true, false, true]);
+  await press(`panel:move:up:${c}`);
+  assert.equal(titles(), '가다나');
+  await press(`panel:move:bottom:${c}`);
+  assert.equal(titles(), '가나다');
+  await press(`panel:move:next:${c}`);
+  assert.equal(titles(), '가다나');
+  await press(`panel:move:down:${a}`);
+  assert.equal(titles(), '다가나');
+  assert.equal(s.player.currentId, a, '재생 중인 곡은 그대로');
+  s.player.remove(c);
+  await press(`panel:move:up:${c}`);
+  assert.equal(titles(), '가나');
+
+  // 25곡이 넘으면 쪽을 나눈다
+  const many = { currentId: null, tracks: Array.from({ length: 30 }, (_, i) => ({ id: `id${i}`, title: '긴 제목 [*_] '.repeat(10) })) };
+  const second = orderView(many, 'id29');
+  assert.equal(second.components[0].toJSON().components[0].options.length, 5);
+  assert.equal(second.components.length, 3);
+  assert.ok(orderView(many).content.length <= 2000);
 });

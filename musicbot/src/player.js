@@ -246,6 +246,18 @@ export class GuildPlayer {
     this.save();
   }
 
+  /** where: top | up | down | bottom | next(지금 곡 바로 다음) */
+  move(id, where) {
+    if (where === 'next') return this.playNext(id);
+    const i = this.#index(id);
+    if (i < 0) throw new UserError('없는 노래입니다.', 404);
+    const to = { top: 0, up: i - 1, down: i + 1, bottom: this.tracks.length - 1 }[where];
+    if (to === undefined) throw new UserError('알 수 없는 위치입니다.');
+    const [track] = this.tracks.splice(i, 1);
+    this.tracks.splice(Math.min(Math.max(0, to), this.tracks.length), 0, track);
+    this.save();
+  }
+
   /** 지금 곡을 맨 앞에 두고 나머지를 섞는다 */
   shuffle() {
     const current = this.tracks.filter((t) => t.id === this.currentId);
