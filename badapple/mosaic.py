@@ -10,9 +10,12 @@ p = argparse.ArgumentParser()
 p.add_argument("video")
 p.add_argument("frames")
 p.add_argument("output")
-p.add_argument("--cols", type=int, default=30, choices=[15, 18, 30, 45, 90], help="가로 칸 수 (클수록 윤곽이 선명, 캡처는 작아짐)")
+p.add_argument("--cols", type=int, default=45, choices=[15, 18, 30, 45, 90], help="가로 칸 수 (클수록 윤곽이 선명, 캡처는 작아짐)")
 p.add_argument("--fps", type=int, default=30)
-p.add_argument("--keep", type=float, default=0.6, help="원래 장면을 남기는 비율. 높이면 캡처가 잘 보이고 낮추면 윤곽이 또렷함")
+p.add_argument("--patch", type=int, default=8, help="매칭에 쓰는 패치 크기 (4~8)")
+p.add_argument("--hysteresis", type=float, default=0.01, help="이만큼 더 좋아져야 캡처를 교체")
+p.add_argument("--penalty", type=float, default=0.002, help="화면에 이미 쓰인 횟수당 벌점")
+p.add_argument("--blend", type=float, default=0.05, help="원본을 덧입히는 비율")
 p.add_argument("--seconds", type=float, help="앞부분만 만들어 보기")
 a = p.parse_args()
 
@@ -25,42 +28,47 @@ files = sorted(pathlib.Path(a.frames).glob("*.jpg"))
 if not files:
     p.error(f"{a.frames} 에 캡처가 없습니다")
 tiles = np.stack([np.asarray(ImageOps.fit(Image.open(f).convert("RGB"), (tw, th))) for f in files])
+if len(tiles) < 9:
+    p.error("캡처가 9장 이상 필요합니다")
 
 # 배치 알고리즘
-#  1. 칸과 캡처를 4x3 구역의 밝기로 요약한다.
-#  2. 칸의 원본을 흑백 12비트 무늬로 바꾸고, 그 무늬와 가장 닮은 캡처들을 후보로 삼는다.
-#  3. 후보 중 무엇을 쓸지는 칸 위치로 고정한다. 무늬가 같으면 캡처도 그대로라 깜빡이지 않는다.
-#  4. 캡처를 keep 비율, 원본을 (1 - keep) 비율로 섞어 윤곽을 살린다.
-def zones(x):                          # (..., th, tw) -> (..., 12)
-    return x.reshape(*x.shape[:-2], 3, th // 3, 4, tw // 4).mean((-3, -1)).reshape(*x.shape[:-2], 12)
+#  1. 캡처와 칸을 patch x patch 흑백으로 줄이고, 평균 제곱 오차(MSE)가 작은 캡처를 고른다.
+#  2. 지금 캡처보다 hysteresis 이상 좋아질 때만 바꿔 깜빡임을 막는다.
+#  3. 주변 3x3 칸에 있는 캡처는 쓰지 않고, 이미 많이 쓰인 캡처에는 벌점을 준다.
+#  4. 원본을 blend 비율만 덧입힌다.
+def small(img):
+    return np.asarray(img.resize((a.patch, a.patch), Image.BOX), np.float32).ravel() / 255
 
-feat = zones(tiles @ np.array([0.299, 0.587, 0.114], np.float32)) / 255
-bits = 1 << np.arange(12)
-pools = {}
-
-def pool(code):
-    if code not in pools:
-        size = len(tiles) // 8 if code in (0, 4095) else 12   # 단색 칸: 가장 어두운/밝은 캡처 1/8
-        pattern = (code & bits) > 0
-        pools[code] = np.argsort(((feat - pattern) ** 2).sum(1))[:max(size, 1)]
-    return pools[code]
-
-pos = np.random.default_rng(0).integers(0, 2**31, (rows, a.cols))     # 칸마다 고정된 난수
-order = np.zeros((rows, a.cols), int)
-on = np.zeros((rows, a.cols, 12), bool)
-codes = np.full((rows, a.cols), -1)
+D = a.patch ** 2
+feat = np.stack([small(Image.fromarray(t).convert("L")) for t in tiles])
+feat_sq = (feat ** 2).sum(1)
+usage = np.zeros(len(tiles))
+order = np.full((rows, a.cols), -1)
+prev = np.full((rows, a.cols, D), -1.0, np.float32)
 
 def compose(gray):
-    global on, codes
-    z = zones(gray.reshape(rows, th, a.cols, tw).swapaxes(1, 2))
-    on = np.where(z > 0.6, True, np.where(z < 0.4, False, on))   # 경계값 근처에서 떨리지 않게
-    new = (on * bits).sum(-1)
-    for r, c in zip(*np.nonzero(new != codes)):
-        cand = pool(int(new[r, c]))
-        order[r, c] = cand[pos[r, c] % len(cand)]
-    codes = new
+    frame = Image.fromarray((gray * 255).astype(np.uint8))
+    z = np.asarray(frame.resize((a.cols * a.patch, rows * a.patch), Image.BOX), np.float32) / 255
+    z = z.reshape(rows, a.patch, a.cols, a.patch).swapaxes(1, 2).reshape(rows, a.cols, D)
+    r, c = np.nonzero(np.abs(z - prev).max(-1) > 0.03)     # 내용이 바뀐 칸만 다시 고른다
+    if len(r):
+        q = z[r, c]
+        mse = ((q ** 2).sum(1)[:, None] - 2 * q @ feat.T + feat_sq) / D
+        for i, (y, x) in enumerate(zip(r, c)):
+            old = order[y, x]
+            if old >= 0:
+                usage[old] -= 1
+            score = mse[i] + a.penalty * usage
+            near = order[max(y - 1, 0):y + 2, max(x - 1, 0):x + 2].ravel()
+            score[near[(near >= 0) & (near != old)]] = np.inf
+            best = int(score.argmin())
+            if old >= 0 and score[best] + a.hysteresis >= score[old]:
+                best = old
+            order[y, x] = best
+            usage[best] += 1
+        prev[r, c] = q
     canvas = tiles[order].swapaxes(1, 2).reshape(H, W, 3)
-    return a.keep * canvas + (1 - a.keep) * 255 * gray[..., None]
+    return (1 - a.blend) * canvas + a.blend * 255 * gray[..., None]
 
 vf = f"fps={a.fps},scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,format=gray"
 limit = ["-t", str(a.seconds)] if a.seconds else []
