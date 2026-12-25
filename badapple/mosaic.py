@@ -33,7 +33,10 @@ LEVELS = 4                             # 칸 너비 640 -> 320 -> 160 -> 80
 images, signs = [], np.empty((0, 16 * 9 * 3), np.float32)
 for f in sorted(pathlib.Path(a.frames).glob("*.jpg")):
     img = cv2.imread(str(f))
-    if img is None or np.percentile(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), 97) < 40:
+    if img is None:
+        continue
+    lum = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    if (lum < 35).mean() > 0.85 or (lum > 220).mean() > 0.85:   # 거의 다 검거나 거의 다 흰 사진은 뺀다
         continue
     if img.shape[1] > 640:             # 가장 큰 칸이 640x360 이라 메모리를 아낀다
         img = cv2.resize(img, (640, round(img.shape[0] * 640 / img.shape[1])), interpolation=cv2.INTER_AREA)
