@@ -119,5 +119,6 @@ for vid in videos:
                if f.get("height") == want and f.get("protocol") == "https" and f.get("vcodec") != "none")
     with cf.ThreadPoolExecutor(6) as pool:
         list(pool.map(lambda t: C.grab(url, t, C.OUT / f"{vid}_t{int(t):06d}.jpg"), times))
-    print(f"{vid}: {len(times)}장 받음", flush=True)
+    got = sum((C.OUT / f"{vid}_t{int(t):06d}.jpg").exists() for t in times)
+    print(f"{vid}: {got}/{len(times)}장 받음", flush=True)
 print("전체", len(list(C.OUT.glob("*.jpg"))), "장")
