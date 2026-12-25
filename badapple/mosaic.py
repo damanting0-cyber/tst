@@ -4,7 +4,7 @@ python mosaic.py badapple.mp4 faces out.mp4
 
 한 화면의 사진은 128장 미만이고 서로 다릅니다.
 """
-import argparse, functools, heapq, pathlib, subprocess
+import argparse, functools, heapq, json, pathlib, subprocess
 import cv2
 import numpy as np
 from scipy.optimize import linear_sum_assignment
@@ -28,14 +28,17 @@ SW, SH, S = 360, 270, 4                # 계산은 1/4 크기에서 한다
 MIN_SIDE, MAX_AREA = 10, SW * SH / 16
 ASPECTS = np.array([0.8, 1.0, 1.33, 1.78, 2.35, 3.0])
 
-def crop(img, aspect):
+def crop(img, aspect, center=(0.5, 0.5)):
     h, w = img.shape[:2]
     cw, ch = min(w, round(h * aspect)), min(h, round(w / aspect))
-    x, y = (w - cw) // 2, (h - ch) // 2
+    x = min(max(round(center[0] * w - cw / 2), 0), w - cw)
+    y = min(max(round(center[1] * h - ch / 2), 0), h - ch)
     return img[y:y + ch, x:x + cw]
 
 # 후보: 완전히 검은 사진과 거의 똑같은 사진은 뺀다
-images, signs = [], np.empty((0, 16 * 9 * 3), np.float32)
+index = pathlib.Path(a.frames) / "faces.json"
+face_at = json.loads(index.read_text()) if index.exists() else {}
+images, centers, signs = [], [], np.empty((0, 16 * 9 * 3), np.float32)
 for f in sorted(pathlib.Path(a.frames).glob("*.jpg")):
     img = cv2.imread(str(f))
     if img is None or np.percentile(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), 97) < 40:
@@ -43,6 +46,7 @@ for f in sorted(pathlib.Path(a.frames).glob("*.jpg")):
     sign = cv2.resize(img, (16, 9), interpolation=cv2.INTER_AREA).astype(np.float32).ravel()
     if not images or np.abs(signs - sign).mean(1).min() > 10:
         images.append(img)
+        centers.append(face_at.get(f.name, (0.5, 0.5)))
         signs = np.vstack([signs, sign])
 if len(images) < a.tiles:
     p.error(f"서로 다른 캡처가 {a.tiles}장 이상 필요합니다 (지금 {len(images)}장)")
@@ -50,12 +54,12 @@ if len(images) < a.tiles:
 def small(img):
     return cv2.resize(img, (8, 8), interpolation=cv2.INTER_AREA).astype(np.float32).ravel() / 255
 
-feat = np.stack([[small(cv2.cvtColor(crop(i, r), cv2.COLOR_BGR2GRAY)) for i in images] for r in ASPECTS])
+feat = np.stack([[small(cv2.cvtColor(crop(i, r, c), cv2.COLOR_BGR2GRAY)) for i, c in zip(images, centers)] for r in ASPECTS])
 feat_sq = (feat ** 2).sum(2)
 
 @functools.lru_cache(maxsize=6000)
 def tile(k, w, h):
-    return cv2.resize(crop(images[k], w / h), (w, h), interpolation=cv2.INTER_AREA)
+    return cv2.resize(crop(images[k], w / h, centers[k]), (w, h), interpolation=cv2.INTER_AREA)
 
 # 배치: 명암 경계가 가장 잘 갈라지는 위치에서 화면을 둘로 나누기를 반복한다
 def best_split(ii, sq, box, old):
