@@ -2,6 +2,7 @@
 
     pip install yt-dlp pillow numpy     # ffmpeg 도 필요
     python fetch.py frames
+    python extract.py --count 12          # (본인 PC) 영상당 더 많이 캡처
     python mosaic.py badapple.mp4 frames out.mp4 --seconds 10   # 미리보기
     python mosaic.py badapple.mp4 frames out.mp4
 
