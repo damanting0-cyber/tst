@@ -7,7 +7,7 @@ pub struct Tuning {
     pub gyro: bool,
     pub speed: u8,
     pub steady: u8,
-    pub invert: (bool, bool),
+    pub invert_x: bool,
     pub accel: bool,
 }
 
@@ -16,7 +16,7 @@ impl Tuning {
         (0.8 + self.steady as f32 * 0.9).to_radians()
     }
     fn sign(&self, v: (f32, f32)) -> (f32, f32) {
-        (if self.invert.0 { -v.0 } else { v.0 }, if self.invert.1 { -v.1 } else { v.1 })
+        (if self.invert_x { -v.0 } else { v.0 }, v.1)
     }
 }
 
@@ -58,6 +58,12 @@ impl Motion {
     /// 지금 자세를 새 기준으로. 손이 잠깐 멈춘 순간을 골라 잡는다.
     pub fn recenter(&mut self) {
         *self = Motion { up: self.up, ang: self.ang, last: self.last, ..Default::default() };
+    }
+    /// 기다리지 않고 바로 지금 자세를 기준으로
+    pub fn recenter_now(&mut self) {
+        let known = self.up.is_some();
+        self.recenter();
+        self.neutral = known.then_some(self.ang);
     }
     /// 버튼을 누르는 동안은 누른 순간의 자세가 기준 → 홀드 중 포인터가 흐르지 않는다.
     pub fn hold(&mut self, on: bool) {
@@ -174,7 +180,7 @@ impl Motion {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const T: Tuning = Tuning { gyro: false, speed: 5, steady: 3, invert: (false, false), accel: true };
+    const T: Tuning = Tuning { gyro: false, speed: 5, steady: 3, invert_x: false, accel: true };
 
     /// 앞뒤 pitch, 좌우 roll(오른쪽이 내려가면 +) 자세의 센서값
     fn g(pitch: f32, roll: f32) -> [f32; 3] {
@@ -212,6 +218,19 @@ mod tests {
         // 화면 오른쪽이 내려감 → 화면좌표 x가 음수 → 기기 y가 양수
         feed(&mut m, [0.0, 2.0, 9.6], 1, t, 300.0);
         assert!(m.vel.0 > 50.0 && m.vel.1.abs() < 5.0, "{:?}", m.vel);
+    }
+    #[test]
+    fn recenter_now_takes_effect_at_once() {
+        let mut m = Motion::default();
+        let t = feed(&mut m, g(40.0, 0.0), 0, 0.0, 400.0);
+        let t = feed(&mut m, g(40.0, 12.0), 0, t, 300.0);
+        m.recenter_now();
+        assert!(!m.moving());
+        // 바로 다음 샘플부터 새 기준으로 움직인다
+        let t = feed(&mut m, g(40.0, 12.0), 0, t, 20.0);
+        assert!(!m.moving(), "{:?}", m.vel);
+        feed(&mut m, g(40.0, 0.0), 0, t, 100.0);
+        assert!(m.vel.0 < -50.0, "{:?}", m.vel);
     }
     #[test]
     fn hold_freezes_then_restores() {

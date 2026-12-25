@@ -57,8 +57,6 @@ pub struct View<'a> {
     pub practice: Practice,
     pub update: &'a Update,
     pub ball: Ball,
-    /// 마지막 톡의 세기(1 이상이면 클릭)
-    pub knock: f32,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -247,24 +245,6 @@ impl Pen<'_> {
             self.l.text(o, c.cx(), c.cy(), 14.5, if sel { INK } else { DIM }, Align::Center, sel, c.w - 10.0);
         }
     }
-    /// 톡의 세기 막대. 세로선을 넘으면 클릭
-    fn meter(&mut self) {
-        let r = self.card(74.0);
-        let v = self.v.knock;
-        self.l.text("방금 친 세기", r.x + 16.0, r.y + 24.0, 14.5, TEXT, Align::Left, false, r.w - 130.0);
-        let (word, c) = match v {
-            v if v <= 0.0 => ("톡 쳐 보세요", DIM),
-            v if v < 1.0 => ("조금 약해요", DIM),
-            _ => ("클릭!", self.accent),
-        };
-        self.l.text(word, r.x + r.w - 16.0, r.y + 24.0, 14.0, c, Align::Right, true, 110.0);
-        let t = Rect::new(r.x + 16.0, r.y + 46.0, r.w - 32.0, 12.0);
-        self.l.rect(t, 6.0, BG, 0.0);
-        if v > 0.0 {
-            self.l.rect(Rect::new(t.x, t.y, (t.w * v / 3.0).clamp(12.0, t.w), t.h), 6.0, c, 0.0);
-        }
-        self.l.rect(Rect::new(t.x + t.w / 3.0 - 1.0, t.y - 4.0, 2.0, t.h + 8.0), 1.0, TEXT, 0.0);
-    }
     fn colors(&mut self) {
         let r = self.card(64.0);
         self.l.text("색", r.x + 16.0, r.cy(), 16.0, TEXT, Align::Left, false, 40.0);
@@ -348,18 +328,13 @@ impl Pen<'_> {
         self.wide(text, Msg::Update, false);
     }
     fn guide(&mut self) {
-        let mut rows = vec![
+        let rows = [
             ("볼륨 위", "클릭, 누르고 있으면 홀드"),
             ("위 누른 채", "기울이면 끌기·스크롤"),
             ("볼륨 아래", "메뉴 열기·닫기"),
             ("아래 길게", "기준 잡고 가운데로"),
             ("위+아래 꾹", "정지·다시 작동"),
         ];
-        match self.v.set.get(Key::Knock) {
-            1 => rows.extend([("폰을 톡", "클릭"), ("톡톡", "누른 채 유지, 톡 하면 놓기")]),
-            2 => rows.extend([("폰을 톡톡", "클릭"), ("톡톡톡", "누른 채 유지, 톡 하면 놓기")]),
-            _ => {}
-        }
         let r = self.card(rows.len() as f32 * 30.0 + 20.0);
         for (i, (k, d)) in rows.iter().enumerate() {
             let y = r.y + 25.0 + i as f32 * 30.0;
@@ -461,18 +436,12 @@ impl Ui {
                 p.update_row();
             }
             (_, 1) => {
-                p.segments("폰을 쳐서 클릭", Key::Knock, &["끔", "톡", "톡톡"]);
-                if v.set.on(Key::Knock) {
-                    p.stepper("톡 감도", Key::KnockSense);
-                    p.meter();
-                }
                 p.stepper("속도", Key::Speed);
                 p.stepper("떨림 방지", Key::Steady);
                 p.segments("움직이는 방식", Key::Mode, &["기울인 쪽으로 구르기", "돌린 만큼 이동"]);
                 p.segments("멈추면 자동 클릭", Key::Dwell, &["끔", "0.8초", "1.2초", "1.8초"]);
                 p.toggle("구슬처럼 점점 빠르게", Key::Accel);
                 p.toggle("좌우 반대로", Key::InvertX);
-                p.toggle("위아래 반대로", Key::InvertY);
             }
             (_, 2) => {
                 p.marble();
@@ -484,7 +453,7 @@ impl Ui {
             }
             _ => {
                 let pr = v.practice;
-                let text = if v.active { "포인터로 원을 눌러 보세요" } else if v.set.on(Key::Knock) { "원에 맞추고 볼륨 위 또는 톡" } else { "기울여서 원에 맞추고 볼륨 위" };
+                let text = if v.active { "포인터로 원을 눌러 보세요" } else { "기울여서 원에 맞추고 볼륨 위" };
                 p.l.text(text, p.x + 6.0, p.y + 14.0, 14.0, TEXT, Align::Left, false, p.w - 80.0);
                 p.l.text(&format!("{}번", pr.hits), p.x + p.w - 6.0, p.y + 14.0, 16.0, p.accent, Align::Right, true, 60.0);
                 let h = (self.h - self.inset[3] - top - 34.0 - 82.0).max(140.0);
@@ -632,12 +601,11 @@ pub fn cursor(l: &mut List, c: (f32, f32), s: &Settings, down: bool, scroll: boo
 mod tests {
     use super::*;
     fn view(set: &Settings) -> View<'_> {
-        View { set, connected: false, active: false, open: true, paused: false, practice: Practice::default(), update: &Update::Latest, ball: Ball::new(false), knock: 0.5 }
+        View { set, connected: false, active: false, open: true, paused: false, practice: Practice::default(), update: &Update::Latest, ball: Ball::new(false) }
     }
     #[test]
     fn every_control_fits_small_and_large_screens() {
-        let mut s = Settings::load(None);
-        s.set(Key::Knock, 2);
+        let s = Settings::load(None);
         // 플립 커버 / 폴드 커버 / 폴드 안쪽
         for (w, h) in [(280.0, 260.0), (344.0, 360.0), (384.0, 900.0), (720.0, 850.0)] {
             for tab in 0..4 {

@@ -6,7 +6,7 @@
 #   ABIS                기본 arm64-v8a. 에뮬레이터는 "arm64-v8a x86_64"
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION=${VERSION:-1.4.0} CODE=${CODE:-5}
+VERSION=${VERSION:-1.5.0} CODE=${CODE:-6}
 OUT=$PWD/build BT=$ANDROID_HOME/build-tools/36.0.0 JAR=$ANDROID_HOME/platforms/android-36/android.jar
 CLANG=$(echo "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin)
 rm -rf "$OUT"; mkdir -p "$OUT/classes" "$OUT/gen" "$OUT/apk"
