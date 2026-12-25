@@ -98,3 +98,12 @@ https://damanting0-cyber.github.io/tst/ddaeng/
 끄투 공개 단어 DB(약 34만 8천 단어) 기반 1:1 끝말잇기. 두음법칙 허용, 한방 단어 금지, 한 턴 12초, 먼저 3점.
 
 https://damanting0-cyber.github.io/tst/wordchain/
+
+## 내 핑 · 인터넷 속도 (웹앱)
+
+들어가면 브롤스타즈 예상 핑과 다운로드·업로드 속도를 바로 재 주는 페이지입니다.
+
+https://damanting0-cyber.github.io/tst/ping/
+
+- 핑은 게임 서버에 직접 잰 값이 아니라, 아시아 AWS 리전(서울·도쿄·홍콩·싱가포르·뭄바이)까지의 왕복 시간으로 추정합니다.
+- 속도는 Cloudflare 측정 서버(`speed.cloudflare.com`)를 쓰며, 한 번에 데이터를 최대 약 80MB 씁니다.

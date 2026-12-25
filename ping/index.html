@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12163a">
+<title>내 핑 · 인터넷 속도</title>
+<style>
+  :root { --bg:#12163a; --card:#1d2356; --line:#323a7d; --text:#f4f5ff; --sub:#a9afdd; --accent:#ffc425; --good:#4ade80; --mid:#ffc425; --bad:#ff6b6b; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif; padding:24px 16px calc(32px + env(safe-area-inset-bottom)); }
+  main { max-width:460px; margin:0 auto; display:grid; gap:14px; }
+  h1 { font-size:20px; }
+  h2 { font-size:14px; color:var(--sub); font-weight:600; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px; }
+  .big { font-size:64px; font-weight:800; line-height:1.15; font-variant-numeric:tabular-nums; }
+  .big small, .speed small { font-size:16px; font-weight:600; color:var(--sub); margin-left:6px; }
+  .speeds { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .speed { font-size:34px; font-weight:800; margin-top:4px; font-variant-numeric:tabular-nums; }
+  .note { font-size:12px; color:var(--sub); line-height:1.6; }
+  .good { color:var(--good); } .mid { color:var(--mid); } .bad { color:var(--bad); }
+  ul { list-style:none; margin-top:12px; }
+  li button { width:100%; display:flex; justify-content:space-between; background:none; border:1px solid transparent; border-radius:10px; color:var(--text); font:inherit; font-size:15px; padding:10px; cursor:pointer; }
+  li button[aria-pressed="true"] { border-color:var(--accent); }
+  #again { border:0; border-radius:14px; padding:15px; font:inherit; font-weight:800; background:var(--accent); color:#1a1500; cursor:pointer; }
+  #again:disabled { opacity:.5; cursor:default; }
+  #status { text-align:center; min-height:1.6em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>내 핑 · 인터넷 속도</h1>
+
+  <section class="card">
+    <h2>브롤스타즈 예상 핑 · <span id="regionName">측정 중</span></h2>
+    <div class="big"><span id="ping">–</span><small>ms</small></div>
+    <div id="verdict" class="note">&nbsp;</div>
+    <ul id="regions"></ul>
+  </section>
+
+  <div class="speeds">
+    <section class="card">
+      <h2>다운로드</h2>
+      <div class="speed"><span id="down">–</span><small>Mbps</small></div>
+    </section>
+    <section class="card">
+      <h2>업로드</h2>
+      <div class="speed"><span id="up">–</span><small>Mbps</small></div>
+    </section>
+  </div>
+
+  <p id="status" class="note" role="status"></p>
+  <button id="again">속도 다시 재기</button>
+
+  <p class="note">
+    핑은 게임 서버에 직접 잰 값이 아니에요. 브라우저에서는 그럴 수 없어서, 아시아의 AWS 서버까지 왕복한 시간으로 추정합니다. 게임 안의 실제 핑과 다를 수 있어요.<br>
+    속도 측정은 Cloudflare 서버를 사용하며 한 번에 데이터를 최대 약 80MB 씁니다. 모바일 데이터라면 주의하세요.
+  </p>
+</main>
+
+<script>
+(() => {
+  const REGIONS = [
+    ['ap-northeast-2', '서울'],
+    ['ap-northeast-1', '도쿄'],
+    ['ap-east-1', '홍콩'],
+    ['ap-southeast-1', '싱가포르'],
+    ['ap-south-1', '뭄바이'],
+  ];
+  const CF = 'https://speed.cloudflare.com/';
+  const $ = id => document.getElementById(id);
+  const results = {};          // 리전별 최근 측정값
+  let picked = null;           // 직접 고른 리전 (없으면 가장 빠른 곳)
+  let busy = false;            // 속도 측정 중에는 핑을 재지 않음 (값이 부풀려짐)
+
+  try { picked = localStorage.getItem('pingRegion'); } catch {}
+  if (!REGIONS.some(([id]) => id === picked)) picked = null;
+
+  const grade = ms => ms < 60 ? ['good', '아주 좋아요'] : ms < 110 ? ['mid', '할 만해요'] : ['bad', '렉이 느껴질 수 있어요'];
+
+  async function timeOne(url) {
+    const t = performance.now();
+    await fetch(url + '?t=' + Math.random(), { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(4000) });
+    return performance.now() - t;
+  }
+
+  async function measureRegion(id) {
+    const url = `https://dynamodb.${id}.amazonaws.com/ping`;
+    try {
+      await timeOne(url);      // 첫 요청은 연결 준비 시간이 섞여서 버림
+      const s = [];
+      for (let i = 0; i < 5; i++) s.push(await timeOne(url));
+      const jitter = s.slice(1).reduce((a, v, i) => a + Math.abs(v - s[i]), 0) / (s.length - 1);
+      s.sort((a, b) => a - b);
+      results[id] = { ms: Math.round(s[2]), jitter: Math.round(jitter) };
+    } catch {
+      results[id] = null;
+    }
+    render();
+  }
+
+  function render() {
+    const ok = REGIONS.filter(([id]) => results[id]);
+    const best = ok.slice().sort((a, b) => results[a[0]].ms - results[b[0]].ms)[0];
+    const shown = picked || (best && best[0]);
+    const r = results[shown];
+
+    $('regionName').textContent = shown ? REGIONS.find(([id]) => id === shown)[1] : '측정 중';
+    $('ping').textContent = r ? r.ms : '–';
+    $('ping').className = r ? grade(r.ms)[0] : '';
+    $('verdict').textContent = r ? `${grade(r.ms)[1]} · 흔들림(지터) ${r.jitter}ms`
+      : shown && shown in results ? '측정하지 못했어요. 인터넷 연결을 확인하세요.' : '\u00a0';
+
+    for (const [id] of REGIONS) {
+      const btn = document.querySelector(`[data-id="${id}"]`);
+      const v = results[id];
+      btn.setAttribute('aria-pressed', String(id === shown));
+      btn.lastChild.textContent = v ? v.ms + ' ms' : id in results ? '실패' : '…';
+      btn.lastChild.className = v ? grade(v.ms)[0] : '';
+    }
+  }
+
+  for (const [id, name] of REGIONS) {
+    const li = document.createElement('li');
+    li.innerHTML = `<button type="button" data-id="${id}"><span>${name}</span><span>…</span></button>`;
+    li.firstChild.onclick = () => {
+      picked = id;
+      try { localStorage.setItem('pingRegion', id); } catch {}
+      render();
+    };
+    $('regions').append(li);
+  }
+
+  const measurePings = async () => { for (const [id] of REGIONS) await measureRegion(id); };
+  const mbps = (bytes, ms) => bytes * 8 / ms / 1000;
+  const fmt = v => v >= 100 ? Math.round(v) : v.toFixed(1);
+
+  // 여러 연결로 동시에 주고받으며, 시간 또는 데이터 한도에서 멈춤
+  async function transfer(el, { streams, limit, duration, run }) {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), duration);
+    const start = performance.now();
+    let total = 0, last = start, asked = 0, failed = null;
+    const add = n => {
+      total += n;
+      last = performance.now();
+      if (last - start > 200) el.textContent = fmt(mbps(total, last - start));
+    };
+    const reserve = n => { if (asked + n > limit) return false; asked += n; return true; };
+    await Promise.all(Array.from({ length: streams }, async () => {
+      try {
+        while (!stop.signal.aborted && await run(stop.signal, add, reserve));
+      } catch (e) {
+        if (!stop.signal.aborted) failed = e;
+      }
+    }));
+    clearTimeout(timer);
+    if (!total) { el.textContent = '–'; throw failed || new Error('no data'); }
+    el.textContent = fmt(mbps(total, last - start));
+  }
+
+  const download = () => transfer($('down'), {
+    streams: 4, limit: 60e6, duration: 8000,
+    async run(signal, add, reserve) {
+      if (!reserve(5e6)) return false;
+      const res = await fetch(CF + '__down?bytes=5000000', { cache: 'no-store', signal });
+      if (!res.ok) throw new Error(res.status);
+      const reader = res.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return true;
+        add(value.length);
+      }
+    },
+  });
+
+  const upload = () => {
+    const body = new Blob([new Uint8Array(500000)]);
+    return transfer($('up'), {
+      streams: 3, limit: 20e6, duration: 8000,
+      async run(signal, add, reserve) {
+        if (!reserve(body.size)) return false;
+        const res = await fetch(CF + '__up', { method: 'POST', body, signal });
+        if (!res.ok) throw new Error(res.status);
+        add(body.size);
+        return true;
+      },
+    });
+  };
+
+  async function runAll() {
+    busy = true;
+    $('again').disabled = true;
+    $('down').textContent = $('up').textContent = '–';
+    try {
+      $('status').textContent = '핑 재는 중…';
+      await measurePings();
+      $('status').textContent = '다운로드 속도 재는 중…';
+      await download();
+      $('status').textContent = '업로드 속도 재는 중…';
+      await upload();
+      $('status').textContent = '측정 완료 · 핑은 계속 갱신돼요';
+    } catch {
+      $('status').textContent = '속도를 재지 못했어요. 잠시 후 다시 눌러 주세요.';
+    }
+    busy = false;
+    $('again').disabled = false;
+  }
+
+  async function keepPinging() {
+    if (!busy && !document.hidden) {
+      busy = true;
+      $('again').disabled = true;
+      await measurePings();
+      busy = false;
+      $('again').disabled = false;
+    }
+    setTimeout(keepPinging, 3000);
+  }
+
+  $('again').onclick = runAll;
+  runAll().then(() => setTimeout(keepPinging, 3000));
+})();
+</script>
+</body>
+</html>
