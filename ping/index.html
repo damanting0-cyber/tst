@@ -13,6 +13,8 @@
   h1 { font-size:20px; }
   h2 { font-size:14px; color:var(--sub); font-weight:600; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px; }
+  .pingcard { position:relative; overflow:hidden; }
+  #gauge { position:absolute; top:0; left:0; height:4px; width:0; background:var(--accent); border-radius:0 4px 4px 0; }
   .big { font-size:64px; font-weight:800; line-height:1.15; font-variant-numeric:tabular-nums; }
   .big small, .speed small { font-size:16px; font-weight:600; color:var(--sub); margin-left:6px; }
   .speeds { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
@@ -31,7 +33,8 @@
 <main>
   <h1>내 핑 · 인터넷 속도</h1>
 
-  <section class="card">
+  <section class="card pingcard">
+    <div id="gauge" aria-hidden="true"></div>
     <h2>브롤스타즈 예상 핑 · <span id="regionName">측정 중</span></h2>
     <div class="big"><span id="ping">–</span><small>ms</small></div>
     <div id="verdict" class="note">&nbsp;</div>
@@ -72,7 +75,8 @@
   const $ = id => document.getElementById(id);
   const results = {};          // 리전별 최근 측정값
   let picked = null;           // 직접 고른 리전 (없으면 가장 빠른 곳)
-  let busy = false;            // 속도 측정 중에는 핑을 재지 않음 (값이 부풀려짐)
+  const WAIT = 3000;           // 다음 핑 갱신까지 쉬는 시간
+  let timer;
 
   try { picked = localStorage.getItem('pingRegion'); } catch {}
   if (!REGIONS.some(([id]) => id === picked)) picked = null;
@@ -192,9 +196,36 @@
     });
   };
 
-  async function runAll() {
-    busy = true;
+  // 카드 위쪽 선: 쉬는 동안 차오르고, 다 차면 갱신 시작. 재는 동안은 깜빡임
+  function gauge(waiting) {
+    const el = $('gauge');
+    el.getAnimations().forEach(a => a.cancel());
+    if (waiting) el.animate([{ width: '0%' }, { width: '100%' }], { duration: WAIT, fill: 'forwards' });
+    else el.animate([{ width: '100%', opacity: 1 }, { width: '100%', opacity: .25 }], { duration: 500, iterations: Infinity, direction: 'alternate' });
+  }
+
+  // 속도 측정 중에는 핑 타이머를 멈춤 (핑이 부풀려짐)
+  function begin() {
+    clearTimeout(timer);
     $('again').disabled = true;
+    gauge(false);
+  }
+
+  function schedule() {
+    $('again').disabled = false;
+    gauge(true);
+    timer = setTimeout(refreshPing, WAIT);
+  }
+
+  async function refreshPing() {
+    if (document.hidden) return schedule();
+    begin();
+    await measurePings();
+    schedule();
+  }
+
+  async function runAll() {
+    begin();
     $('down').textContent = $('up').textContent = '–';
     try {
       $('status').textContent = '핑 재는 중…';
@@ -207,23 +238,11 @@
     } catch {
       $('status').textContent = '속도를 재지 못했어요. 잠시 후 다시 눌러 주세요.';
     }
-    busy = false;
-    $('again').disabled = false;
-  }
-
-  async function keepPinging() {
-    if (!busy && !document.hidden) {
-      busy = true;
-      $('again').disabled = true;
-      await measurePings();
-      busy = false;
-      $('again').disabled = false;
-    }
-    setTimeout(keepPinging, 3000);
+    schedule();
   }
 
   $('again').onclick = runAll;
-  runAll().then(() => setTimeout(keepPinging, 3000));
+  runAll();
 })();
 </script>
 </body>
