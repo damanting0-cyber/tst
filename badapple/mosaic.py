@@ -12,7 +12,7 @@ p.add_argument("frames")
 p.add_argument("output")
 p.add_argument("--cols", type=int, default=30, choices=[15, 18, 30, 45, 90], help="가로 칸 수 (클수록 윤곽이 선명, 캡처는 작아짐)")
 p.add_argument("--fps", type=int, default=30)
-p.add_argument("--keep", type=float, default=0.35, help="원래 장면을 남기는 비율. 높이면 캡처가 잘 보이고 낮추면 윤곽이 또렷함")
+p.add_argument("--keep", type=float, default=0.6, help="원래 장면을 남기는 비율. 높이면 캡처가 잘 보이고 낮추면 윤곽이 또렷함")
 p.add_argument("--seconds", type=float, help="앞부분만 만들어 보기")
 a = p.parse_args()
 
@@ -40,7 +40,7 @@ pools = {}
 
 def pool(code):
     if code not in pools:
-        size = len(tiles) // 3 if code in (0, 4095) else 12   # 단색 칸은 많으므로 후보를 넓게
+        size = len(tiles) // 8 if code in (0, 4095) else 12   # 단색 칸: 가장 어두운/밝은 캡처 1/8
         pattern = (code & bits) > 0
         pools[code] = np.argsort(((feat - pattern) ** 2).sum(1))[:max(size, 1)]
     return pools[code]
