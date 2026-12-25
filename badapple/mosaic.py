@@ -2,9 +2,9 @@
 
 python mosaic.py badapple.mp4 faces out.mp4
 
-한 화면의 사진은 128장 미만이고 서로 다릅니다.
+한 화면의 사진은 128장 미만이고 서로 다릅니다. 캡처는 자르지 않고 16:9 그대로 씁니다.
 """
-import argparse, functools, heapq, json, pathlib, subprocess
+import argparse, functools, heapq, pathlib, subprocess
 import cv2
 import numpy as np
 from scipy.optimize import linear_sum_assignment
@@ -23,22 +23,12 @@ a = p.parse_args()
 if not 12 <= a.tiles <= 127:
     p.error("--tiles 는 12~127 이어야 합니다")
 
-W, H = 1440, 1080                      # 출력 크기 (원본과 같은 4:3)
-SW, SH, S = 360, 270, 4                # 계산은 1/4 크기에서 한다
-MIN_SIDE, MAX_AREA = 10, SW * SH / 16
-ASPECTS = np.array([0.8, 1.0, 1.33, 1.78, 2.35, 3.0])
-
-def crop(img, aspect, center=(0.5, 0.5)):
-    h, w = img.shape[:2]
-    cw, ch = min(w, round(h * aspect)), min(h, round(w / aspect))
-    x = min(max(round(center[0] * w - cw / 2), 0), w - cw)
-    y = min(max(round(center[1] * h - ch / 2), 0), h - ch)
-    return img[y:y + ch, x:x + cw]
+W, H = 1920, 1440                      # 출력 크기 (4:3). 16:9 칸이 정수로 나누어떨어진다
+SW, SH, S = 480, 360, 4                # 배치 계산은 1/4 크기에서 한다
+LEVELS = 4                             # 칸 너비 640 -> 320 -> 160 -> 80
 
 # 후보: 완전히 검은 사진과 거의 똑같은 사진은 뺀다
-index = pathlib.Path(a.frames) / "faces.json"
-face_at = json.loads(index.read_text()) if index.exists() else {}
-images, centers, signs = [], [], np.empty((0, 16 * 9 * 3), np.float32)
+images, signs = [], np.empty((0, 16 * 9 * 3), np.float32)
 for f in sorted(pathlib.Path(a.frames).glob("*.jpg")):
     img = cv2.imread(str(f))
     if img is None or np.percentile(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), 97) < 40:
@@ -46,7 +36,6 @@ for f in sorted(pathlib.Path(a.frames).glob("*.jpg")):
     sign = cv2.resize(img, (16, 9), interpolation=cv2.INTER_AREA).astype(np.float32).ravel()
     if not images or np.abs(signs - sign).mean(1).min() > 10:
         images.append(img)
-        centers.append(face_at.get(f.name, (0.5, 0.5)))
         signs = np.vstack([signs, sign])
 if len(images) < a.tiles:
     p.error(f"서로 다른 캡처가 {a.tiles}장 이상 필요합니다 (지금 {len(images)}장)")
@@ -54,100 +43,68 @@ if len(images) < a.tiles:
 def small(img):
     return cv2.resize(img, (8, 8), interpolation=cv2.INTER_AREA).astype(np.float32).ravel() / 255
 
-feat = np.stack([[small(cv2.cvtColor(crop(i, r, c), cv2.COLOR_BGR2GRAY)) for i, c in zip(images, centers)] for r in ASPECTS])
-feat_sq = (feat ** 2).sum(2)
+feat = np.stack([small(cv2.cvtColor(i, cv2.COLOR_BGR2GRAY)) for i in images])
+feat_sq = (feat ** 2).sum(1)
 
 @functools.lru_cache(maxsize=6000)
-def tile(k, w, h):
-    return cv2.resize(crop(images[k], w / h, centers[k]), (w, h), interpolation=cv2.INTER_AREA)
+def tile(k, w, h):                     # 원본 16:9 를 그대로 크기만 바꾼다
+    return cv2.resize(images[k], (w, h), interpolation=cv2.INTER_AREA if w < images[k].shape[1] else cv2.INTER_CUBIC)
 
-# 배치: 명암 경계가 가장 잘 갈라지는 위치에서 화면을 둘로 나누기를 반복한다
-def best_split(ii, sq, box, old):
-    x0, y0, x1, y1 = box
-    w, h = x1 - x0, y1 - y0
-    area = w * h
-    total = ii[y1, x1] - ii[y0, x1] - ii[y1, x0] + ii[y0, x0]
-    total2 = sq[y1, x1] - sq[y0, x1] - sq[y1, x0] + sq[y0, x0]
-    sse = total2 - total * total / area
-    found = []
-    for axis, length, other in ((0, w, h), (1, h, w)):
-        cut = np.arange(MIN_SIDE, length - MIN_SIDE + 1, 2)
-        first, second = (cut, length - cut)
-        asp = [(s / other if axis == 0 else other / s) for s in (first, second)]
-        ok = (asp[0] >= 0.75) & (asp[0] <= 3.2) & (asp[1] >= 0.75) & (asp[1] <= 3.2)
-        cut = cut[ok]
-        if not len(cut):
-            continue
-        if axis == 0:
-            part = ii[y1, x0 + cut] - ii[y0, x0 + cut] - ii[y1, x0] + ii[y0, x0]
-            part2 = sq[y1, x0 + cut] - sq[y0, x0 + cut] - sq[y1, x0] + sq[y0, x0]
-        else:
-            part = ii[y0 + cut, x1] - ii[y0, x1] - ii[y0 + cut, x0] + ii[y0, x0]
-            part2 = sq[y0 + cut, x1] - sq[y0, x1] - sq[y0 + cut, x0] + sq[y0, x0]
-        n1 = cut * other
-        gain = sse - (part2 - part ** 2 / n1) - (total2 - part2 - (total - part) ** 2 / (area - n1))
-        gain -= np.abs(cut - length / 2) * 1e-6            # 단색이면 가운데를 자른다
-        i = int(gain.argmax())
-        found.append((float(gain[i]), axis, int(cut[i])))
-        if old and old[0] == axis and old[1] in cut:
-            kept = float(gain[np.searchsorted(cut, old[1])])
-            found.append((kept * 1.15 + 1e-3, axis, old[1]))  # 직전 위치를 우대해 덜 흔들리게
-    if not found:
-        return None
-    gain, axis, cut = max(found)
-    if area > MAX_AREA:
-        gain += area                                       # 너무 큰 칸은 먼저 나눈다
-    return gain, axis, cut
+def box(key):
+    """(단계, 가로 번호, 세로 번호) -> 출력 좌표"""
+    level, x, y = key
+    w, h = 640 >> level, 360 >> level
+    return x * w, y * h, (x + 1) * w, (y + 1) * h
 
-splits = {}
+was_split = set()
 
 def layout(g):
-    global splits
-    ii, sq = cv2.integral2(g, sdepth=cv2.CV_64F, sqdepth=cv2.CV_64F)
-    heap, leaves, used = [], {}, {}
-
-    def push(key, box):
-        s = best_split(ii, sq, box, splits.get(key))
-        if s is None or (s[0] < 0.02 and (box[2] - box[0]) * (box[3] - box[1]) <= MAX_AREA):
-            leaves[key] = box
-        else:
-            heapq.heappush(heap, (-s[0], key, box, s[1], s[2]))
-
-    # 시작 칸: 가로 3, 세로 4
-    for y in range(4):
-        for x in range(3):
-            push(f"{x}{y}", (x * 120, y * SH // 4, (x + 1) * 120, (y + 1) * SH // 4))
-    while heap and len(heap) + len(leaves) < a.tiles:
-        _, key, (x0, y0, x1, y1), axis, cut = heapq.heappop(heap)
-        used[key] = (axis, cut)
-        if axis == 0:
-            push(key + "a", (x0, y0, x0 + cut, y1))
-            push(key + "b", (x0 + cut, y0, x1, y1))
-        else:
-            push(key + "a", (x0, y0, x1, y0 + cut))
-            push(key + "b", (x0, y0 + cut, x1, y1))
-    splits = used
-    leaves.update({key: box for _, key, box, _, _ in heap})
-    return leaves
+    """나눴을 때 명암 오차가 가장 많이 줄어드는 칸부터 16:9 네 칸으로 나눈다."""
+    global was_split
+    def sse(key):
+        x0, y0, x1, y1 = (v // S for v in box(key))
+        part = g[y0:y1, x0:x1]
+        return float(part.var()) * part.size
+    def entry(key):
+        level, x, y = key
+        if level == LEVELS - 1:
+            return (0.0, key, None)
+        children = [(level + 1, 2 * x + i, 2 * y + j) for j in (0, 1) for i in (0, 1)]
+        gain = sse(key) - sum(map(sse, children))
+        gain += 0.02 * (640 >> level) * (level == 0)       # 여유가 있으면 큰 칸부터 나눈다
+        if key in was_split:
+            gain = gain * 1.2 + 0.5                        # 직전 배치를 우대해 덜 흔들리게
+        return (-gain, key, children)
+    heap = [entry((0, x, y)) for y in range(4) for x in range(3)]
+    heapq.heapify(heap)
+    leaves, split = [], set()
+    while heap and len(heap) + len(leaves) + 3 <= a.tiles:
+        gain, key, children = heapq.heappop(heap)
+        if children is None or gain > -0.05:
+            leaves.append(key)
+            continue
+        split.add(key)
+        for child in children:
+            heapq.heappush(heap, entry(child))
+    was_split = split
+    return leaves + [key for _, key, _ in heap]
 
 placed = {}                            # 칸 이름 -> 사진 번호
 
 def compose(gray):
-    """gray: 1440x1080 uint8 -> 같은 크기의 BGR"""
+    """gray: 1920x1440 uint8 -> 같은 크기의 BGR"""
     global placed
     g = cv2.resize(gray, (SW, SH), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
-    leaves = layout(g)
-    keys = list(leaves)
+    keys = layout(g)
     cost = np.empty((len(keys), len(images)))
     patches = []
     for i, key in enumerate(keys):
-        x0, y0, x1, y1 = leaves[key]
+        x0, y0, x1, y1 = (v // S for v in box(key))
         q = small(g[y0:y1, x0:x1] * 255)
-        b = int(np.abs(np.log(ASPECTS / ((x1 - x0) / (y1 - y0)))).argmin())
-        mse = ((q ** 2).sum() - 2 * feat[b] @ q + feat_sq[b]) / 64
+        mse = ((q ** 2).sum() - 2 * feat @ q + feat_sq) / 64
         if a.tone:                     # 밝기 보정을 쓰면 평균 차이는 나중에 메워지므로 덜 본다
-            mse -= a.tone * (feat[b].mean(1) - q.mean()) ** 2
-        weight = (x1 - x0) * (y1 - y0) / MAX_AREA
+            mse -= a.tone * (feat.mean(1) - q.mean()) ** 2
+        weight = 0.25 ** key[0]        # 칸 넓이
         cost[i] = mse * weight
         if key in placed:
             cost[i, placed[key]] -= a.hysteresis * weight
@@ -156,7 +113,7 @@ def compose(gray):
     placed = {keys[r]: int(c) for r, c in zip(rows, cols)}
     out = np.empty((H, W, 3), np.uint8)
     for r, c in zip(rows, cols):
-        x0, y0, x1, y1 = (v * S for v in leaves[keys[r]])
+        x0, y0, x1, y1 = box(keys[r])
         piece = tile(int(c), x1 - x0, y1 - y0)
         if a.tone:
             shift = a.tone * (patches[r].mean() * 255 - cv2.mean(cv2.cvtColor(piece, cv2.COLOR_BGR2GRAY))[0])
