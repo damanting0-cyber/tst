@@ -132,7 +132,7 @@
     $('regions').append(li);
   }
 
-  const measurePings = async () => { for (const [id] of REGIONS) await measureRegion(id); };
+  const measurePings = () => Promise.all(REGIONS.map(([id]) => measureRegion(id)));
   const mbps = (bytes, ms) => bytes * 8 / ms / 1000;
   const fmt = v => v >= 100 ? Math.round(v) : v.toFixed(1);
 
@@ -141,11 +141,14 @@
     const stop = new AbortController();
     const timer = setTimeout(() => stop.abort(), duration);
     const start = performance.now();
-    let total = 0, last = start, asked = 0, failed = null;
+    let total = 0, last = start, asked = 0, failed = null, base = null;
+    // 처음 0.8초는 속도가 올라가는 구간이라 계산에서 뺌 (그 전에 끝나면 전체로 계산)
+    const speed = () => base && last - base.at > 500 ? mbps(total - base.total, last - base.at) : mbps(total, last - start);
     const add = n => {
       total += n;
       last = performance.now();
-      if (last - start > 200) el.textContent = fmt(mbps(total, last - start));
+      if (!base && last - start >= 800) base = { at: last, total };
+      if (last - start > 200) el.textContent = fmt(speed());
     };
     const reserve = n => { if (asked + n > limit) return false; asked += n; return true; };
     await Promise.all(Array.from({ length: streams }, async () => {
@@ -157,11 +160,11 @@
     }));
     clearTimeout(timer);
     if (!total) { el.textContent = '–'; throw failed || new Error('no data'); }
-    el.textContent = fmt(mbps(total, last - start));
+    el.textContent = fmt(speed());
   }
 
   const download = () => transfer($('down'), {
-    streams: 4, limit: 60e6, duration: 8000,
+    streams: 4, limit: 60e6, duration: 4000,
     async run(signal, add, reserve) {
       if (!reserve(5e6)) return false;
       const res = await fetch(CF + '__down?bytes=5000000', { cache: 'no-store', signal });
@@ -178,7 +181,7 @@
   const upload = () => {
     const body = new Blob([new Uint8Array(500000)]);
     return transfer($('up'), {
-      streams: 3, limit: 20e6, duration: 8000,
+      streams: 3, limit: 20e6, duration: 4000,
       async run(signal, add, reserve) {
         if (!reserve(body.size)) return false;
         const res = await fetch(CF + '__up', { method: 'POST', body, signal });
