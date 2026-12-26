@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>민들레 레이어 애니메이션</title>
+  <style>
+    :root {
+      --parallax-x: 0px;
+      --parallax-y: 0px;
+      --speed: 1;
+      --layer-blend: normal;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0d1522;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      color: #fff;
+    }
+
+    body {
+      display: grid;
+      place-items: center;
+    }
+
+    /* 스테이지 (자동 / 데스크톱 16:9 / 아이폰 세로) */
+    .stage {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #cfe9ff;
+      touch-action: none;
+      transition: width 0.3s ease, height 0.3s ease, border-radius 0.3s ease;
+    }
+
+    .stage.mode-desktop {
+      width: min(100vw, 177.78vh);
+      height: min(100dvh, 56.25vw);
+      border-radius: 14px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
+    }
+
+    .stage.mode-iphone {
+      width: min(100vw, 46.15dvh);
+      height: 100dvh;
+      border-radius: 28px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
+    }
+
+    /* 레이어 배경 */
+    .layer-bg {
+      position: absolute;
+      inset: -4%;
+      width: 108%;
+      height: 108%;
+      object-fit: cover;
+      object-position: center;
+      pointer-events: none;
+      will-change: transform;
+      transform: translate3d(calc(var(--parallax-x) * 0.2), calc(var(--parallax-y) * 0.2), 0);
+      animation: breathe calc(10s / var(--speed)) ease-in-out infinite;
+    }
+
+    /* 캐릭터/민들레/씨앗 래퍼 */
+    .layer-wrap {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    /* 세로 화면일 때는 16:9 구도를 중앙 확대 */
+    @media (orientation: portrait) {
+      .stage.mode-auto .layer-wrap {
+        --w: min(165vw, 900px);
+        left: calc(50% - var(--w) * 0.37);
+        top: 46%;
+        right: auto;
+        bottom: auto;
+        width: var(--w);
+        height: auto;
+        aspect-ratio: 16 / 9;
+        margin-top: calc(var(--w) * -9 / 32);
+      }
+    }
+
+    .stage.mode-iphone .layer-wrap {
+      left: -14.75%;
+      top: 46%;
+      right: auto;
+      bottom: auto;
+      width: 175%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+      margin-top: -49.22%;
+    }
+
+    .layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none;
+      will-change: transform;
+    }
+
+    .stage.mode-iphone .layer {
+      object-fit: contain;
+    }
+
+    .layer-seeds {
+      mix-blend-mode: var(--layer-blend);
+      transform: translate3d(calc(var(--parallax-x) * 0.55), calc(var(--parallax-y) * 0.55), 0);
+      animation: drift calc(7s / var(--speed)) ease-in-out infinite;
+    }
+
+    .layer-dandelion {
+      mix-blend-mode: var(--layer-blend);
+      transform: translate3d(calc(var(--parallax-x) * 0.85), calc(var(--parallax-y) * 0.85), 0);
+      animation: sway calc(6.5s / var(--speed)) ease-in-out infinite;
+    }
+
+    .layer-character {
+      mix-blend-mode: var(--layer-blend);
+      transform: translate3d(var(--parallax-x), var(--parallax-y), 0);
+      animation: floatChar calc(5.2s / var(--speed)) ease-in-out infinite;
+    }
+
+    #fx-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    @keyframes breathe {
+      0%, 100% { scale: 1; }
+      50% { scale: 1.04; }
+    }
+
+    @keyframes drift {
+      0%, 100% { translate: 0 0; }
+      50% { translate: 12px -10px; }
+    }
+
+    @keyframes sway {
+      0%, 100% { rotate: -1.4deg; translate: 0 0; }
+      50% { rotate: 1.6deg; translate: 6px -8px; }
+    }
+
+    @keyframes floatChar {
+      0%, 100% { translate: 0 0; rotate: 0deg; }
+      50% { translate: -5px -12px; rotate: -1.1deg; }
+    }
+
+    .paused .layer-bg,
+    .paused .layer-seeds,
+    .paused .layer-dandelion,
+    .paused .layer-character {
+      animation-play-state: paused;
+    }
+
+    /* 단일 설정 버튼 */
+    .settings-trigger {
+      position: fixed;
+      right: calc(18px + env(safe-area-inset-right));
+      bottom: calc(18px + env(safe-area-inset-bottom));
+      z-index: 20;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 11px 16px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(15, 24, 40, 0.62);
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    .settings-trigger:hover {
+      background: rgba(24, 38, 62, 0.78);
+      transform: translateY(-1px);
+    }
+
+    .settings-trigger:active {
+      transform: scale(0.96);
+    }
+
+    /* 팝업 모달 백드롭 */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: grid;
+      place-items: center;
+      padding:
+        calc(20px + env(safe-area-inset-top))
+        calc(20px + env(safe-area-inset-right))
+        calc(20px + env(safe-area-inset-bottom))
+        calc(20px + env(safe-area-inset-left));
+      grid-template-rows: minmax(0, 1fr);
+      background: rgba(8, 14, 24, 0.48);
+      -webkit-backdrop-filter: blur(6px);
+      backdrop-filter: blur(6px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* 팝업 모달 카드 */
+    .modal {
+      width: min(360px, 100%);
+      max-height: 100%;
+      overflow-y: auto;
+      border-radius: 20px;
+      padding: 20px;
+      background: rgba(18, 28, 45, 0.86);
+      -webkit-backdrop-filter: blur(20px);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      transform: translateY(10px) scale(0.97);
+      transition: transform 0.2s ease;
+    }
+
+    .modal-backdrop.open .modal {
+      transform: translateY(0) scale(1);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .modal-header h2 {
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    .setting-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .setting-row.inline {
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .setting-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.9);
+    }
+
+    .setting-value {
+      color: #9ed4ff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .modal input[type="range"] {
+      width: 100%;
+      accent-color: #7cc4ff;
+    }
+
+    .modal select {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+
+    .modal select option {
+      background: #142033;
+      color: #fff;
+    }
+
+    .toggle-btn {
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .toggle-btn.active {
+      background: rgba(124, 196, 255, 0.35);
+      border-color: rgba(124, 196, 255, 0.7);
+    }
+
+    .modal-footer {
+      display: flex;
+      gap: 8px;
+      margin-top: 18px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .modal-footer button {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .modal-footer .primary {
+      background: #4fa8f5;
+      border-color: #4fa8f5;
+      color: #08121f;
+    }
+  </style>
+</head>
+<body>
+  <main class="stage mode-auto" id="stage">
+    <img class="layer-bg" src="layer1_bg.png" alt="배경" />
+    <div class="layer-wrap">
+      <img class="layer layer-seeds" src="layer2_seeds.png" alt="민들레 씨앗" />
+      <img class="layer layer-dandelion" src="layer3_dandelion.png" alt="대형 민들레" />
+      <img class="layer layer-character" src="layer4_character.png" alt="캐릭터" />
+    </div>
+    <canvas id="fx-canvas"></canvas>
+  </main>
+
+  <!-- 단일 설정 버튼 -->
+  <button class="settings-trigger" id="open-settings" type="button" aria-label="설정 열기">
+    <span>⚙️</span>
+    <span>설정</span>
+  </button>
+
+  <!-- 설정 팝업 모달 -->
+  <div class="modal-backdrop" id="settings-modal" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header">
+        <h2 id="modal-title">화면 및 애니메이션 설정</h2>
+        <button class="icon-btn" id="close-settings" type="button" aria-label="닫기">×</button>
+      </div>
+
+      <div class="setting-row inline">
+        <span class="setting-label">애니메이션</span>
+        <button class="toggle-btn active" id="toggle-anim" type="button">재생 중</button>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-label">
+          <span>애니메이션 속도</span>
+          <span class="setting-value" id="speed-value">1.0x</span>
+        </div>
+        <input id="speed" type="range" min="0.2" max="2.5" step="0.1" value="1" />
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-label">
+          <span>패럴랙스 강도</span>
+          <span class="setting-value" id="parallax-value">24px</span>
+        </div>
+        <input id="parallax-strength" type="range" min="0" max="48" step="2" value="24" />
+      </div>
+
+      <div class="setting-row inline">
+        <span class="setting-label">레이어 합성 모드</span>
+        <select id="blend" aria-label="레이어 합성 모드">
+          <option value="normal">normal</option>
+          <option value="multiply">multiply</option>
+        </select>
+      </div>
+
+      <div class="setting-row inline">
+        <span class="setting-label">솜털·빛무리 파티클</span>
+        <button class="toggle-btn active" id="toggle-particles" type="button">켜짐</button>
+      </div>
+
+      <div class="setting-row inline">
+        <span class="setting-label">화면 비율 모드</span>
+        <select id="view-mode" aria-label="화면 비율 모드">
+          <option value="auto">자동</option>
+          <option value="desktop">데스크톱 16:9</option>
+          <option value="iphone">아이폰 세로</option>
+        </select>
+      </div>
+
+      <div class="modal-footer">
+        <button id="reset-settings" type="button">초기화</button>
+        <button class="primary" id="done-settings" type="button">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const stage = document.getElementById("stage");
+    const canvas = document.getElementById("fx-canvas");
+    const ctx = canvas.getContext("2d");
+
+    const openBtn = document.getElementById("open-settings");
+    const closeBtn = document.getElementById("close-settings");
+    const doneBtn = document.getElementById("done-settings");
+    const resetBtn = document.getElementById("reset-settings");
+    const modalBackdrop = document.getElementById("settings-modal");
+
+    const toggleAnimBtn = document.getElementById("toggle-anim");
+    const speedInput = document.getElementById("speed");
+    const speedValue = document.getElementById("speed-value");
+    const parallaxInput = document.getElementById("parallax-strength");
+    const parallaxValue = document.getElementById("parallax-value");
+    const blendSelect = document.getElementById("blend");
+    const toggleParticlesBtn = document.getElementById("toggle-particles");
+    const viewModeSelect = document.getElementById("view-mode");
+
+    let paused = false;
+    let speed = 1;
+    let parallaxStrength = 24;
+    let showParticles = true;
+
+    const particles = Array.from({ length: 28 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      r: 1.5 + Math.random() * 3.2,
+      vx: 0.00022 + Math.random() * 0.00042,
+      vy: -0.00018 - Math.random() * 0.00038,
+      a: 0.25 + Math.random() * 0.5
+    }));
+
+    function openModal() {
+      modalBackdrop.classList.add("open");
+      modalBackdrop.setAttribute("aria-hidden", "false");
+    }
+
+    function closeModal() {
+      modalBackdrop.classList.remove("open");
+      modalBackdrop.setAttribute("aria-hidden", "true");
+    }
+
+    openBtn.addEventListener("click", openModal);
+    closeBtn.addEventListener("click", closeModal);
+    doneBtn.addEventListener("click", closeModal);
+    modalBackdrop.addEventListener("click", (e) => {
+      if (e.target === modalBackdrop) closeModal();
+    });
+    addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeModal();
+    });
+
+    function resize() {
+      const rect = stage.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    resize();
+    addEventListener("resize", resize);
+
+    // 화면 중심 기준 포인터 위치 (-0.5 ~ 0.5)
+    let pointerX = 0;
+    let pointerY = 0;
+
+    function applyParallax() {
+      const style = document.documentElement.style;
+      style.setProperty("--parallax-x", `${(-pointerX * parallaxStrength).toFixed(1)}px`);
+      style.setProperty("--parallax-y", `${(-pointerY * parallaxStrength * 0.75).toFixed(1)}px`);
+    }
+
+    function updateParallax(clientX, clientY) {
+      const rect = stage.getBoundingClientRect();
+      pointerX = (clientX - rect.left) / rect.width - 0.5;
+      pointerY = (clientY - rect.top) / rect.height - 0.5;
+      applyParallax();
+    }
+
+    stage.addEventListener("pointermove", (e) => updateParallax(e.clientX, e.clientY));
+    stage.addEventListener("touchmove", (e) => {
+      if (e.touches[0]) updateParallax(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+
+    toggleAnimBtn.addEventListener("click", () => {
+      paused = !paused;
+      stage.classList.toggle("paused", paused);
+      toggleAnimBtn.textContent = paused ? "일시정지됨" : "재생 중";
+      toggleAnimBtn.classList.toggle("active", !paused);
+    });
+
+    speedInput.addEventListener("input", () => {
+      speed = Number(speedInput.value);
+      speedValue.textContent = `${speed.toFixed(1)}x`;
+      document.documentElement.style.setProperty("--speed", String(speed));
+    });
+
+    parallaxInput.addEventListener("input", () => {
+      parallaxStrength = Number(parallaxInput.value);
+      parallaxValue.textContent = `${parallaxStrength}px`;
+      applyParallax();
+    });
+
+    blendSelect.addEventListener("change", () => {
+      document.documentElement.style.setProperty("--layer-blend", blendSelect.value);
+    });
+
+    toggleParticlesBtn.addEventListener("click", () => {
+      showParticles = !showParticles;
+      toggleParticlesBtn.textContent = showParticles ? "켜짐" : "꺼짐";
+      toggleParticlesBtn.classList.toggle("active", showParticles);
+    });
+
+    viewModeSelect.addEventListener("change", () => {
+      stage.classList.remove("mode-auto", "mode-desktop", "mode-iphone");
+      stage.classList.add(`mode-${viewModeSelect.value}`);
+      setTimeout(resize, 320);
+    });
+
+    resetBtn.addEventListener("click", () => {
+      paused = false;
+      stage.classList.remove("paused");
+      toggleAnimBtn.textContent = "재생 중";
+      toggleAnimBtn.classList.add("active");
+
+      speed = 1;
+      speedInput.value = "1";
+      speedValue.textContent = "1.0x";
+      document.documentElement.style.setProperty("--speed", "1");
+
+      parallaxStrength = 24;
+      parallaxInput.value = "24";
+      parallaxValue.textContent = "24px";
+      pointerX = pointerY = 0;
+      applyParallax();
+
+      blendSelect.value = "normal";
+      document.documentElement.style.setProperty("--layer-blend", "normal");
+
+      showParticles = true;
+      toggleParticlesBtn.textContent = "켜짐";
+      toggleParticlesBtn.classList.add("active");
+
+      viewModeSelect.value = "auto";
+      stage.classList.remove("mode-desktop", "mode-iphone");
+      stage.classList.add("mode-auto");
+      setTimeout(resize, 320);
+    });
+
+    const glow = document.createElement("canvas");
+    glow.width = glow.height = 64;
+    const gctx = glow.getContext("2d");
+    const grad = gctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, "rgba(255, 255, 255, 1)");
+    grad.addColorStop(0.3, "rgba(255, 255, 255, 0.85)");
+    grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+    gctx.fillStyle = grad;
+    gctx.fillRect(0, 0, 64, 64);
+
+    let last = performance.now();
+
+    function tick(now = last) {
+      const frames = Math.min(Math.max(now - last, 0), 100) / (1000 / 60);
+      last = now;
+      const rect = stage.getBoundingClientRect();
+      ctx.clearRect(0, 0, rect.width, rect.height);
+
+      if (showParticles) {
+        for (const p of particles) {
+          if (!paused) {
+            p.x += p.vx * speed * frames;
+            p.y += p.vy * speed * frames;
+            if (p.x > 1.05) p.x = -0.05;
+            if (p.y < -0.05) p.y = 1.05;
+          }
+          ctx.globalAlpha = p.a;
+          ctx.drawImage(glow, p.x * rect.width - p.r * 2, p.y * rect.height - p.r * 2, p.r * 4, p.r * 4);
+        }
+        ctx.globalAlpha = 1;
+      }
+      requestAnimationFrame(tick);
+    }
+    tick();
+  </script>
+</body>
+</html>
