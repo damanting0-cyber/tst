@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>누가 내 만두야?</title>
-<meta name="claude:search" content="링크를 보내면 멀리 있는 친구와 둘이 하는 온라인 파티 게임. 한 명은 똑같이 생긴 만두 무리에 숨어 양념 다섯 가지를 순서대로 찍고, 한 명은 젓가락으로 진짜를 골라 찌른다. 역할을 바꿔 가며 더 적게 찔러 잡은 쪽이 우승. 채팅창이 있는 초록 접시 분식집 그림. Online two-player hidden-in-a-crowd dumpling game.">
+<meta name="claude:search" content="방을 만들거나 목록에서 골라 들어가 둘이 하는 온라인 파티 게임. 링크로 친구를 부를 수도 있다. 한 명은 똑같이 생긴 만두 무리에 숨어 양념 다섯 가지를 순서대로 찍고, 한 명은 젓가락으로 진짜를 골라 찌른다. 역할을 바꿔 가며 더 적게 찔러 잡은 쪽이 우승. 채팅창이 있는 초록 접시 분식집 그림. Online two-player hidden-in-a-crowd dumpling game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Gothic+A1:wght@500;700&display=swap">
 <style>
@@ -51,8 +51,8 @@ h1{font-size:clamp(58px,9.4vw,132px);line-height:.95;color:#fff;-webkit-text-str
 .lead{display:inline-block;margin-top:22px;background:var(--yellow);border:3px solid var(--ink);border-radius:12px;padding:10px 16px;font-weight:700;font-size:18px;word-break:keep-all}
 .slip{background:var(--paper);border:3px solid var(--ink);border-radius:6px;padding:22px 24px 26px;display:grid;gap:14px;word-break:keep-all}
 .slip h2{font-size:30px;line-height:1.1}
-.slip ul{margin:0;padding:0;list-style:none;display:grid;gap:8px}
-.slip li{padding-left:20px;position:relative}.slip li::before{content:"";position:absolute;left:0;top:.45em;width:10px;height:10px;border-radius:50%;background:var(--mint)}
+#how ul{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+#how li{padding-left:20px;position:relative}#how li::before{content:"";position:absolute;left:0;top:.45em;width:10px;height:10px;border-radius:50%;background:var(--mint)}
 fieldset{border:0;border-top:2px dashed #2b1a1255;margin:0;padding:12px 0 0;display:grid;gap:8px}
 .row{display:flex;align-items:center;gap:6px}
 .row>span{flex:1;font-weight:700}
@@ -66,6 +66,16 @@ fieldset{border:0;border-top:2px dashed #2b1a1255;margin:0;padding:12px 0 0;disp
 .btns{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
 #hold{background:#2b1a1299}#hold .slip{justify-items:center;text-align:center}
 
+#how{margin-top:14px;max-width:470px;background:#fff;border:3px solid var(--ink);border-radius:12px;padding:10px 16px;word-break:keep-all}
+#how summary{cursor:pointer;font:400 20px/1.5 "Do Hyeon","Malgun Gothic",sans-serif}
+#rooms{margin:0;padding:0;list-style:none;display:grid;gap:8px;align-content:start;height:178px;overflow-y:auto;overscroll-behavior:contain}
+#rooms li{display:flex;align-items:center;gap:10px;background:#e3f4ea;border-radius:10px;padding:6px 6px 6px 14px}
+#rooms b{flex:1;font-size:20px;line-height:1.2;overflow-wrap:anywhere}#rooms span{font-size:14px;white-space:nowrap}
+#rooms button{font-size:17px;padding:2px 12px;border-width:2px}
+#rooms .none{background:none;padding:0;height:170px;justify-content:center;text-align:center;flex-direction:column}
+#make{display:flex;gap:8px}#make input{flex:1;height:58px;font:500 17px "Gothic A1",sans-serif;border:3px solid var(--ink);border-radius:12px;padding:0 14px;background:#fff;color:var(--ink);-webkit-user-select:text;user-select:text}
+#make .main{flex:none;font-size:22px;padding:8px 16px}
+#lmsg{background:var(--yellow);border-radius:10px;padding:8px 12px;font-weight:700}
 #wait .slip{justify-items:center;text-align:center;width:min(460px,100%)}
 #invite{display:grid;gap:14px;width:100%}#invite[hidden]{display:none}
 #link{width:100%;height:48px;font:500 16px "Gothic A1",sans-serif;text-align:center;border:3px solid var(--ink);border-radius:12px;background:#fff7da;color:var(--ink);padding:0 10px;-webkit-user-select:text;user-select:text}
@@ -107,7 +117,7 @@ button:disabled{opacity:.6;cursor:default}[hidden]{display:none!important}#lmsg:
  #chat{right:8px;bottom:128px;width:166px;padding:0 5px 5px;gap:3px}#log{height:24px}#log p{padding:1px 8px;font-size:14px}#log:empty::before{font-size:13px}#quick{display:none}#say input{height:40px;padding:0 6px}#say button{min-height:40px;padding:0 6px}#say{gap:3px}
  .online #game{grid-template-columns:150px minmax(0,1fr) 166px}.pad .role{font-size:17px}
  .pad{gap:5px;padding:9px}
- #start{align-items:start;padding:20px 26px}.open{gap:24px;align-items:start}h1{font-size:60px;-webkit-text-stroke-width:10px;padding-top:14px}.slip{padding:16px 18px;gap:10px}#start fieldset{order:2}
+ #start{align-items:start;padding:20px 26px}.open{gap:24px;align-items:start}h1{font-size:60px;-webkit-text-stroke-width:10px;padding-top:14px}.slip{padding:16px 18px;gap:10px}
 }
 @media(pointer:coarse) and (min-aspect-ratio:1/1){.online .me .poke{position:fixed;right:44px;bottom:26px;width:96px;height:96px;font-size:24px;z-index:2}.online .me .stick{width:112px;height:112px;margin-bottom:16px}.online .me .stick i{left:32px;top:32px;width:42px;height:42px}}
 /* 세로 화면 */
@@ -124,11 +134,11 @@ button:disabled{opacity:.6;cursor:default}[hidden]{display:none!important}#lmsg:
  .stick{grid-area:1/1/4/2;margin:0}.poke{grid-area:1/3/4/4}
  .keys{grid-area:4/1/5/4;margin:0}
  .menu #tools{padding:4px 14px}
- #start fieldset{order:2}#start .open{gap:16px}
+ #start .open{gap:16px}
  #end .slip{gap:6px;padding:12px}#end h2{font-size:34px}
  #start{padding:20px 20px 28px;align-items:start}
  .open{grid-template-columns:minmax(0,1fr);gap:20px;max-width:520px;padding-top:44px}
- h1{font-size:clamp(56px,17vw,110px);-webkit-text-stroke-width:11px}.lead{font-size:16px;margin-top:14px}
+ h1{font-size:clamp(56px,17vw,110px);-webkit-text-stroke-width:11px}.lead{display:none}
  .slip{padding:18px}
  #end{align-items:center}
 }
@@ -153,20 +163,22 @@ button:disabled{opacity:.6;cursor:default}[hidden]{display:none!important}#lmsg:
 </main>
 
 <div class="over" id="start"><div class="open">
-  <div><h1>누가 내 만두야?</h1><p class="lead">이 중 하나는 진짜 사람이에요. 젓가락으로 찾아내세요.</p></div>
-  <div class="slip">
-    <h2>둘이서 이렇게 해요</h2>
-    <ul><li>한 명은 만두, 한 명은 젓가락을 든 사람이에요.</li>
+  <div><h1>누가 내 만두야?</h1><p class="lead">이 중 하나는 진짜 사람이에요. 젓가락으로 찾아내세요.</p>
+    <details id="how"><summary>둘이서 이렇게 해요</summary><ul><li>한 명은 만두, 한 명은 젓가락을 든 사람이에요.</li>
     <li>만두는 다른 만두인 척하며 양념 다섯 가지를 번호 순서대로 1초씩 찍어요.</li>
     <li>사람은 젓가락을 옮겨 만두를 고르고 찔러요. 놓치면 5번이 더해져요.</li>
-    <li>역할을 바꿔 가며, 더 적게 찔러 잡은 쪽이 우승해요.</li></ul>
+    <li>역할을 바꿔 가며, 더 적게 찔러 잡은 쪽이 우승해요.</li></ul></details></div>
+  <div class="slip">
+    <p id="lmsg" role="status"></p>
+    <h2>방 목록</h2>
+    <ul id="rooms" aria-live="polite"></ul>
+    <form id="make"><input id="rname" maxlength="16" autocomplete="off" placeholder="방 이름" aria-label="방 이름"><button class="main" id="go">방 만들기</button></form>
     <fieldset id="opts">
       <div class="row"><span>만두</span><label><input type="radio" name="n" id="n24" value="24">24개</label><label><input type="radio" name="n" id="n36" value="36" checked>36개</label><label><input type="radio" name="n" id="n50" value="50">50개</label></div>
       <div class="row"><span>각자 잡는 횟수</span><label><input type="radio" name="w" id="w1" value="1">1번</label><label><input type="radio" name="w" id="w2" value="2" checked>2번</label><label><input type="radio" name="w" id="w3" value="3">3번</label></div>
       <div class="row"><span>돌발 상황</span><label><input type="radio" name="t" id="t1" value="1" checked>켜기</label><label><input type="radio" name="t" id="t0" value="0">끄기</label></div>
     </fieldset>
-    <button class="main" id="go">친구 부르기</button>
-    <button id="solo">한 기기에서 둘이 하기</button><p id="lmsg"></p>
+    <button id="solo">한 기기에서 둘이 하기</button>
   </div></div></div>
 
 <div class="over" id="wait" hidden><div class="slip"><h2></h2>
@@ -296,7 +308,7 @@ function startRound(s) {
   pl = [0, 1].map(i => ({ hits: 0, got: 0, hold: 0, on: null, cool: 0, lastPk: -99, pk: [], ev: me[i] ? [[-COUNT - 1, Math.round(me[i].x), Math.round(me[i].y), -1]] : [] }));
   cur = { x: W / 2, y: H / 2, sel: -1, tx: W / 2, ty: H / 2, at: 0 };
   if (!local && t > 0 && me[seat]) pl[seat].ev[0][0] = t;              // 새로고침으로 돌아온 경우
-  panels(); push();
+  panels(); push(); if (!local) post(true);
 }
 const clock = () => local ? t : (now() + roundOff - st.t0) / 1000;
 function decide(y) {                      // 승패는 방장 쪽에서만 정한다. y: 'c' 잡힘, 'e' 탈출
@@ -323,10 +335,10 @@ function finish() {
     setTimeout(() => mode === 'over' && document.activeElement !== $('#msg') && $('#next').focus(), 500);
   }, 2200);
 }
-function toMenu() {
+function toMenu(msg) {
   leaveRoom(); mode = 'menu'; local = false; paused = false; st = null; result = null; clouds = []; twist = 'none'; frozen = false; say = null;
-  $('#end').hidden = $('#hold').hidden = $('#wait').hidden = true; $('#start').hidden = false; $('#lmsg').textContent = '';
-  document.body.className = 'menu'; lobbyCrowd();
+  $('#end').hidden = $('#hold').hidden = $('#wait').hidden = true; $('#start').hidden = false; $('#lmsg').textContent = typeof msg === 'string' ? msg : '';
+  document.body.className = 'menu'; lobbyCrowd(); drawRooms();
 }
 function lobbyCrowd() { const b = $('#stage').getBoundingClientRect(); if (!b.width) return; nookX = nookY = 0; const a = b.width * b.height < 260000 ? 430000 : 640000; W = Math.sqrt(a * b.width / b.height); H = a / W; t = 0; crowd(opts.n, Math.random() * 1e9 | 0); size(); }
 function hold(on) { if (mode !== 'play' || !local) return; paused = on; $('#hold').hidden = !on; clearInput(); if (on) $('#resume').focus(); else document.activeElement?.blur(); }
@@ -491,21 +503,43 @@ function chatHear(o) {
 }
 
 /* ---------- 온라인 방 ---------- */
-let hub = null, room = null, code = '', opp = null, oppAt = 0, rd = 0, echo = null, clockOff = 0, bestRtt = 1e9, pings = 0, seenQ = 0, tick = 0;
+let lobby = null, rname = '', joinAt = 0, offAt = 0, hub = null, room = null, code = '', opp = null, oppAt = 0, rd = 0, echo = null, clockOff = 0, bestRtt = 1e9, pings = 0, seenQ = 0, tick = 0;
 const store = { get(k) { try { return sessionStorage.getItem(k); } catch { return null; } }, set(k, v) { try { sessionStorage.setItem(k, v); } catch {} } };
 const myId = store.get('mandu-id') || Math.random().toString(36).slice(2, 12); store.set('mandu-id', myId);
+const WAIT = '방 목록에 올라갔어요. 누가 들어오면 바로 시작해요. 링크를 보내서 친구를 불러도 돼요.';
 const num = v => typeof v === 'number' && isFinite(v), wmsg = s => { $('#wmsg').textContent = s; };
 
 function connect() {
   return hub || (hub = new Promise((ok, bad) => {
-    const s = document.createElement('script'); s.src = '../common/mqroom.js?v=4'; s.onerror = bad;
-    s.onload = () => window.mqRoom('mandu').then(ok, bad); document.head.append(s);
-  }).catch(e => { hub = null; throw e; }));
+    if (window.mqRoom) return ok();
+    const s = document.createElement('script'); s.onerror = bad; s.onload = ok; s.src = '../common/mqroom.js?v=4'; document.head.append(s);
+  }).then(() => window.mqRoom('mandu')).then(h => { lobby = h; h.onPeers(drawRooms); h.onConnection(drawRooms); return h; })
+    .catch(e => { hub = null; drawRooms(true); throw e; }));
 }
-async function enter(c, host) {
+/* 방 목록: 방장이 로비에 {c 코드, nm 이름, s 게임 중} 을 올려 둔다 */
+const roomName = v => typeof v === 'string' ? v.trim().slice(0, 16) : '';
+function post(playing) { if (seat === 0 && room) lobby?.presence({ c: code, nm: rname, s: playing ? 1 : 0 }).catch(() => {}); }
+function drawRooms(fail) {
+  if (mode !== 'menu') return;
+  const seen = new Set, list = $('#rooms'), rows = [];
+  for (const { isMe, presence: p } of lobby?.peers() || []) if (!isMe && /^[a-z0-9]{6}$/.test(p.c) && roomName(p.nm) && !seen.has(p.c)) { seen.add(p.c); rows.push(p); }
+  rows.sort((a, b) => (a.s ? 1 : 0) - (b.s ? 1 : 0));
+  const el = (t, x) => { const e = document.createElement(t); e.textContent = x; return e; };
+  list.replaceChildren(...rows.slice(0, 50).map(p => {
+    const li = el('li', ''), b = el('button', '들어가기'); b.type = 'button'; b.disabled = !!p.s; b.onclick = () => enter(p.c, false, true);
+    li.append(el('b', roomName(p.nm)), el('span', p.s ? '게임 중' : '1명 대기'), b); return li;
+  }));
+  if (!rows.length) {
+    const li = el('li', fail === true ? '방 목록을 불러오지 못했어요.' : lobby?.connected() ? '열린 방이 없어요. 방을 만들어 보세요.' : '방 목록을 불러오는 중이에요.'); li.className = 'none';
+    if (fail === true) { const b = el('button', '다시 불러오기'); b.type = 'button'; b.onclick = () => { drawRooms(); connect().catch(() => {}); }; li.append(b); }
+    list.append(li);
+  }
+}
+async function enter(c, host, listed) {      // listed: 목록에서 고른 방
+  $('#lmsg').textContent = ''; joinAt = 0; offAt = 0;
   code = c; seat = host ? 0 : 1; local = false; st = null; opp = null; rd = 0; bestRtt = 1e9; pings = 0; clockOff = 0; mode = 'wait';
   $('#start').hidden = true; $('#wait').hidden = false; $('#invite').hidden = !host;
-  $('#wait h2').textContent = host ? '친구에게 링크를 보내세요' : '친구 방에 들어가는 중';
+  $('#wait h2').textContent = host ? rname : '방에 들어가는 중';
   wmsg('서버에 연결하는 중이에요.'); if (host) { store.set('mandu-host', c); $('#link').value = '링크를 만드는 중'; }
   history.replaceState(null, '', location.pathname + location.search + '#' + c);
   try {
@@ -516,17 +550,17 @@ async function enter(c, host) {
     const j = await h.join('g-' + c); if (code !== c || mode !== 'wait') { j.leave(); return; }
     room = j;
   } catch { if (code === c) { wmsg('서버에 연결하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.'); $('#retry').hidden = false; } return; }
-  $('#retry').hidden = true; wmsg(host ? '친구가 들어오면 바로 시작해요.' : '방장을 기다리는 중이에요.');
+  $('#retry').hidden = true; wmsg(host ? WAIT : '방장을 기다리는 중이에요.'); if (listed) joinAt = now(); post(false);
   room.onPeers(({ peers }) => hear(peers)); push(); clearInterval(tick); tick = setInterval(beat, 500);
 }
 function leaveRoom() {
-  chatClear(); clearInterval(tick); room?.leave(); room = null; opp = null; code = ''; store.set('mandu-host', '');
+  chatClear(); clearInterval(tick); if (room && seat === 0) lobby?.presence({ c: null, nm: null, s: null }).catch(() => {}); room?.leave(); room = null; opp = null; code = ''; store.set('mandu-host', '');
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
 }
 function push() {                         // 내 상태 전체를 보냄 (메시지가 빠져도 다음 것으로 복구)
   if (!room) return;
   const p = pl[seat], r = mode === 'play' || mode === 'over' ? st.r : 0;
-  room.presence({ k: seat ? 'g' : 'h', id: myId, v: document.hidden ? 0 : 1, rd, q: now(), ec: echo, ok: pings >= 3 ? 1 : 0,
+  room.presence({ k: seat ? 'g' : 'h', nm: seat ? null : rname, id: myId, v: document.hidden ? 0 : 1, rd, q: now(), ec: echo, ok: pings >= 3 ? 1 : 0,
     r, ev: r ? p.ev : [], pk: r ? p.pk : [], b: r ? p.got : 0, cu: r && seat === st.h ? [Math.round(cur.x), Math.round(cur.y), cur.sel] : null, c: sent, st: seat ? null : st }).catch(() => {});
 }
 function hear(peers) {
@@ -535,10 +569,14 @@ function hear(peers) {
   if (seat) o = all[0];
   else {
     o = all.find(p => p.id === st?.g);
-    if (!o && all.length && (!opp || now() - oppAt > 8000)) {            // 새 손님
+    if (!o && all.length && mode === 'wait') {                           // 새 손님
       o = all[0]; st = { r: st?.r || now() / 1000 | 0, sc: [0, 0], g: o.id, res: null };   // 새로고침해도 판 번호가 겹치지 않게 시각에서 시작
       rd = st.r; mode = 'wait'; opp = null; push();
     }
+  }
+  if (!o && opp) {                                                         // 상대가 방에서 사라짐
+    if (mode !== 'wait') return toMenu('상대 연결이 끊겨서 방을 나왔어요.');
+    opp = null; wmsg(seat ? '방장이 잠깐 자리를 비웠어요.' : WAIT);
   }
   if (!o || o === opp) return;
   opp = o; if (!seat || o.st?.g === myId) chatHear(o);
@@ -546,6 +584,7 @@ function hear(peers) {
   if (seat && Array.isArray(o.ec) && o.ec.every(num)) {                    // 방장 시계에 맞추기
     const rtt = now() - o.ec[0]; if (rtt >= 0 && rtt < 5000 && o.ec[0] !== hear.q) { hear.q = o.ec[0]; pings++; if (rtt < bestRtt) { bestRtt = rtt; clockOff = o.ec[1] + rtt / 2 - now(); } if (pings < 4) push(); }
   }
+  if (seat && mode === 'wait' && roomName(o.nm)) $('#wait h2').textContent = roomName(o.nm);
   if (seat) follow(o.st); else tryStart();
   const p = pl[1 - seat];
   if (!st || o.r !== st.r || !p || (mode !== 'play' && mode !== 'over')) return;
@@ -568,13 +607,12 @@ function tryStart() {                     // 방장: 둘 다 화면을 보고 �
   if (mode === 'wait') wmsg('친구가 들어왔어요!');
   if ((mode === 'wait' || mode === 'over') && rd === st.r && opp.rd === st.r) startRound(newSt());
 }
-function beat() {
+function beat() {                         // 0.5초마다: 내 상태 보내기, 끊김 확인
   push(); tryStart();
-  if (opp && now() - oppAt > 20000 && mode !== 'wait') {                   // 오래 끊기면 대기실로
-    mode = 'wait'; opp = null; chatClear(); if (seat) st = null; else { st = { r: st.r, sc: [0, 0], g: null, res: null }; rd = st.r; }
-    document.body.className = 'menu'; $('#end').hidden = true; $('#wait').hidden = false; $('#invite').hidden = !!seat;
-    $('#wait h2').textContent = '상대가 나갔어요'; wmsg('다시 들어오면 새로 시작해요.'); clouds = []; size();
-  }
+  if (mode === 'wait') { if (joinAt && !opp && now() - joinAt > 8000) toMenu('방장이 없는 방이에요. 다른 방을 골라 주세요.'); return; }
+  offAt = room.connected() ? 0 : offAt || now();
+  if (offAt && now() - offAt > 3000) toMenu('내 인터넷 연결이 끊겨서 방을 나왔어요.');
+  else if (now() - oppAt > 6000) toMenu('상대 연결이 끊겨서 방을 나왔어요.');
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) hold(true); push(); tryStart(); });
 
@@ -668,7 +706,7 @@ function draw() {
   } else if (mode === 'play' && t < .8) fit('시작!', H * .5, 120, '#ffcf33');
   else if (frozen && mode === 'play') fit('동작 그만!', H * .3, 96, '#ffcf33');
   else if (say && mode === 'play') fit(say.s, Math.max(70, nookY + 14), 44, '#fff');
-  if (room && mode !== 'wait' && now() - oppAt > 4000) fit('상대 연결을 기다리는 중이에요', H - 80, 38, '#fff');
+  if (room && mode !== 'wait' && now() - oppAt > 2500) fit('상대 연결을 기다리는 중이에요', H - 80, 38, '#fff');
   if (mode === 'over') {                                                   // 정체 공개
     const i = duck(), m = me[i], p = Math.min(1, over * 3), r = 46 + (1 - p) * 220;
     c.strokeStyle = INK; c.lineWidth = 13; c.beginPath(); c.arc(m.x, m.y, r, 0, 7); c.stroke();
@@ -693,7 +731,9 @@ function readOpts() {
 function showOpts(o) { for (const k of ['n', 'w', 't']) { const e = document.getElementById(k + o?.[k]); if (e) e.checked = true; } readOpts(); }
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 $('#opts').addEventListener('change', () => { readOpts(); lobbyCrowd(); });
-$('#go').onclick = () => { readOpts(); enter(newCode(), true); };
+$('#make').onsubmit = e => { e.preventDefault(); readOpts(); rname = roomName($('#rname').value) || '만두 한 판'; try { localStorage.setItem('mandu-room', $('#rname').value); } catch {} store.set('mandu-name', rname); enter(newCode(), true); };
+try { $('#rname').value = localStorage.getItem('mandu-room') || ''; } catch {}
+rname = roomName(store.get('mandu-name')) || '만두 한 판'; $('#how').open = !portrait() && innerHeight > 600;
 $('#solo').onclick = () => { readOpts(); local = true; seat = 0; st = null; t = -COUNT; startRound(newSt()); };
 $('#next').onclick = e => {
   if (local) { t = -COUNT; return startRound(newSt()); }
@@ -733,7 +773,7 @@ function loop(ms) {
 let saved = null; try { saved = JSON.parse(localStorage.getItem('mandu-opts')); } catch {}
 showOpts(saved); lobbyCrowd(); requestAnimationFrame(loop);
 const invited = () => { const c = location.hash.slice(1).toLowerCase(); if (/^[a-z0-9]{6}$/.test(c) && c !== code) { if (mode !== 'menu') { const keep = c; toMenu(); enter(keep, false); } else enter(c, store.get('mandu-host') === c); } };
-addEventListener('hashchange', invited); invited();
+addEventListener('hashchange', invited); drawRooms(); connect().catch(() => {}); invited();
 </script>
 </body>
 </html>
