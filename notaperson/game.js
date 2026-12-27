@@ -1,6 +1,7 @@
 import * as Sim from './sim.js';
 import { World } from './world.js';
 import { Net } from './net.js';
+import { Track } from './track.js';
 import { wake, mute, sfx } from './sound.js';
 const { Round, Bot, PLACES, N, NEED, STAND, BELL_DELAY, LAST_BUS, END, FREEZE } = Sim;
 
@@ -25,7 +26,7 @@ const me = () => G ? G.me : 0;
 
 // ───────── 판 시작 / 끝
 function begin(seed, t0) {
-  G = { r: new Round(seed), seed, t0, me: mode === 'net' && !net.host ? 1 : 0, over: null, snap: true, last: -3, bells: [0, 0], warned: -1, struck: -1, trail: [[], []], kills: 0, buf: [], bus: false, splash: {}, tick: 9, paused: 0 };
+  G = { r: new Round(seed), seed, t0, me: mode === 'net' && !net.host ? 1 : 0, over: null, snap: true, last: -3, bells: [0, 0], warned: -1, struck: -1, trail: [[], []], kills: 0, bus: false, splash: {}, tick: 9, paused: 0 };
   if (mode === 'solo') G.bot = new Bot(G.r, 1, level);
   const h = G.r.H[G.me]; cy = Math.atan2(-h.x, -h.z); h.yaw = cy; pitch = .34;
   W.bus.position.x = -90; W.reveal.forEach(m => m.visible = false); W.mark.visible = false;
@@ -274,7 +275,8 @@ net.onMatch = () => { foeName = nickOf(net.data()); score = [0, 0]; seenRd = 0; 
 net.onLost = () => { if (mode !== 'net') return; if (!G || G.over && G.end) { if (!G) { net.wait(); } return; } home(); lostAt = Date.now(); netText(); };
 function hostRound(n) { rd = { mid, n, seed: Math.floor(Math.random() * 2 ** 31), t0: Date.now() + 5000, res: null }; net.set({ rd, g: null }); begin(rd.seed, rd.t0); }
 let sentAt = 0;
-function netStep(t) {
+const track = () => G.trk ||= new Track(G.r.strikes, Sim.HALF, G.r.lag[G.r.who[1 - G.me]]);
+function netStep(t, dt) {
   const d = net.data(), now = performance.now(); 
   if (!net.host) { // 손님: 방장의 판 정보를 따른다
     const q = d?.rd;
@@ -285,18 +287,15 @@ function netStep(t) {
   }
   if (!G) return;
   const key = net.host ? rd.mid + '/' + rd.n : G.key;
-  if (now - sentAt > 75) { const h = G.r.H[G.me], f = v => Math.round(v * 100) / 100; sentAt = now; net.set({ g: { key, t: f(t), p: [f(h.x), f(h.z), f(h.yaw), h.mv], a: h.atk ? [h.atk.t, h.atk.target] : null, m: [h.act, f(h.actT)], e: h.done.map(v => [v.p, f(v.t)]), k: G.r.kills.filter(v => v.by === G.me).map(v => [v.t, v.target, v.x, v.z]) } }); }
+  if (now - sentAt > 75) { const h = G.r.H[G.me], f = v => Math.round(v * 100) / 100; sentAt = now; G.hist = [...(G.hist || []), [f(t), f(h.x), f(h.z), h.mv]].slice(-14); net.set({ g: { key, s: G.hist, t: f(t), p: [f(h.x), f(h.z), f(h.yaw), h.mv], a: h.atk ? [h.atk.t, h.atk.target] : null, m: [h.act, f(h.actT)], e: h.done.map(v => [v.p, f(v.t)]), k: G.r.kills.filter(v => v.by === G.me).map(v => [v.t, v.target, v.x, v.z]) } }); }
   if (d?.g?.key === key) pull(d);
   if (net.host && !G.over) { const o = G.r.outcome(t); if (o && t > o.t + .8) { rd = { ...rd, res: o }; net.set({ rd }); finish(o); } }
   if (net.host && G.over && !(Math.max(...score) >= 2 && score[0] !== score[1]) && now - G.over.at > 9000) hostRound(rd.n + 1);
-  // 상대 위치는 살짝 과거를 보간한다
-  const h = G.r.H[1 - G.me], b = G.buf, at = t - Math.min(1, (G.dl || .1) + .09); while (b.length > 2 && b[1].t < at) b.shift();
-  if (b.length) { const u = b[0], v = b[1] || u, f = v.t > u.t ? Math.max(0, Math.min(1, (at - u.t) / (v.t - u.t))) : 1; h.x = u.x + (v.x - u.x) * f; h.z = u.z + (v.z - u.z) * f; h.yaw = v.yaw; h.mv = v.mv; }
+  if (!G.over) track().step(G.r.H[1 - G.me], t, dt);
 }
 function pull(d) {
   const g = d.g, r = G.r, k = 1 - G.me, h = r.H[k]; if (!g || !Array.isArray(g.p) || !g.p.every(num) || !num(g.t)) return;
-  const l = G.buf[G.buf.length - 1]; if (!l || g.t > l.t) { const v = Math.max(0, time() - g.t); G.dl = G.dl === undefined ? v : G.dl + (v - G.dl) * (v > G.dl ? .3 : .02); // 통신 지연에 맞춰 보간 시점을 늦춘다
-    const c = v => Math.max(-Sim.HALF, Math.min(Sim.HALF, v)); G.buf.push({ t: g.t, x: c(g.p[0]), z: c(g.p[1]), yaw: g.p[2], mv: g.p[3] }); }
+  track().push(Array.isArray(g.s) ? g.s : [[g.t, g.p[0], g.p[1], g.p[3]]], time());
   if (Array.isArray(g.a) && g.a.every(num) && h.atk?.t !== g.a[0]) { h.atk = { t: g.a[0], target: g.a[1], hit: true }; sfx.jab(); }
   if (Array.isArray(g.m) && g.m.every(num)) { h.act = g.m[0]; h.actT = g.m[1]; }
   if (Array.isArray(g.e)) for (const v of g.e) if (Array.isArray(v) && PLACES[v[0]] && num(v[1]) && !h.done.some(q => q.p === v[0])) h.done.push({ p: v[0], t: v[1] });
@@ -325,7 +324,7 @@ function events(t, dt) {
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.12, (now - prev) / 1000); prev = now;
-  if (mode === 'net') { if (!G) { if (net.state === 'play') netStep(0); } else netStep(time()); }
+  if (mode === 'net') { if (!G) { if (net.state === 'play') netStep(0); } else netStep(time(), dt); }
   if (!G) { // 메뉴 배경: 군중이 돌아다니는 광장
     const t = now / 1000 % 95 + 1; for (let i = 0; i < N; i++) W.coat(i, demo.actor(i, t), dt, false, false); W.coatsDone();
     const a = calmMotion ? .5 : .5 + Math.sin(now / 14000) * .35, wide = innerWidth > 760, L = { x: 0, z: 0 };
@@ -348,7 +347,8 @@ function frame(now) {
     const k = r.who.indexOf(i), st = r.actor(i, Math.max(0, tt)); if (tt < 0) st.mv = 0;
     const h = k >= 0 ? r.H[k] : null, p = h?.atk ? tt - h.atk.t : -1, a = W.coat(i, st, dt, G.snap, p >= 0 && p < .8, sc);
     if (h) W.jab(k, a, p, sc);
-    if (run && hot && st.mv && now > (G.splash[i] || 0)) { G.splash[i] = now + 140; W.splash(a.x, a.z, 9); sfx.splash(); }
+    const wet = mode === 'net' && k === 1 - G.me ? G.trk?.caught : hot && st.mv;
+    if (run && wet && now > (G.splash[i] || 0)) { G.splash[i] = now + 140; W.splash(a.x, a.z, 9); sfx.splash(); }
   }
   W.coatsDone(); G.snap = false;
   // 카메라
