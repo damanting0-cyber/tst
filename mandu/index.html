@@ -62,11 +62,12 @@ body:not(.menu) #tools .mute,.menu .pad,.menu #pause,.menu #acts,.local #acts,.o
 #how{margin-top:10px;font-size:15px}#how summary{cursor:pointer;font-weight:600;padding:6px 0}
 #how ul{display:grid;gap:6px;color:var(--sub);padding:4px 0 0}
 #lmsg{background:var(--soft);border-radius:12px;padding:12px 14px;font-size:15px}#lmsg:empty{display:none}
-#rooms{height:172px;overflow-y:auto;overscroll-behavior:contain;border-block:1px solid var(--line);margin-top:-8px;flex:none}
-#rooms li{display:flex;align-items:center;gap:12px;padding:6px 0}#rooms li+li{border-top:1px solid var(--line)}
-#rooms b{flex:1;font-weight:600;overflow-wrap:anywhere}#rooms span{font-size:14px;color:var(--sub);white-space:nowrap}
-#rooms button{font-size:15px;padding:0 13px}
-#rooms .none{height:100%;flex-direction:column;justify-content:center;color:var(--sub);font-size:15px}
+#wait .sub{font-size:15px;color:var(--sub);font-weight:600;margin-top:4px}
+.rlist{height:172px;overflow-y:auto;overscroll-behavior:contain;border-block:1px solid var(--line);margin-top:-8px;flex:none}
+.rlist li{display:flex;align-items:center;gap:12px;padding:6px 0}.rlist li+li{border-top:1px solid var(--line)}
+.rlist b{flex:1;font-weight:600;overflow-wrap:anywhere}.rlist span{font-size:14px;color:var(--sub);white-space:nowrap}
+.rlist button{font-size:15px;padding:0 13px}
+.rlist .none{height:100%;flex-direction:column;justify-content:center;color:var(--sub);font-size:15px}
 #make{display:flex;gap:8px}#make input{flex:1}#make .main{height:48px}
 fieldset{border:0;margin:0;padding:0;display:grid;gap:4px;font-size:15px}
 .row{display:flex;align-items:center;gap:2px}.row>span{flex:1;color:var(--sub)}
@@ -123,7 +124,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:4px;font-size:15px}
  .menu #tools{left:auto;right:10px;top:10px;width:auto}
  #start,#wait{width:auto;left:0;top:19vh;padding:20px 20px max(24px,env(safe-area-inset-bottom));gap:14px}#wait{justify-content:flex-start}
  h1{font-size:30px}.lead{margin-top:4px;font-size:15px}#how{margin-top:0}#how summary{padding:10px 0}
- #rooms{height:115px}#start .main{padding:0 18px}#solo{min-height:48px}
+   .rlist{height:115px}#start .main{padding:0 18px}#solo{min-height:48px}
  .btns button{flex:1}
  .pad{display:grid;grid-template-columns:112px minmax(0,1fr) 96px;grid-template-rows:auto auto auto;gap:2px 14px;align-items:center;align-content:center;padding:10px;background:var(--soft);border-radius:22px;min-height:132px}
  .local #p1{transform:rotate(180deg)}
@@ -181,7 +182,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:4px;font-size:15px}
     <li>역할을 바꿔 가며, 더 적게 찔러 잡은 쪽이 우승해요.</li></ul></details></div>
     <p id="lmsg" role="status"></p>
     <h2>방 목록</h2>
-    <ul id="rooms" aria-live="polite"></ul>
+    <ul class="rlist" id="rooms" aria-live="polite"></ul>
     <form id="make"><input id="rname" maxlength="16" autocomplete="off" placeholder="방 이름" aria-label="방 이름"><button class="main" id="go">방 만들기</button></form>
     <fieldset id="opts">
       <div class="row"><span>만두</span><label><input type="radio" name="n" id="n6" value="6">6개</label><label><input type="radio" name="n" id="n9" value="9" checked>9개</label><label><input type="radio" name="n" id="n12" value="12">12개</label></div>
@@ -194,6 +195,8 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:4px;font-size:15px}
 <section id="wait" hidden><h2></h2>
   <p id="wmsg" role="status"></p>
   <div id="invite"><input id="link" readonly aria-label="초대 링크"><div class="btns"><button class="main" id="copy">링크 복사</button><button id="send">보내기</button></div></div>
+  <h2 class="sub">다른 방</h2>
+  <ul class="rlist" id="rooms2" aria-live="polite"></ul>
   <div class="btns"><button id="retry" hidden>다시 연결</button><button id="cancel">처음으로</button></div></section>
 <section class="card" id="gone" role="alert" hidden><h2></h2><p></p><div class="btns"><button class="main" id="again">새 상대 기다리기</button><button id="out">나가기</button></div></section>
 <div class="over" id="end" hidden><div class="card"><h2></h2><p></p><div class="btns"><button class="main" id="next"></button><button id="home">처음으로</button></div></div></div>
@@ -557,7 +560,7 @@ function notice() {                       // 끊겼다고 알려만 주고, 나�
 function waitAgain() {                    // 방장: 방은 그대로 두고 새 상대를 받음
   st = { r: st.r + 1, sc: [0, 0], g: null, res: null }; rd = st.r; mode = 'wait'; opp = null; gone = bye = false; back = null; store.set('mandu-st', '');
   chatClear(); document.body.className = 'menu'; $('#end').hidden = $('#gone').hidden = true; $('#wait').hidden = false; $('#wait h2').textContent = rname; $('#invite').hidden = false;
-  wmsg(WAIT); clouds = []; lobbyCrowd(); post(false); push();
+  wmsg(WAIT); clouds = []; lobbyCrowd(); post(false); push(); drawRooms();
 }
 const WAIT = '방 목록에 올라갔어요. 누가 들어오면 바로 시작해요. 링크를 보내서 친구를 불러도 돼요.';
 const num = v => typeof v === 'number' && isFinite(v), wmsg = s => { $('#wmsg').textContent = s; };
@@ -573,25 +576,29 @@ function connect() {
 const roomName = v => typeof v === 'string' ? v.trim().slice(0, 16) : '';
 function post(playing) { if (seat === 0 && room) lobby?.presence({ c: code, nm: rname, s: playing ? 1 : 0 }).catch(() => {}); }
 function drawRooms(fail) {
-  if (mode !== 'menu') return;
-  const seen = new Set, list = $('#rooms'), rows = [];
-  for (const { isMe, presence: p } of lobby?.peers() || []) if (!isMe && /^[a-z0-9]{6}$/.test(p.c) && roomName(p.nm) && !seen.has(p.c)) { seen.add(p.c); rows.push(p); }
+  if (mode !== 'menu' && mode !== 'wait') return;
+  const seen = new Set, lists = [$('#rooms'), $('#rooms2')], rows = [];
+  for (const { isMe, presence: p } of lobby?.peers() || []) if (!isMe && /^[a-z0-9]{6}$/.test(p.c) && p.c !== code && roomName(p.nm) && !seen.has(p.c)) { seen.add(p.c); rows.push(p); }
   rows.sort((a, b) => (a.s ? 1 : 0) - (b.s ? 1 : 0));
   const el = (t, x) => { const e = document.createElement(t); e.textContent = x; return e; };
-  list.replaceChildren(...rows.slice(0, 50).map(p => {
-    const li = el('li', ''), b = el('button', '들어가기'); b.type = 'button'; b.disabled = !!p.s; b.onclick = () => enter(p.c, false, true);
+  for (const list of lists) list.replaceChildren(...rows.slice(0, 50).map(p => {
+    const li = el('li', ''), b = el('button', '들어가기'); b.type = 'button'; b.disabled = !!p.s; b.onclick = () => joinFrom(p.c);
     li.append(el('b', roomName(p.nm)), el('span', p.s ? '게임 중' : '1명 대기'), b); return li;
   }));
-  if (!rows.length) {
-    const li = el('li', fail === true ? '방 목록을 불러오지 못했어요.' : lobby?.connected() ? '열린 방이 없어요. 방을 만들어 보세요.' : '방 목록을 불러오는 중이에요.'); li.className = 'none';
+  for (const list of lists) if (!rows.length) {
+    const li = el('li', fail === true ? '방 목록을 불러오지 못했어요.' : lobby?.connected() ? (mode === 'wait' ? '지금은 다른 방이 없어요.' : '열린 방이 없어요. 방을 만들어 보세요.') : '방 목록을 불러오는 중이에요.'); li.className = 'none';
     if (fail === true) { const b = el('button', '다시 불러오기'); b.type = 'button'; b.onclick = () => { drawRooms(); connect().catch(() => {}); }; li.append(b); }
     list.append(li);
   }
 }
+function joinFrom(c) {                    // 지금 방을 나간 뒤 고른 방에 들어감
+  if (room || code) leaveRoom();
+  enter(c, false, true);
+}
 async function enter(c, host, listed) {      // listed: 목록에서 고른 방
   $('#lmsg').textContent = ''; joinAt = 0; offAt = 0; gone = bye = false; back = null;
   code = c; seat = host ? 0 : 1; local = false; st = null; opp = null; rd = 0; bestRtt = 1e9; pings = 0; clockOff = 0; mode = 'wait';
-  $('#start').hidden = true; $('#wait').hidden = false; $('#invite').hidden = !host;
+  $('#start').hidden = true; $('#wait').hidden = false; $('#invite').hidden = !host; drawRooms();
   $('#wait h2').textContent = host ? rname : '방에 들어가는 중';
   wmsg('서버에 연결하는 중이에요.'); if (host) { store.set('mandu-host', c); $('#link').value = '링크를 만드는 중'; }
   history.replaceState(null, '', location.pathname + location.search + '#' + c);
