@@ -32,7 +32,7 @@ function begin(seed, t0) {
   $('hud').hidden = false; $('toast').textContent = ''; panels(); touchUI(); chatPlace('game');
   $('hint').textContent = 'WASD 걷기, 마우스 둘러보기, 클릭 찌르기, 오른쪽 클릭이나 E 던지기, Enter 채팅';
   $('hint').hidden = coarse; const g = G; setTimeout(() => { if (G === g) $('hint').hidden = true; }, 14000);
-  say(score[0] + score[1] ? 'AI인 척 돌아다니다 사람을 찾아 찌르세요' : '둘러보기는 티 나지 않습니다. 걸음걸이로 들키지 마세요', '', 5500);
+  say(score[0] + score[1] ? '가운데 구역을 오래 차지하거나, 상대를 찾아 맞히세요' : '둘러보기는 티 나지 않습니다. 걸음걸이로 들키지 마세요', '', 5500);
   if (document.activeElement !== $('sayT')) $('c').focus();
 }
 function start() {
@@ -59,7 +59,8 @@ function result() {
   if (end) net.set({ st: 'end' });             // 자리를 비워 다음 사람이 들어오게
   $('resT').textContent = o.w < 0 ? '무승부' : won ? (end ? '최종 승리!' : '이겼습니다') : (end ? '최종 패배' : '졌습니다');
   $('score').textContent = `${score[G.me]} 대 ${score[1 - G.me]}`;
-  $('resP').textContent = o.why === 'kill' ? (won ? '우산으로 상대를 맞혔습니다.' : `${foeName}의 우산에 맞았습니다.`) : '아무도 상대를 찾지 못했습니다.';
+  $('resP').textContent = o.why === 'kill' ? (won ? '우산으로 상대를 맞혔습니다.' : `${foeName}의 우산에 맞았습니다.`) : '둘 다 구역을 차지하지 못했습니다.';
+  if (o.why === 'zone') { const s = r.total(Sim.END), l = r.zone(Sim.END).owner; $('resP').textContent = `구역 점수 ${s[G.me]} 대 ${s[1 - G.me]}. 마지막 주인인 ${nm(l)}에게 ${Sim.BONUS}점이 더해졌습니다.`; }
   const ul = $('resL'); ul.textContent = '';
   for (const k of [G.me, 1 - G.me]) { const li = esc('li'), i = esc('span'); i.textContent = nm(k); i.style.color = COL[k === G.me ? 0 : 1]; const w = r.kills.filter(v => v.by === k && !r.who.includes(v.target)).length; li.append(i, ` : AI를 ${w}명 맞혔어요`); ul.append(li); }
   if (!end) { const li = esc('li'); li.textContent = '곧 다음 판이 시작됩니다.'; ul.append(li); }
@@ -76,7 +77,7 @@ function map() { // 두 사람의 동선 공개
 function home() {
   G = null; active = false; net.stop(); if (document.pointerLockElement) document.exitPointerLock();
   for (const id of ['hud', 'res', 'wait', 'pause']) $(id).hidden = true; $('menu').hidden = false; chatPlace('menu'); if (document.fullscreenElement) document.exitFullscreen().catch(() => { });
-  W.mark.visible = false; [...W.umb, ...W.air].forEach(u => u.visible = false); W.reveal.forEach(m => m.visible = false); W.bus.position.x = -90; W.A.forEach(a => a.seen = false); netText();
+  W.mark.visible = false; W.zone.visible = false; [...W.umb, ...W.air].forEach(u => u.visible = false); W.reveal.forEach(m => m.visible = false); W.bus.position.x = -90; W.A.forEach(a => a.seen = false); netText();
 }
 
 // ───────── 화면 글
@@ -84,12 +85,14 @@ function say(t, cls = '', ms = 3200) { const d = esc('div'); d.textContent = t; 
 function panels() {
   for (const slot of [0, 1]) {
     const k = slot ? 1 - G.me : G.me, p = $('p' + slot);
-    p.innerHTML = `<header><span></span><span class="wins">${[0, 1].map(i => `<i class="${score[k] > i ? 'on' : ''}"></i>`).join('')}</span></header>${slot ? '' : '<div class="meter"></div>'}`;
+    p.innerHTML = `<header><span></span><span class="wins">${[0, 1].map(i => `<i class="${score[k] > i ? 'on' : ''}"></i>`).join('')}</span></header><div class="meter"><b></b><span></span></div>`;
     p.querySelector('header span').textContent = nm(k); p._k = k; p._s = '';
   }
 }
 function hud(t) {
-  const u = `우산 ${G.r.H[G.me].umb}개`, m = $('p0').querySelector('.meter'); if (m.textContent !== u) m.textContent = u;
+  const z = G.r.zone(t), h = G.r.H[G.me], put = (e, v) => { if (e.textContent !== v) e.textContent = v; };
+  for (const slot of [0, 1]) { const k = slot ? 1 - G.me : G.me, p = $('p' + slot), m = p.querySelector('.meter'); put(m.firstChild, `구역 ${Math.floor(z.hold[k])}점`); put(m.lastChild, slot ? (z.owner === k ? '주인' : '') : `우산 ${h.umb}개`); p.classList.toggle('own', z.owner === k); }
+  $('cap').hidden = !h.prog; $('cap').querySelector('i').style.width = h.prog / Sim.TAKE * 100 + '%';
   const left = Math.max(0, Math.ceil(END - Math.max(0, t))), c = $('clock');
   c.firstChild.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; c.lastChild.textContent = t < LAST_BUS ? `막차까지 ${Math.ceil(LAST_BUS - Math.max(0, t))}초` : `남은 AI ${G.r.crowd(t)}명`;
   $('big').textContent = t < 0 ? Math.min(3, Math.ceil(-t)) : '';
@@ -232,7 +235,7 @@ function netStep(t, dt) {
   }
   if (!G) return;
   const key = net.host ? rd.mid + '/' + rd.n : G.key;
-  if (now - sentAt > 75) { const h = G.r.H[G.me], f = v => Math.round(v * 100) / 100; sentAt = now; G.hist = [...(G.hist || []), [f(t), f(h.x), f(h.z), h.mv]].slice(-14); net.set({ g: { key, s: G.hist, t: f(t), p: [f(h.x), f(h.z), f(h.yaw), h.mv], a: h.atk ? [h.atk.t, h.atk.target] : null, w: h.thr ? [h.thr.t, h.thr.x, h.thr.z, h.thr.yaw, h.thr.end] : null, n: h.noise ? [h.noise.t, h.noise.x, h.noise.z] : null, k: G.r.kills.filter(v => v.by === G.me).map(v => [v.t, v.target, v.x, v.z]) } }); }
+  if (now - sentAt > 75) { const h = G.r.H[G.me], f = v => Math.round(v * 100) / 100; sentAt = now; G.hist = [...(G.hist || []), [f(t), f(h.x), f(h.z), h.mv]].slice(-14); net.set({ g: { key, s: G.hist, t: f(t), p: [f(h.x), f(h.z), f(h.yaw), h.mv], a: h.atk ? [h.atk.t, h.atk.target] : null, w: h.thr ? [h.thr.t, h.thr.x, h.thr.z, h.thr.yaw, h.thr.end] : null, c: G.r.caps.filter(v => v.by === G.me).map(v => v.t), n: h.noise ? [h.noise.t, h.noise.x, h.noise.z] : null, k: G.r.kills.filter(v => v.by === G.me).map(v => [v.t, v.target, v.x, v.z]) } }); }
   if (d?.g?.key === key) pull(d);
   if (net.host && !G.over) { const o = G.r.outcome(t); if (o && t > o.t + .8) { rd = { ...rd, res: o }; net.set({ rd }); finish(o); } }
   if (net.host && G.over && !(Math.max(...score) >= 2 && score[0] !== score[1]) && now - G.over.at > 9000) hostRound(rd.n + 1);
@@ -245,6 +248,7 @@ function pull(d) {
   // 던지기와 재채기는 신호가 늦게 와도 처음부터 보이고 들리게 받은 때부터 재생한다
   if (Array.isArray(g.w) && g.w.length === 5 && g.w.every(num)) { const [a, x, z, yaw, end] = g.w; if (h.thr?.t !== a) { h.thr = { t: a, x, z, yaw, end, d: 0, seen: time() }; sfx.toss(); } else h.thr.end = end; }
   if (Array.isArray(g.n) && g.n.length === 3 && g.n.every(num) && h.noise?.t !== g.n[0]) { h.noise = { t: g.n[0], x: g.n[1], z: g.n[2] }; if (!G.over) heard(h.noise); }
+  if (Array.isArray(g.c)) for (const v of g.c.slice(0, 40)) if (num(v) && v >= Sim.TAKE - .5 && v < Math.min(Sim.END, time() + 2)) r.take(k, v);
   if (Array.isArray(g.k)) for (const v of g.k) if (Array.isArray(v) && v.every(num) && v[1] >= 0 && v[1] < N && !r.kills.some(q => q.by === k && q.target === v[1])) r.addKill({ t: v[0], by: k, target: v[1], x: v[2], z: v[3] });
 }
 
@@ -260,8 +264,12 @@ let prev = performance.now(); const cam = { x: 0, z: 0 };
 function events(t, dt) {
   const r = G.r;
   const h = r.H[G.me];
-  if (h.idle > Sim.IDLE - 2.5 && !G.itch && t > 0) { G.itch = true; say('코가 간질간질… 움직이지 않으면 재채기가 나요', '', 2200); } else if (h.idle < Sim.IDLE - 4.5) G.itch = false;
-  if (h.noise && h.noise.t !== G.nz) { G.nz = h.noise.t; sfx.sneeze(0, 1); say(h.noise.idle ? '에취! 너무 오래 서 있었어요. 상대가 들었습니다' : '에취! 상대도 나도 재채기를 했습니다', '', 2800); }
+  if (r.caps.length > (G.caps || 0)) { // 주인이 바뀌었다. 지금 구역 안에 사람이 있다는 뜻이기도 하다
+    G.caps = r.caps.length; const me = r.zone(t + 1).owner === G.me; me ? sfx.done() : sfx.bell();
+    say(me ? '구역을 차지했습니다. 상대도 방금 알았어요' : '상대가 구역을 차지했습니다. 지금 저 안에 있어요!', me ? '' : 'hot', 3800);
+  }
+  if (t > Sim.END - 20 && !G.late) { G.late = true; say(`20초 남았습니다. 마지막 주인은 ${Sim.BONUS}점을 더 받아요`, 'hot', 3800); }
+  if (h.noise && h.noise.t !== G.nz) { G.nz = h.noise.t; sfx.sneeze(0, 1); say('에취! 상대도 나도 재채기를 했습니다', '', 2800); }
   r.strikes.forEach((s, i) => {
     if (t > s - 2.4 && t < s && G.warned < i) { G.warned = i; sfx.rumble(); say('우르릉… 곧 번개가 칩니다', '', 2300); }
     if (t >= s && t < s + 1 && G.struck < i) { G.struck = i; sfx.crack(); if (!calmMotion) $('flash').animate([{ opacity: .85 }, { opacity: .1, offset: .25 }, { opacity: .5, offset: .35 }, { opacity: 0 }], { duration: 650 }); say('얼음! 움직이지 마세요', 'hot', 1600); }
@@ -306,6 +314,7 @@ function frame(now) {
     cam.x = me.x; cam.z = me.z; const bob = calmMotion ? 0 : Math.abs(Math.cos(me.ph)) * .035 * me.w; W.cam.fov = 66;
     W.cam.position.set(cam.x, 1.42 + bob, cam.z); W.cam.lookAt(cam.x + Math.sin(cy) * Math.cos(pitch), 1.42 + bob - Math.sin(pitch), cam.z + Math.cos(cy) * Math.cos(pitch));
     const wp = h.thr ? t - h.thr.t : -1, winding = wp >= 0 && wp < Sim.WIND;
+    const own = r.zone(t).owner; W.zone.visible = true; W.zone.material.color.set(own < 0 ? '#ffffff' : own === G.me ? '#ff5a3c' : '#3f7bff');
     W.hand(G.me, h.atk ? t - h.atk.t : -1, h.umb > 0 && !(wp >= Sim.WIND && wp < 1.3) || winding, Math.sin(me.ph) * .012 * me.w + (winding ? Math.min(1, wp / .3) * .3 : 0));
     const q = t > 0 && r.ready(G.me, t) ? r.aim(G.me, t, cy) : -1; W.mark.visible = q >= 0; if (q >= 0) { W.mark.position.x = W.A[q].x; W.mark.position.z = W.A[q].z; }
     $('hud').classList.toggle('aim', q >= 0); hud(t);
@@ -313,9 +322,9 @@ function frame(now) {
     const b = W.A[r.who[Math.max(0, G.over.w)]], a = cy + (now - G.over.at) / 2600, f = 1 - Math.exp(-dt * 5); cam.x += (b.x - cam.x) * f; cam.z += (b.z - cam.z) * f; W.cam.fov = 55;
     W.cam.position.set(cam.x - Math.sin(a) * 5, 3.3, cam.z - Math.cos(a) * 5); W.cam.lookAt(cam.x, 1, cam.z);
     r.who.forEach((id, i) => { const m = W.reveal[i], q = W.A[id]; m.visible = $('res').hidden; m.position.x = q.x; m.position.z = q.z; m.scale.setScalar(1 + Math.sin(now / 160) * .08); });
-    $('big').textContent = ''; $('hud').classList.remove('aim');
+    $('big').textContent = ''; $('cap').hidden = true; $('hud').classList.remove('aim');
   }
   W.cam.updateProjectionMatrix(); W.render(dt, cam);
 }
 window.ready = true; if (/[?&]u=/.test(location.search)) history.replaceState(null, '', location.pathname);
-netText(); chatPlace('menu'); net.init().then(() => net.set({ st: 'idle', nk: nick, ch: sent.length ? sent : null })); setInterval(netText, 2000); requestAnimationFrame(frame);
+W.zone.visible = false; netText(); chatPlace('menu'); net.init().then(() => net.set({ st: 'idle', nk: nick, ch: sent.length ? sent : null })); setInterval(netText, 2000); requestAnimationFrame(frame);

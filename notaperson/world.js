@@ -1,6 +1,6 @@
 // 비 오는 광장과 우비들 (three.js)
 import * as T from 'three';
-import { N, PLACES, LAMP_POS, TREES, HALF, BUS_STOP } from './sim.js';
+import { N, PLACES, LAMP_POS, TREES, HALF, BUS_STOP, ZONE } from './sim.js';
 import { view, onView } from './view.js';
 
 const M = HALF + 2.5;                          // 바닥 반폭. 건물과 도로는 여기에 맞춰 선다
@@ -152,6 +152,8 @@ export class World {
     const g = new T.SphereGeometry(.07, 6, 5); this.dn = 160; this.drops = new T.InstancedMesh(g, new T.MeshBasicMaterial({ color: '#fff' }), this.dn); this.drops.frustumCulled = false; this.s.add(this.drops);
     this.dq = Array.from({ length: this.dn }, () => ({ l: 0, x: 0, y: 0, z: 0, a: 0, b: 0, c: 0 })); this.di = 0;
     const ring = (r, c) => { const m = new T.Mesh(new T.RingGeometry(r, r + .13, 40), new T.MeshBasicMaterial({ color: c, transparent: true, opacity: .95, side: T.DoubleSide })); m.rotation.x = -Math.PI / 2; m.position.y = .05; m.visible = false; this.s.add(m); return m; };
+    { const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); g.fillStyle = g.strokeStyle = '#fff'; g.beginPath(); g.arc(256, 256, 250, 0, 7); g.globalAlpha = .4; g.fill(); g.globalAlpha = 1; g.lineWidth = 12; g.stroke();
+      this.zone = new T.Mesh(new T.CircleGeometry(ZONE.r, 48), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false })); this.zone.rotation.x = -Math.PI / 2; this.zone.position.set(ZONE.x, .03, ZONE.z); this.s.add(this.zone); }
     this.mark = ring(.62, '#d63a28'); this.reveal = [ring(.8, '#d63a28'), ring(.8, '#12363d')];
   }
   splash(x, z, n = 8, v = 1) { for (let i = 0; i < n; i++) { const d = this.dq[this.di = (this.di + 1) % this.dn], a = Math.random() * 6.28, s = (1 + Math.random() * 1.6) * v; Object.assign(d, { l: .6, x, y: .1, z, a: Math.sin(a) * s, b: 2.5 + Math.random() * 2, c: Math.cos(a) * s }); } }

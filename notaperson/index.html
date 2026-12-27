@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>사람 아님</title>
-<meta name="claude:search" content="A 3D hidden-in-plain-sight stealth duel in Korean. First person. Twenty identical yellow raincoats wander a rainy plaza; two are players pretending to be AI. Just wander like an AI, freeze when lightning strikes, find the other human and jab them with an umbrella. Online only, one against one in a single shared room, with a world chat for everyone who has the page open. Played in landscape on phones.">
+<meta name="claude:search" content="A 3D hidden-in-plain-sight stealth duel in Korean. First person. Twenty identical yellow raincoats wander a rainy plaza; two are players pretending to be AI. Hold the central zone for points while wandering like an AI, freeze when lightning strikes, find the other human and jab them with an umbrella. Online only, one against one in a single shared room, with a world chat for everyone who has the page open. Played in landscape on phones.">
 <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dongle:wght@700&family=Gowun+Dodum&family=Jua&display=swap">
 <style>
@@ -53,6 +53,8 @@ claude-share{--claude-color:var(--ink);--claude-height:44px}
 #p0{left:calc(12px + var(--l))}#p1{right:calc(12px + var(--r))}
 .p header{display:flex;justify-content:space-between;align-items:center;font-size:18px;line-height:1.3}
 .wins{display:flex;gap:4px}.wins i{width:12px;height:12px;border-radius:50%;border:2px solid var(--ink)}.wins i.on{background:var(--red)}
+.meter b{font-weight:400}.p{border-bottom:4px solid transparent}#p0.own{border-color:#ff5a3c}#p1.own{border-color:#3f7bff}
+#cap{position:absolute;left:50%;bottom:calc(12px + var(--b));transform:translateX(-50%);width:190px;text-align:center;font-size:15px}#cap span{display:inline-block;background:var(--paper);border-radius:12px;padding:0 12px;margin-bottom:4px}#cap div{height:11px;border-radius:6px;overflow:hidden;background:rgb(243 250 247/.75)}#cap i{display:block;height:100%;background:#ff5a3c}
 .meter{display:flex;gap:10px;justify-content:space-between;margin-top:5px;font-size:14px;line-height:1.3}
 .bar{height:6px;border-radius:3px;margin-top:6px;background:#cfe0dc;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--red)}
 #clock{position:absolute;top:calc(8px + var(--t));left:50%;transform:translateX(-50%);font:700 74px/.8 Dongle,Jua;color:var(--ink);background:var(--paper);border-radius:24px 24px 10px 10px;padding:14px 20px 6px;text-align:center;font-variant-numeric:tabular-nums}
@@ -95,7 +97,7 @@ claude-share{--claude-color:var(--ink);--claude-height:44px}
 @container(max-height:345px){#menuC #sayQ{display:none}}
 .rot #say{left:calc(8px + var(--l));transform:none;width:52cqw}.rot .cbox #say{width:100%}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","./game.js":"./game.js?v=bf98ca8e","./mq.js":"./mq.js?v=bf98ca8e","./net.js":"./net.js?v=bf98ca8e","./sim.js":"./sim.js?v=bf98ca8e","./sound.js":"./sound.js?v=bf98ca8e","./track.js":"./track.js?v=bf98ca8e","./view.js":"./view.js?v=bf98ca8e","./world.js":"./world.js?v=bf98ca8e"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","./game.js":"./game.js?v=2925b61f","./mq.js":"./mq.js?v=2925b61f","./net.js":"./net.js?v=2925b61f","./sim.js":"./sim.js?v=2925b61f","./sound.js":"./sound.js?v=2925b61f","./track.js":"./track.js?v=2925b61f","./view.js":"./view.js?v=2925b61f","./world.js":"./world.js?v=2925b61f"}}</script>
 </head>
 <body>
 <div id="app">
@@ -117,6 +119,7 @@ addEventListener('error', function (e) {
   <div id="bar"><button id="quit">나가기</button><button id="chatB" hidden>채팅</button></div>
   <div id="toast" role="status"></div>
   <div id="dot"></div>
+  <div id="cap" hidden><span>구역 차지하는 중</span><div><i></i></div></div>
   <div id="big"></div>
 
   <div id="hint"></div>
@@ -131,7 +134,7 @@ addEventListener('error', function (e) {
 
 <main id="menu"><div>
   <h1>사람 아님</h1>
-  <p class="lead">노란 우비 20명 중 사람은 둘뿐입니다. AI인 척하면서 다른 한 사람을 먼저 찾아 우산으로 찌르세요.</p>
+  <p class="lead">노란 우비 20명 중 사람은 둘뿐입니다. AI인 척하며 가운데 구역을 차지하고, 상대를 찾으면 우산으로 찌르세요.</p>
   <div class="modes">
     <button class="main" id="mNet">대전 시작 <small id="netS">불러오는 중</small></button>
   </div>
@@ -143,14 +146,14 @@ addEventListener('error', function (e) {
 <div class="sheet" id="rules" hidden><div>
   <h2>들키지 말고, 먼저 찾기</h2>
   <dl>
-    <dt>숨기</dt><dd>할 일은 따로 없습니다. AI처럼 돌아다니면서 누가 사람인지 살펴보세요.</dd>
-    <dt>찌르기</dt><dd>상대를 찌르면 그 판을 이깁니다. AI를 찌르면 우산이 하나 부러지고, 주변 AI가 흩어집니다. 우산은 3개뿐입니다.</dd>
+    <dt>구역</dt><dd>분수 둘레 구역에 5초 있으면 주인이 되고, 뺏기기 전까지 1초에 1점씩 쌓입니다. 주인이 바뀌면 둘 다 바로 압니다.</dd>
+    <dt>찌르기</dt><dd>상대를 맞히면 점수와 상관없이 그 판을 이깁니다. AI를 찌르면 우산이 하나 부러지고, 주변 AI가 흩어집니다. 우산은 3개뿐입니다.</dd>
     <dt>던지기</dt><dd>멀리 있는 상대에게 우산을 던집니다. 팔을 들어 겨누는 모습과 날아가는 우산이 모두에게 보이고, 빗나가도 우산이 하나 줄어듭니다.</dd>
-    <dt>재채기</dt><dd>9초 동안 가만히 있으면 재채기가 나고, 25초마다 두 사람 모두 재채기를 합니다. 상대는 어느 쪽에서 났는지 듣습니다.</dd>
+    <dt>재채기</dt><dd>25초마다 두 사람 모두 재채기를 합니다. 상대는 어느 쪽에서 났는지 듣습니다.</dd>
     <dt>번개</dt><dd>천둥이 우르릉거리면 곧 번개가 칩니다. AI는 모두 얼어붙습니다. 그때 움직이는 사람은 발밑에 물보라가 튑니다.</dd>
     <dt>시선</dt><dd>고개를 돌려 둘러봐도 상대에게는 보이지 않습니다. 몸은 걸을 때만 그 방향으로 돕니다.</dd>
-    <dt>막차</dt><dd>1분 뒤부터 AI가 하나씩 버스를 타고 떠납니다. 숨을 곳이 줄어듭니다.</dd>
-    <dt>승부</dt><dd>두 판을 먼저 이기면 끝납니다. 2분 30초 안에 아무도 못 찾으면 그 판은 무승부입니다.</dd>
+    <dt>막차</dt><dd>1분 10초 뒤부터 AI가 하나씩 버스를 타고 떠나 6명만 남습니다. 숨을 곳이 줄어듭니다.</dd>
+    <dt>승부</dt><dd>두 판을 먼저 이기면 끝납니다. 2분 30초가 지나면 마지막 주인이 20점을 더 받고, 점수가 높은 쪽이 이깁니다.</dd>
   </dl>
   <p class="keys" id="keys"></p>
   <button class="go" id="rulesX">알겠어요</button>
@@ -167,6 +170,6 @@ addEventListener('error', function (e) {
 </div></div>
 
 </div>
-<script type="module" src="./game.js?v=bf98ca8e"></script>
+<script type="module" src="./game.js?v=2925b61f"></script>
 </body>
 </html>

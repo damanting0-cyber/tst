@@ -7,11 +7,14 @@ export const HALF = 14;         // 광장 반폭
 export const WALK = 2.2;         // AI도 사람도 이 속도로만 걷는다
 export const FREEZE = 2.8;      // 번개 때 AI가 멈추는 시간
 export const GRACE = 0.6;       // 번개 뒤 사람이 멈출 여유
-export const LAST_BUS = 60;     // AI가 떠나기 시작하는 시각
+export const STAY = 6;
+export const CENTER = 0.06; // AI가 가운데로 갈 확률. 이 값이면 구역 안에 평균 3명
+export const LAST_BUS = 70;     // AI가 떠나기 시작하는 시각
 export const END = 150;
 export const REACH = 2.1, JAB = 0.35, COOL = 2.5;
 export const WIND = 0.5, FLY = 12, RANGE = 11; // 던지기: 겨누는 시간, 날아가는 속도, 거리
-export const IDLE = 9, SNEEZE = 25; // 이만큼 가만히 있으면, 그리고 이 간격마다 사람은 재채기를 한다 (AI는 길어야 8초쯤 서 있다)
+export const SNEEZE = 25; // 이 간격마다 사람은 재채기를 한다
+export const ZONE = { x: 0, z: 0, r: 5.4 }, TAKE = 5, BONUS = 20; // 가운데 구역: 차지하는 데 걸리는 초, 끝났을 때 주인이 받는 점수
 export const UMB = 3;          // 우산 수 (AI를 찌르면 하나씩 부러진다)
 
 export const PLACES = [
@@ -98,15 +101,15 @@ export class Round {
     for (let i = N - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
     this.who = [ids[0], ids[1]];                 // 사람이 들어간 우비 번호
     this.leaveAt = Array(N).fill(Infinity);
-    ids.slice(2).forEach((id, k) => this.leaveAt[id] = LAST_BUS + k * 2.8);
+    ids.slice(2 + STAY).forEach((id, k) => this.leaveAt[id] = LAST_BUS + k * 5); // STAY명은 끝까지 남아 숨을 곳이 된다
     this.lag = ids.map(() => 0.05 + R() * 0.3);
     this.start = ids.map(() => R() < 0.6 ? zonePoint(R, Math.floor(R() * PLACES.length)) : randPoint(R));
     // 두 사람은 멀리 떨어져 시작한다
     const [a, b] = this.who;
     for (let k = 0; k < 80 && hyp(this.start[a][0] - this.start[b][0], this.start[a][1] - this.start[b][1]) < 13; k++) this.start[b] = randPoint(R);
-    this.kills = [];                             // {t, by, target, x, z}
+    this.caps = []; this.kills = [];                             // {t, by, target, x, z}
     this.H = this.who.map(id => ({
-      id, x: this.start[id][0], z: this.start[id][1], yaw: R() * 6.28, mv: 0, umb: UMB, thr: null, idle: 0, beat: 1, noise: null,
+      id, x: this.start[id][0], z: this.start[id][1], yaw: R() * 6.28, mv: 0, umb: UMB, thr: null, beat: 1, noise: null, prog: 0,
       atk: null, dead: Infinity, pity: false,
     }));
     this.build();
@@ -134,7 +137,7 @@ export class Round {
       cx = x; cz = z;
       if (leaving) { const p = zonePoint(R, BUS_STOP); go(p[0], p[1]); wait(0.4 + R()); go(p[0] * 0.3 + 4 * 0.7, HALF); queue.push({ gone: true }); return; }
       let tx, tz, pl = -1;
-      if (R() < 0.74) { do pl = Math.floor(R() * PLACES.length); while (pl === last); last = pl; [tx, tz] = zonePoint(R, pl); }
+      if (R() < 0.74) { do pl = R() < CENTER ? 0 : 1 + Math.floor(R() * (PLACES.length - 1)); while (pl === last); last = pl; [tx, tz] = zonePoint(R, pl); }
       else [tx, tz] = randPoint(R);
       const q = R();
       if (q < 0.2) { const f = 0.3 + R() * 0.4; go(cx + (tx - cx) * f + R() - 0.5, cz + (tz - cz) * f + R() - 0.5); wait(0.5 + R() * 1.6); }
@@ -208,12 +211,21 @@ export class Round {
     } else h.mv = 0;
     for (const o of OBST) { const ex = h.x - o.x, ez = h.z - o.z, d = hyp(ex, ez) || 0.01, m = o.r + 0.35; if (d < m) { h.x = o.x + ex / d * m; h.z = o.z + ez / d * m; } }
     h.x = clamp(h.x, -HALF, HALF); h.z = clamp(h.z, -HALF, HALF);
+    // 구역: 안에 있기만 하면 된다. 나가면 처음부터
+    if (hyp(h.x - ZONE.x, h.z - ZONE.z) < ZONE.r && t < END && this.zone(t).owner !== k) { h.prog += dt; if (h.prog >= TAKE) { h.prog = 0; this.take(k, Math.round(t * 100) / 100); } } else h.prog = 0;
     // 재채기
-    h.idle = h.mv ? 0 : h.idle + dt; const beat = t >= h.beat * SNEEZE;
-    if (beat || h.idle >= IDLE) { const f = v => Math.round(v * 100) / 100; h.noise = { t: f(t), x: f(h.x), z: f(h.z), idle: !beat }; if (beat) h.beat = Math.floor(t / SNEEZE) + 1; else h.idle = IDLE - 5; }
+    if (t >= h.beat * SNEEZE) { const f = v => Math.round(v * 100) / 100; h.noise = { t: f(t), x: f(h.x), z: f(h.z) }; h.beat = Math.floor(t / SNEEZE) + 1; }
     // 막판에는 빈손이어도 잠시 뒤 하나 생긴다
     if (t > 105 && h.umb < 1) { h.refill ??= t + 6; if (t >= h.refill) { h.umb = 1; h.refill = undefined; } }
   }
+  take(by, t) { if (this.caps.some(c => c.by === by && c.t === t)) return; this.caps.push({ by, t }); this.caps.sort((a, b) => a.t - b.t || a.by - b.by); }
+  // 구역의 주인과 점수. 주인인 동안 1초에 1점 (자리를 떠나도 뺏기기 전까지)
+  zone(t) {
+    const hold = [0, 0]; let owner = -1, from = 0; t = Math.min(t, END);
+    for (const c of this.caps) { if (c.t > t) break; if (owner >= 0) hold[owner] += c.t - from; owner = c.by; from = c.t; }
+    if (owner >= 0) hold[owner] += t - from; return { owner, hold };
+  }
+  total(t) { const { owner, hold } = this.zone(t); return hold.map((v, k) => Math.floor(v) + (t >= END && owner === k ? BONUS : 0)); }
   // 지금 찌르면 맞을 상대
   // 1인칭이라 몸이 아니라 바라보는 방향(look)을 기준으로 고른다
   aim(k, t, look = this.H[k].yaw) {
@@ -281,6 +293,7 @@ export class Round {
     for (const k of this.kills) if (k.target === this.who[1 - k.by]) c.push({ w: k.by, why: 'kill', t: k.t });
     if (c.length) return c.sort((a, b) => a.t - b.t || a.w - b.w)[0];
     if (t < END) return null;
-    return { w: -1, why: 'time', t: END };
+    const [a, b] = this.total(END), { owner } = this.zone(END);
+    return { w: a > b ? 0 : b > a ? 1 : owner, why: owner < 0 ? 'time' : 'zone', t: END };
   }
 }
