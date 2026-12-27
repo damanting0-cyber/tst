@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>사람 아님</title>
+<meta name="claude:search" content="A 3D hidden-in-plain-sight stealth duel in Korean. Thirty-eight identical yellow raincoats wander a rainy plaza; two are players pretending to be AI. Run errands, freeze when lightning strikes, find the other human and jab them with an umbrella. Solo against a bot, two on one screen, or online in one shared room, with a world chat for everyone who has the page open. Played in landscape on phones.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dongle:wght@700&family=Gowun+Dodum&family=Jua&display=swap">
+<style>
+:root{color-scheme:light;--ink:#12363d;--wet:#8fb8b6;--coat:#ffcf1a;--red:#d63a28;--paper:#f3faf7;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--wet);color:var(--ink);font:17px/1.5 Jua,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overscroll-behavior:none;word-break:keep-all}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:0}
+button{font:inherit;color:inherit;border:0;cursor:pointer;min-height:44px;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
+
+#menu{position:fixed;inset:0;overflow:auto;padding:calc(28px + var(--t)) calc(24px + var(--r)) calc(24px + var(--b)) calc(clamp(20px,6vw,84px) + var(--l));display:flex;flex-direction:column;justify-content:center}
+#menu>div{margin:auto 0;width:min(430px,100%)}
+h1{font:700 clamp(120px,21vw,232px)/.62 Dongle,Jua,sans-serif;margin:0 0 .13em -.03em;white-space:nowrap;letter-spacing:-.02em}
+#menu p.lead{margin:0 0 14px;background:rgb(243 250 247/.82);border-radius:8px 8px 22px 22px;padding:10px 18px;font-size:20px;line-height:1.4;text-wrap:pretty}
+.modes{display:grid;gap:8px}
+.modes button{display:flex;justify-content:space-between;align-items:baseline;gap:12px;text-align:left;padding:13px 18px;border-radius:26px 26px 8px 8px;background:var(--paper);font-size:21px}
+.modes button small{font-size:15px;opacity:.75;text-align:right}
+.modes button.main{background:var(--coat)}
+.modes button:hover{background:#fff}.modes button.main:hover{background:#ffdc55}
+.lv{display:flex;gap:6px;margin:0 0 6px}
+.lv button{flex:1;text-align:center;justify-content:center;border-radius:8px 8px 20px 20px;background:rgb(243 250 247/.6)}
+.lv button[aria-pressed=true]{background:var(--ink);color:#fff}
+.foot{display:flex;gap:8px;margin-top:12px;align-items:center;flex-wrap:wrap}
+.foot>button{background:none;text-decoration:underline;text-underline-offset:4px;padding:0 8px 0 0}
+claude-share{--claude-color:var(--ink);--claude-height:44px}
+
+.sheet{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgb(18 54 61/.35);overflow:auto}
+.sheet>div{background:var(--paper);border-radius:46px 46px 14px 14px;padding:28px clamp(20px,5vw,38px) 22px;width:min(620px,100%);max-height:calc(100dvh - 32px);overflow:auto}
+.sheet h2{font-size:34px;line-height:1.1;margin:0 0 12px;text-wrap:balance}
+.sheet p{margin:0 0 14px}
+.sheet .go{background:var(--coat);border-radius:22px 22px 8px 8px;padding:10px 24px;font-size:20px}
+.sheet .sub{background:none;padding:10px 14px;text-decoration:underline;text-underline-offset:4px}
+#rules dl{margin:0 0 16px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 16px;font-family:"Gowun Dodum",sans-serif;font-size:16px}
+#rules dt{font-family:Jua;color:var(--red);font-size:18px;line-height:1.35}#rules dd{margin:0}
+#rules .keys{font-family:"Gowun Dodum",sans-serif;font-size:16px;background:#d9ebe7;padding:12px 16px;border-radius:12px}
+#res .row{display:grid;grid-template-columns:minmax(0,230px) minmax(0,1fr);gap:20px;align-items:start;margin-bottom:16px}
+#map{width:100%;aspect-ratio:1;border-radius:14px;background:#7fa9a8}
+#res ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#score{font-size:44px;line-height:1}
+@media(max-width:520px){#res .row{grid-template-columns:minmax(0,1fr)}#map{width:min(200px,100%)}}
+
+#hud{position:fixed;inset:0;pointer-events:none}
+.p{position:absolute;top:calc(12px + var(--t));width:212px;background:var(--paper);border-radius:26px 26px 10px 10px;padding:9px 14px 11px}
+#p0{left:calc(12px + var(--l))}#p1{right:calc(12px + var(--r))}
+.p header{display:flex;justify-content:space-between;align-items:center;font-size:18px;line-height:1.3}
+.wins{display:flex;gap:4px}.wins i{width:12px;height:12px;border-radius:50%;border:2px solid var(--ink)}.wins i.on{background:var(--red)}
+.chips{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;margin-top:5px}
+.chips b{font-weight:400;font-size:13px;line-height:21px;text-align:center;border-radius:6px;background:#cfe0dc;color:#36565b}
+.chips b.on{color:#fff}
+.meter{display:flex;gap:10px;justify-content:space-between;margin-top:5px;font-size:14px;line-height:1.3}
+.bar{height:6px;border-radius:3px;margin-top:6px;background:#cfe0dc;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--red)}
+#clock{position:absolute;top:calc(8px + var(--t));left:50%;transform:translateX(-50%);font:700 74px/.8 Dongle,Jua;color:var(--ink);background:var(--paper);border-radius:24px 24px 10px 10px;padding:14px 20px 6px;text-align:center;font-variant-numeric:tabular-nums}
+#clock small{display:block;font:15px/1.1 Jua;white-space:nowrap}
+#toast{position:absolute;left:50%;top:22%;transform:translateX(-50%);display:grid;gap:6px;justify-items:center;width:min(92vw,560px)}
+#toast div{background:var(--ink);color:#fff;border-radius:22px;padding:6px 18px;font-size:19px;text-align:center;text-wrap:balance}
+#toast div.hot{background:var(--red);font-size:23px}
+#big{position:absolute;inset:0;display:grid;place-items:center;font:700 min(46vh,46vw)/.6 Dongle,Jua;color:var(--ink)}
+#hint{position:absolute;left:50%;bottom:calc(20px + var(--b));transform:translateX(-50%);background:var(--paper);border-radius:18px;padding:5px 16px;text-align:center;font-size:17px;max-width:92vw}
+.ring{position:absolute;left:50%;bottom:calc(74px + var(--b));transform:translateX(-50%);text-align:center;width:210px}
+.ring span{display:inline-block;background:var(--paper);border-radius:12px;padding:0 12px;margin-bottom:5px}.ring .bar{height:12px;border-radius:6px}
+#bar{position:absolute;pointer-events:auto;left:50%;transform:translateX(-50%);top:calc(110px + var(--t));display:flex;gap:6px}#bar button{background:rgb(243 250 247/.82);border-radius:16px;padding:0 14px;font-size:15px;white-space:nowrap}
+#chat{position:fixed;left:calc(12px + var(--l));top:calc(122px + var(--t));width:min(300px,40vw);pointer-events:none;font-size:16px}
+#log{display:grid;gap:4px;justify-items:start}#log div{background:rgb(243 250 247/.9);border-radius:4px 14px 14px 14px;padding:3px 12px;max-width:100%;overflow-wrap:anywhere;line-height:1.35}#log div.me{background:var(--coat)}#log b{font-weight:400;color:#a22a1b;margin-right:6px}#log div.sys{background:none;padding-left:2px}
+#menuC{background:rgb(243 250 247/.94);border-radius:26px 26px 10px 10px;padding:12px 14px;margin:14px 0 0}#menuC h2{font-size:18px;margin:0 0 6px;display:flex;justify-content:space-between;gap:8px;align-items:center;font-weight:400}#nick{font:inherit;font-size:16px;width:120px;height:44px;border:0;border-bottom:2px solid var(--ink);background:none;color:var(--ink);padding:0 4px;text-align:right}
+@media(min-width:760px){#menuC{position:fixed;right:calc(20px + var(--r));bottom:calc(20px + var(--b));width:min(350px,36vw)}#menuC #log{height:min(210px,30vh)}}#log div.old{display:none}
+#say{pointer-events:auto;display:grid;gap:6px;position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + var(--t));width:min(520px,calc(100vw - 24px));background:var(--paper);border-radius:22px;padding:10px;z-index:3;box-shadow:0 0 0 3px var(--ink)}
+#say .in{display:flex;gap:6px}#say input{flex:1;font:inherit;font-size:16px;height:44px;border:2px solid var(--ink);border-radius:12px;padding:0 12px;background:#fff;color:var(--ink)}#say button{border-radius:12px;padding:0 12px;background:#d9ebe7;white-space:nowrap}#say .in button[type=submit]{background:var(--coat)}#say .q{display:flex;gap:6px;overflow-x:auto}#say .q button{flex:none;font-size:15px}
+.cbox #chat,.cbox #say{position:static;transform:none;width:100%;box-shadow:none;padding:0;pointer-events:auto}.cbox #log{height:112px;align-content:end;align-content:safe end;overflow:auto;margin-bottom:8px}.cbox #log div.old{display:block}.cbox #log div{background:#d9ebe7}.cbox #log div.me{background:var(--coat)}.cbox #sayX{display:none}.cbox{margin-bottom:12px}
+#touch .st{position:absolute;width:112px;height:112px;margin:-56px;border-radius:50%;border:3px solid rgb(255 255 255/.8);background:rgb(18 54 61/.18)}
+#touch .st i{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:#fff}
+#touch .bt{position:absolute;pointer-events:auto;touch-action:none;width:66px;height:66px;border-radius:50%;background:rgb(243 250 247/.88);font-size:17px;padding:0;user-select:none;-webkit-user-select:none}
+#touch .bt.a{width:92px;height:92px;background:var(--red);color:#fff;font-size:22px}
+#touch .bt.dim{opacity:.45}
+#wait button{margin-top:4px}
+@media(max-width:640px){.p{width:calc(50vw - 16px);padding:7px 9px 8px;border-radius:20px 20px 8px 8px}.p header{font-size:16px}#p0{left:12px}#p1{right:12px}.chips{gap:2px}.chips b{font-size:12px;line-height:18px;border-radius:4px}#clock{top:calc(100px + var(--t));font-size:42px;padding:8px 14px 4px;display:flex;gap:8px;align-items:center;border-radius:16px}#clock small{font-size:14px}#bar{top:calc(148px + var(--t))}#chat{top:calc(250px + var(--t));width:62vw}.meter{font-size:13px}#toast{top:200px}#hint{display:none}.coarse .ring{bottom:calc(230px + var(--b))}h1{font-size:min(39vw,190px)}}
+@media(max-height:480px){h1{font-size:84px;margin-bottom:.2em}#menu{padding-block:14px}#menu p.lead{font-size:17px;margin-bottom:10px}.modes{grid-template-columns:1fr}#menu>div{width:min(620px,60%)}.modes button.main{grid-column:1/-1}.modes button{padding:8px 16px;font-size:18px}.coarse #hint{display:none}#toast{top:42%}#chat{width:min(230px,28vw);font-size:14px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="c" tabindex="-1"></canvas>
+<div id="flash"></div>
+
+<div id="hud" hidden>
+  <div id="clock"><span></span><small></small></div>
+  <section class="p" id="p0"></section>
+  <section class="p" id="p1"></section>
+  <div id="bar"><button id="quit">멈춤</button><button id="chatB" hidden>채팅</button></div>
+  <div id="toast" role="status"></div>
+  <div id="big"></div>
+  <div class="ring" id="ring" hidden><span></span><div class="bar"><i></i></div></div>
+  <div id="hint"></div>
+  <div id="touch"></div>
+</div>
+
+<div id="chat" hidden><div id="log" role="log" aria-label="채팅"></div></div>
+<form id="say" hidden>
+  <div class="in"><input id="sayT" maxlength="60" placeholder="모두에게 할 말" aria-label="채팅 입력" autocomplete="off" enterkeyhint="send"><button type="submit">보내기</button><button type="button" id="sayX">닫기</button></div>
+  <div class="q" id="sayQ"></div>
+</form>
+
+<main id="menu"><div>
+  <h1>사람 아님</h1>
+  <p class="lead">노란 우비 38명 중 사람은 둘뿐입니다. AI인 척하면서 다른 한 사람을 먼저 찾아 우산으로 찌르세요.</p>
+  <div class="modes">
+    <button class="main" id="mSolo">혼자 하기 <small>봇이 사람인 척합니다</small></button>
+    <div class="lv" id="lv"><button data-l="easy">쉬움</button><button data-l="normal">보통</button><button data-l="hard">어려움</button></div>
+    <button id="mLocal">한 화면에서 둘이 <small>내가 누군지부터 찾기</small></button>
+    <button id="mNet">온라인으로 둘이 <small id="netS">연결 확인 중</small></button>
+  </div>
+  <div class="foot"><button id="mRules">규칙과 조작</button><button id="mSnd">소리 끄기</button><claude-share></claude-share></div>
+  <section id="menuC" class="cbox"><h2><span>월드채팅</span><input id="nick" maxlength="10" aria-label="내 이름" autocomplete="off"></h2></section>
+  <p id="load" role="status">광장을 불러오는 중</p>
+</div></main>
+
+<div class="sheet" id="rules" hidden><div>
+  <h2>들키지 말고, 먼저 찾기</h2>
+  <dl>
+    <dt>찌르기</dt><dd>상대를 찌르면 그 판을 이깁니다. AI를 찌르면 우산이 하나 부러지고, 주변 AI가 놀라 달아납니다. 우산은 2개로 시작합니다.</dd>
+    <dt>볼일</dt><dd>장소 8곳 중 6곳에서 5초씩 가만히 서 있으면 찌르지 않아도 이깁니다. 한 곳을 마칠 때마다 우산이 하나 생기지만(최대 3개), 3초 뒤 종이 울려 어디였는지 상대에게 알려집니다.</dd>
+    <dt>번개</dt><dd>천둥이 우르릉거리면 곧 번개가 칩니다. AI는 모두 얼어붙습니다. 그때 움직이는 사람은 발밑에 물보라가 튑니다.</dd>
+    <dt>달리기</dt><dd>AI는 놀랐을 때만 뜁니다. 비명이 난 직후라면 섞여서 뛸 수 있습니다.</dd>
+    <dt>막차</dt><dd>1분 40초부터 AI가 하나씩 버스를 타고 떠납니다. 숨을 곳이 줄어듭니다.</dd>
+    <dt>승부</dt><dd>두 판을 먼저 이기면 끝납니다. 3분 40초가 지나면 볼일을 더 많이 본 쪽이 이깁니다.</dd>
+  </dl>
+  <p class="keys" id="keys"></p>
+  <button class="go" id="rulesX">알겠어요</button>
+</div></div>
+
+<div class="sheet" id="pause" hidden><div><h2 id="pauseT">잠깐 멈췄어요</h2><p id="pauseP"></p><button class="go" id="resume">계속하기</button><button class="sub" id="leave">나가기</button></div></div>
+<div class="sheet" id="turn" hidden><div><h2>휴대폰을 가로로 돌려 주세요</h2><p>광장이 넓게 보여서 상대를 찾기 쉽습니다. 돌리면 바로 시작합니다.</p><button class="go" id="turnG">가로로 바꾸기</button><button class="sub" id="turnX">세로로 계속하기</button></div></div>
+<div class="sheet" id="wait" hidden><div><h2 id="waitT">상대를 기다리는 중</h2>
+  <p id="waitP" role="status"></p><div id="waitC" class="cbox"></div><button class="go" id="linkB">초대 링크 복사</button><button class="sub" id="waitX">그만 기다리기</button></div></div>
+<div class="sheet" id="res" hidden><div>
+  <h2 id="resT"></h2>
+  <div class="row"><canvas id="map" width="460" height="460" role="img" aria-label="두 사람이 지나간 길"></canvas><div><div id="score"></div><p id="resP"></p><ul id="resL"></ul></div></div>
+  <div id="resC" class="cbox"></div>
+  <button class="go" id="next">다음 판</button><button class="sub" id="resX">나가기</button>
+</div></div>
+
+<script type="module" src="./game.js"></script>
+</body>
+</html>
