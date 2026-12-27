@@ -212,7 +212,7 @@ let lostAt = 0;
 const link = () => net.room?.status || 'on', num = v => typeof v === 'number' && Number.isFinite(v);
 function netText() {
   const n = net.others().length, w = net.waiting();
-  $('netS').textContent = Date.now() - lostAt < 8000 ? '상대가 나갔습니다' : net.state === 'init' || link() === 'wait' ? '연결하는 중' : net.state === 'none' ? '지금은 연결할 수 없어요' : link() === 'fail' ? '다시 연결하는 중' : net.busy() ? '두 명이 게임 중' : w ? '1명이 기다리는 중!' : `${n + 1}명 접속 중`;
+  $('netS').textContent = Date.now() - lostAt < 8000 ? '상대가 나갔습니다' : net.state === 'init' || link() === 'wait' ? (performance.now() > 9000 ? '다른 서버로 연결하는 중' : '연결하는 중') : net.state === 'none' ? '지금은 연결할 수 없어요' : link() === 'fail' ? '서버에 못 닿음, 다시 시도 중' : net.busy() ? '두 명이 게임 중' : w ? '1명이 기다리는 중!' : `${n + 1}명 접속 중`;
 }
 function waitText() {
   const n = net.others().length;
@@ -314,4 +314,5 @@ function frame(now) {
   }
   W.cam.updateProjectionMatrix(); W.render(dt, cam);
 }
+window.ready = true; if (/[?&]u=/.test(location.search)) history.replaceState(null, '', location.pathname);
 netText(); chatPlace('menu'); net.init().then(() => net.set({ st: 'idle', nk: nick, ch: sent.length ? sent : null })); setInterval(netText, 2000); requestAnimationFrame(frame);

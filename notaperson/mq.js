@@ -8,7 +8,8 @@ const load = () => lib ||= new Promise((ok, no) => { const s = document.createEl
 export class MqRoom {
   constructor() { this.status = 'wait'; this.hs = []; this.mine = {}; this.live = {}; this.foe = null; this.key = ''; this.start(); }
   async start() {
-    try { await load(); const l = await window.mqRoom('notaperson'); this.lobby = l; this.world = await l.join('world'); }
+    try { await load(); const l = await Promise.race([window.mqRoom('notaperson'), new Promise((_, no) => setTimeout(no, 25000))]); // 응답 없이 멈추는 경우 대비
+      this.lobby = l; this.world = await l.join('world'); }
     catch { this.status = 'fail'; this.tell(); setTimeout(() => this.start(), 6000); return; }
     this.id = this.world.peers().find(p => p.sameTab).peer;
     this.world.onPeers(() => this.tell());

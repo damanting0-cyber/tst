@@ -98,10 +98,18 @@ claude-share{--claude-color:var(--ink);--claude-height:44px}
 @container(max-height:345px){#menuC #sayQ{display:none}}
 .rot #say{left:calc(8px + var(--l));transform:none;width:52cqw}.rot .cbox #say{width:100%}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","./game.js":"./game.js?v=388bc79f","./mq.js":"./mq.js?v=388bc79f","./net.js":"./net.js?v=388bc79f","./sim.js":"./sim.js?v=388bc79f","./sound.js":"./sound.js?v=388bc79f","./track.js":"./track.js?v=388bc79f","./view.js":"./view.js?v=388bc79f","./world.js":"./world.js?v=388bc79f"}}</script>
 </head>
 <body>
 <div id="app">
+<script>
+// 게임 코드가 멈추면 "연결하는 중"으로 남지 않게, 한 번 새로 받아 보고 그래도 안 되면 알린다
+addEventListener('error', function (e) {
+  if (window.ready || !(e.message || e.target && e.target.src && /game\.js/.test(e.target.src))) return;
+  if (!/[?&]u=/.test(location.search) && !window.claude) { location.replace(location.pathname + '?u=' + Date.now()); return; }
+  var s = document.getElementById('netS'), l = document.getElementById('load'); if (s) s.textContent = '시작 실패'; if (l) { l.hidden = false; l.textContent = '게임을 시작하지 못했습니다. 새로고침해 주세요. (' + (e.message || '파일을 받지 못함') + ')'; }
+}, true);
+</script>
 <canvas id="c" tabindex="-1"></canvas>
 <div id="flash"></div>
 
@@ -128,7 +136,7 @@ claude-share{--claude-color:var(--ink);--claude-height:44px}
   <h1>사람 아님</h1>
   <p class="lead">노란 우비 20명 중 사람은 둘뿐입니다. AI인 척하면서 다른 한 사람을 먼저 찾아 우산으로 찌르세요.</p>
   <div class="modes">
-    <button class="main" id="mNet">대전 시작 <small id="netS">연결하는 중</small></button>
+    <button class="main" id="mNet">대전 시작 <small id="netS">불러오는 중</small></button>
   </div>
   <div class="foot"><button id="mRules">규칙과 조작</button><button id="mSnd">소리 끄기</button><claude-share></claude-share></div>
   <section id="menuC" class="cbox"><h2><span>월드채팅</span><input id="nick" maxlength="10" aria-label="내 이름" autocomplete="off"></h2></section>
@@ -160,6 +168,6 @@ claude-share{--claude-color:var(--ink);--claude-height:44px}
 </div></div>
 
 </div>
-<script type="module" src="./game.js"></script>
+<script type="module" src="./game.js?v=388bc79f"></script>
 </body>
 </html>
