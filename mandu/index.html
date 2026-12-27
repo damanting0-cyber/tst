@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>누가 내 만두야?</title>
-<meta name="claude:search" content="링크를 보내면 멀리 있는 친구와 둘이 겨루는 온라인 파티 게임. 똑같이 생긴 만두 무리 속에서 자기 만두를 찾고, 상대 만두를 젓가락으로 찌르거나 양념 다섯 가지를 몰래 찍으면 이긴다. 초록 멜라민 접시와 단무지색 분식집 그림. 숨은 스파이 찾기, 온라인 2인용 대전 게임. Online two-player hidden-in-a-crowd dumpling game.">
+<meta name="claude:search" content="링크를 보내면 멀리 있는 친구와 둘이 하는 온라인 파티 게임. 한 명은 똑같이 생긴 만두 무리에 숨어 양념 다섯 가지를 순서대로 찍고, 한 명은 젓가락으로 진짜를 골라 찌른다. 역할을 바꿔 가며 더 적게 찔러 잡은 쪽이 우승. 채팅창이 있는 초록 접시 분식집 그림. Online two-player hidden-in-a-crowd dumpling game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Gothic+A1:wght@500;700&display=swap">
 <style>
@@ -31,11 +31,6 @@ button:focus-visible,label:focus-within{outline:4px solid var(--blue);outline-of
 .pad{color:#fff;border-radius:22px;padding:18px 16px;display:flex;flex-direction:column;gap:14px;touch-action:none;position:relative;overflow:hidden}
 #p0{grid-area:a;background:var(--red)}#p1{grid-area:b;background:var(--blue)}
 .pad h2{font-size:34px;line-height:1}
-.wins{display:flex;gap:6px;margin-top:8px}
-.wins i{width:18px;height:18px;border-radius:50%;border:3px solid #fff}.wins i.on{background:var(--yellow)}
-.sticks{display:flex;gap:10px;height:44px;align-items:end}
-.sticks i{width:14px;height:44px;border-left:4px solid var(--yellow);border-right:4px solid var(--yellow);transform:rotate(8deg)}
-.sticks i.off{opacity:.25}
 .dips{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0;font-size:14px;font-weight:700;line-height:1}
 .dips li{padding:7px 9px;border-radius:20px;border:2px solid #ffffff90}
 .dips li.on{background:var(--yellow);border-color:var(--yellow);color:var(--ink)}
@@ -77,20 +72,25 @@ fieldset{border:0;border-top:2px dashed #2b1a1255;margin:0;padding:12px 0 0;disp
 button:disabled{opacity:.6;cursor:default}[hidden]{display:none!important}#lmsg:empty{display:none}
 .menu #acts,.local #acts,.online #tools{display:none}
 #acts{display:flex;gap:6px}#acts button{font-size:16px;border-width:2px;padding:2px 10px;position:relative}
-#talk.new::after{content:"";position:absolute;right:-6px;top:-6px;width:16px;height:16px;border-radius:50%;background:var(--yellow);border:3px solid var(--ink)}
-#chat{position:fixed;z-index:5;top:12px;left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 16px));background:var(--paper);border:3px solid var(--ink);border-radius:14px;padding:12px;display:grid;gap:10px}
-#log{height:min(170px,24vh);overflow-y:auto;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain}
-#log:empty::before{content:"아직 나눈 말이 없어요. 한마디 건네 보세요.";margin:auto}
-#log p,#bubbles p{max-width:85%;padding:5px 12px;border-radius:14px;color:#fff;font-weight:700;overflow-wrap:anywhere;align-self:flex-start}
+#chat{display:none;position:fixed;z-index:5;right:22px;bottom:22px;width:236px;background:#fffffff2;border:3px solid var(--ink);border-radius:14px;padding:0 8px 8px;flex-direction:column;gap:6px}
+.online #chat{display:flex}
+#chat.ping{animation:ping .7s}@keyframes ping{30%{background:var(--yellow)}}
+#grip{height:20px;margin:0 -8px;display:grid;place-items:center;cursor:grab;touch-action:none}#grip i{width:44px;height:5px;border-radius:3px;background:#2b1a1255}
+#log{height:150px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;overscroll-behavior:contain;font-size:15px;line-height:1.35}
+#log:empty::before{content:"한마디 건네 보세요.";margin:auto;font-size:14px}
+#log p{max-width:90%;padding:4px 10px;border-radius:14px;color:#fff;font-weight:700;overflow-wrap:anywhere;align-self:flex-start}
 #log .mine{align-self:flex-end}.c0{background:var(--red)}.c1{background:var(--blue)}
-#quick{display:flex;flex-wrap:wrap;gap:6px}#quick button{font-size:16px;border-width:2px;padding:2px 11px}
-#say{display:flex;gap:6px}#say input{flex:1;height:46px;font:500 16px "Gothic A1",sans-serif;border:3px solid var(--ink);border-radius:12px;padding:0 12px;background:#fff;color:var(--ink);-webkit-user-select:text;user-select:text}
-#say button{flex:none;padding:2px 12px;font-size:18px}
-#bubbles{position:absolute;left:12px;right:12px;top:12px;z-index:3;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
-#bubbles p{align-self:center;border:3px solid var(--ink);font-size:18px}
-.online #game .me{grid-area:a}.online #game .opp{grid-area:b}.pad h2{white-space:nowrap}
+#quick{display:flex;gap:5px;overflow-x:auto;flex:none;scrollbar-width:none}#quick button{flex:none;font-size:15px;border-width:2px;padding:2px 9px}
+#say{display:flex;gap:6px}#say input{flex:1;height:44px;font:500 16px "Gothic A1",sans-serif;border:3px solid var(--ink);border-radius:12px;padding:0 12px;background:#fff;color:var(--ink);-webkit-user-select:text;user-select:text}
+#say button{flex:none;padding:2px 9px;font-size:16px}
+#stage canvas{touch-action:none}
+.online #game .me{grid-area:a}.online #game .opp{grid-area:b}.pad h2,.total,.role{white-space:nowrap}
 .local .tk,.online .opp .keys,.online .opp .stick,.online .opp .poke{display:none}
-.online .opp #acts{margin-top:auto;align-self:start}
+.online .opp #acts{position:absolute;right:12px;top:12px}
+.role{font:400 20px/1.2 "Do Hyeon","Malgun Gothic",sans-serif}.total{font-weight:700;font-size:15px}
+.dips li b{margin-right:4px;font-size:16px}.dips li.nx{background:#fff;color:var(--ink);border-color:#fff}
+.dump .poke,.dump .kp,.dump .mo,.local .mo,.online .opp .dips{display:none}
+@media(min-aspect-ratio:1/1){.online #game{grid-template-columns:200px minmax(0,1fr) 260px}}
 
 /* 손가락으로 하는 기기 */
 @media(pointer:coarse){
@@ -101,24 +101,25 @@ button:disabled{opacity:.6;cursor:default}[hidden]{display:none!important}#lmsg:
 }
 @media(pointer:coarse) and (min-aspect-ratio:1/1) and (max-height:520px){
  #game{grid-template-columns:150px minmax(0,1fr) 150px;gap:8px;padding:8px}
- .pad h2{font-size:24px}.sticks,.sticks i{height:24px}.dips{gap:3px;font-size:13px}.dips li{padding:4px 6px}
+ .pad h2{font-size:24px}.dips{gap:3px;font-size:13px}.dips li{padding:4px 6px}
  
  .stick{width:70px;height:70px;flex:none}.stick i{left:14px;top:14px;width:36px;height:36px}.poke{width:70px;height:70px;font-size:20px}
- .who{display:flex;align-items:center;justify-content:space-between}.wins{margin:0;gap:4px}.wins i{width:13px;height:13px}
+ #chat{right:8px;bottom:128px;width:166px;padding:0 5px 5px;gap:3px}#log{height:24px}#log p{padding:1px 8px;font-size:14px}#log:empty::before{font-size:13px}#quick{display:none}#say input{height:40px;padding:0 6px}#say button{min-height:40px;padding:0 6px}#say{gap:3px}
+ .online #game{grid-template-columns:150px minmax(0,1fr) 166px}.pad .role{font-size:17px}
  .pad{gap:5px;padding:9px}
  #start{align-items:start;padding:20px 26px}.open{gap:24px;align-items:start}h1{font-size:60px;-webkit-text-stroke-width:10px;padding-top:14px}.slip{padding:16px 18px;gap:10px}#start fieldset{order:2}
 }
-@media(pointer:coarse) and (min-aspect-ratio:1/1){.online .me .poke{position:fixed;right:44px;bottom:26px;width:96px;height:96px;font-size:24px;z-index:2}.online .me .stick{width:112px;height:112px;margin-bottom:16px}.online .me .stick i{left:32px;top:32px;width:42px;height:42px}.online .opp #acts{margin:0}}
+@media(pointer:coarse) and (min-aspect-ratio:1/1){.online .me .poke{position:fixed;right:44px;bottom:26px;width:96px;height:96px;font-size:24px;z-index:2}.online .me .stick{width:112px;height:112px;margin-bottom:16px}.online .me .stick i{left:32px;top:32px;width:42px;height:42px}}
 /* 세로 화면 */
 @media(max-aspect-ratio:1/1){
  #game{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);grid-template-areas:"b" "s" "a";gap:8px;padding:8px}
  .pad{display:grid;grid-template-columns:104px minmax(0,1fr) 92px;gap:6px 12px;align-items:center;padding:12px;min-height:150px}
  .local #p1{transform:rotate(180deg)}
- .online .opp{display:flex;flex-direction:row;flex-wrap:wrap;gap:8px 14px;min-height:0;padding:10px 12px;border-radius:16px}.online .opp .sticks{margin-left:auto}.online .opp #acts{order:3;margin:0 0 0 auto;padding:2px 10px}
- .online .opp .dips{flex:1 0 100%;order:4}.online .opp{column-gap:8px}.online .opp h2{font-size:18px}.online .opp .who{gap:7px}.online .opp .wins{gap:3px}.online .opp .sticks{gap:5px}.online .opp .sticks i{width:12px;border-width:0 3px}.online .opp #acts{gap:5px}.online .opp #acts button{font-size:15px;padding:2px 7px}
- .pad .who{grid-area:1/2;display:flex;align-items:center;gap:10px}.pad .wins{margin:0}.pad h2{font-size:26px}
- .wins i{width:14px;height:14px}
- .sticks{grid-area:2/2;height:28px}.sticks i{height:26px}
+ .online .opp{display:flex;flex-direction:row;flex-wrap:wrap;gap:8px 14px;min-height:0;padding:10px 12px;border-radius:16px}.online .opp #acts{position:static;order:3;margin:0 0 0 auto}.online .me h2{font-size:22px}.online .opp .dips{gap:3px}.online .opp .dips li{font-size:12px;padding:4px 5px}.online .opp .dips li b{font-size:13px;margin-right:2px}
+ .online .opp .dips{display:flex;flex:1 0 100%;order:4}.online .me .dips{display:none}.online .me{min-height:128px}.online .opp{column-gap:8px}.online .opp h2{font-size:18px}.online .opp .who{gap:7px}.online .opp .role{font-size:16px}.online #game{grid-template-rows:auto 104px minmax(0,1fr) auto;grid-template-areas:"b" "c" "s" "a"}
+ #chat{left:8px;right:8px;bottom:auto;top:var(--ct,113px);width:auto;padding:0 6px 6px;gap:4px}#grip{height:14px}#log{height:26px}#log p{padding:1px 10px}#quick{display:none}#chat:focus-within #log{height:90px}#chat:focus-within #quick{display:flex}.online .opp #acts{gap:5px}.online .opp #acts button{font-size:15px;padding:2px 7px}
+ .pad .who{grid-area:1/2;display:flex;align-items:center;gap:10px}.pad h2{font-size:26px}
+ .role{grid-area:2/2;font-size:18px}
  .dips{grid-area:3/2;gap:4px;font-size:13px}.dips li{padding:4px 7px}
  .stick{grid-area:1/1/4/2;margin:0}.poke{grid-area:1/3/4/4}
  .keys{grid-area:4/1/5/4;margin:0}
@@ -136,32 +137,32 @@ button:disabled{opacity:.6;cursor:default}[hidden]{display:none!important}#lmsg:
 <body class="menu">
 <main id="game">
   <section class="pad" id="p0" aria-label="빨강">
-    <div class="who"><h2>빨강</h2><div class="wins"></div></div>
-    <div class="sticks"></div><ul class="dips"></ul>
+    <div class="who"><h2>빨강</h2><div class="total"></div></div>
+    <div class="role"></div><ul class="dips"></ul>
     <div class="stick"><i></i></div><button class="poke" tabindex="-1">찌르기</button>
-    <div class="keys"><div><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span>이동</div><div><span class="key">F</span>찌르기</div><div class="tk"><span class="key">T</span>채팅</div></div>
+    <div class="keys"><div><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span>이동</div><div class="kp"><span class="key">F</span>찌르기</div><div class="mo">마우스로 고르고 클릭해도 돼요</div><div class="tk"><span class="key">T</span>채팅</div></div>
   </section>
   <section id="stage"><canvas id="cv" role="img" aria-label="만두들이 돌아다니는 초록 접시"></canvas>
-    <div id="tools"><button id="pause">잠깐</button><span id="acts"><button id="talk">채팅</button><button id="leave">나가기</button></span><button class="mute">소리 끄기</button></div><div id="bubbles" role="log" aria-label="방금 온 채팅"></div></section>
+    <div id="tools"><button id="pause">잠깐</button><span id="acts"><button id="leave">나가기</button></span><button class="mute">소리 끄기</button></div></section>
   <section class="pad" id="p1" aria-label="파랑">
-    <div class="who"><h2>파랑</h2><div class="wins"></div></div>
-    <div class="sticks"></div><ul class="dips"></ul>
+    <div class="who"><h2>파랑</h2><div class="total"></div></div>
+    <div class="role"></div><ul class="dips"></ul>
     <div class="stick"><i></i></div><button class="poke" tabindex="-1">찌르기</button>
-    <div class="keys"><div><span class="key">↑</span><span class="key">←</span><span class="key">↓</span><span class="key">→</span>이동</div><div><span class="key">Enter</span>찌르기</div><div class="tk"><span class="key">T</span>채팅</div></div>
+    <div class="keys"><div><span class="key">↑</span><span class="key">←</span><span class="key">↓</span><span class="key">→</span>이동</div><div class="kp"><span class="key">Enter</span>찌르기</div><div class="mo">마우스로 고르고 클릭해도 돼요</div><div class="tk"><span class="key">T</span>채팅</div></div>
   </section>
 </main>
 
 <div class="over" id="start"><div class="open">
-  <div><h1>누가 내 만두야?</h1><p class="lead">이 중 하나가 나, 하나가 상대. 내 만두가 누군지는 나도 몰라요.</p></div>
+  <div><h1>누가 내 만두야?</h1><p class="lead">이 중 하나는 진짜 사람이에요. 젓가락으로 찾아내세요.</p></div>
   <div class="slip">
     <h2>둘이서 이렇게 해요</h2>
-    <ul><li>친구에게 링크를 보내면, 누르는 순간 시작돼요.</li>
-    <li>슬쩍 움직여 보고 내 만두를 찾아요.</li>
-    <li>상대 만두를 찌르면 승리. 젓가락은 한 판에 세 번뿐이에요.</li>
-    <li>양념 다섯 가지 위에 1초씩 서서 다 찍어도 승리해요.</li></ul>
+    <ul><li>한 명은 만두, 한 명은 젓가락을 든 사람이에요.</li>
+    <li>만두는 다른 만두인 척하며 양념 다섯 가지를 번호 순서대로 1초씩 찍어요.</li>
+    <li>사람은 젓가락을 옮겨 만두를 고르고 찔러요. 놓치면 5번이 더해져요.</li>
+    <li>역할을 바꿔 가며, 더 적게 찔러 잡은 쪽이 우승해요.</li></ul>
     <fieldset id="opts">
       <div class="row"><span>만두</span><label><input type="radio" name="n" id="n24" value="24">24개</label><label><input type="radio" name="n" id="n36" value="36" checked>36개</label><label><input type="radio" name="n" id="n50" value="50">50개</label></div>
-      <div class="row"><span>먼저 이길 판</span><label><input type="radio" name="w" id="w2" value="2">2판</label><label><input type="radio" name="w" id="w3" value="3" checked>3판</label><label><input type="radio" name="w" id="w5" value="5">5판</label></div>
+      <div class="row"><span>각자 잡는 횟수</span><label><input type="radio" name="w" id="w1" value="1">1번</label><label><input type="radio" name="w" id="w2" value="2" checked>2번</label><label><input type="radio" name="w" id="w3" value="3">3번</label></div>
       <div class="row"><span>돌발 상황</span><label><input type="radio" name="t" id="t1" value="1" checked>켜기</label><label><input type="radio" name="t" id="t0" value="0">끄기</label></div>
     </fieldset>
     <button class="main" id="go">친구 부르기</button>
@@ -172,8 +173,8 @@ button:disabled{opacity:.6;cursor:default}[hidden]{display:none!important}#lmsg:
   <div id="invite"><input id="link" readonly aria-label="초대 링크"><div class="btns"><button class="main" id="copy">링크 복사</button><button id="send">보내기</button></div></div>
   <p id="wmsg" role="status"></p><div class="btns"><button id="retry" hidden>다시 연결</button><button id="cancel">처음으로</button></div></div></div>
 <div class="over" id="end" hidden><div class="slip"><h2></h2><p></p><div class="btns"><button class="main" id="next"></button><button id="home">처음으로</button></div></div></div>
-<section id="chat" aria-label="채팅" hidden><div id="log"></div><div id="quick"></div>
-<form id="say"><input id="msg" maxlength="60" autocomplete="off" enterkeyhint="send" placeholder="메시지" aria-label="메시지"><button>전송</button><button type="button" id="shut">닫기</button></form></section>
+<section id="chat" aria-label="채팅"><div id="grip" title="끌어서 옮기기"><i></i></div><div id="log" role="log"></div><div id="quick"></div>
+<form id="say"><input id="msg" maxlength="60" autocomplete="off" enterkeyhint="send" placeholder="메시지" aria-label="메시지"><button>전송</button></form></section>
 <div class="over" id="hold" hidden><div class="slip"><h2>잠깐 멈췄어요</h2><div class="btns"><button class="main" id="resume">계속하기</button><button class="mute">소리 끄기</button><button id="quit">처음으로</button></div></div></div>
 
 <script>
@@ -181,7 +182,7 @@ const $ = s => document.querySelector(s), cv = $('#cv'), cx = cv.getContext('2d'
 const NAMES = ['빨강', '파랑'], COL = ['#d02f1c', '#1f4fc4'], INK = '#2b1a12';
 const DIPS = [['간장', '#5a2c14'], ['단무지', '#ffd329'], ['김치', '#dd4a2c'], ['고추기름', '#f2811d'], ['깨소금', '#f3e3b8']];
 const SPOTS = [[.16, .19], [.82, .25], [.5, .52], [.18, .79], [.82, .79]];
-const SPEED = 118, REACH = 74, DIP_R = 48, DIP_TIME = 1, COUNT = 4, THIN_AT = 60, FREEZE = 2.4;
+const SPEED = 118, PICK = 70, MISS = 5, DIP_R = 48, DIP_TIME = 1, COUNT = 4, THIN_AT = 60, FREEZE = 2.4;
 const DELAY = .35;                        // 상대 만두는 이만큼 늦게 그려서, 통신이 출렁여도 티가 안 나게 함
 const TWISTS = {
   none: ['', ''],
@@ -194,6 +195,8 @@ const josa = n => n === '빨강' ? '빨강이' : '파랑이';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const portrait = () => matchMedia('(max-aspect-ratio:1/1)').matches;
 
+let order = [0, 1, 2, 3, 4], cur = { x: 0, y: 0, sel: -1, tx: 0, ty: 0, at: 0 };   // 양념 순서, 젓가락
+const duck = () => 1 - st.h;             // 만두 역할
 let nookX = 0, nookY = 0;                 // 한 기기 모드의 '잠깐' 단추 자리: 만두가 들어가 숨지 못하게
 let W = 820, H = 820, scale = 1, offX = 0, offY = 0, plate = null;
 let mode = 'menu', local = false, seat = 0, paused = false, t = 0, last = 0, over = 0;
@@ -234,7 +237,8 @@ function nextSeg(m) {                     // 사람처럼 가다 서다 하는 �
     if (m.goal && Math.abs(m.goal[0] - x) < 16 && Math.abs(m.goal[1] - y) < 16) { m.goal = null; return go(-1, between(r, .8, 1.9)); }
     if (r() < .55) return go(-1, between(r, .15, 1.5));
   }
-  if (!m.goal && r() < .4) { const p = dips[r() * 5 | 0]; m.goal = [p.x + between(r, -28, 28), p.y + between(r, -28, 28)]; }
+  // 목적지의 절반쯤은 진짜처럼 양념 순서대로 고름
+  if (!m.goal && r() < .4) { m.o = m.o !== undefined && r() < .55 ? (m.o + 1) % 5 : r() * 5 | 0; const p = dips.find(d => d.k === order[m.o]); m.goal = [p.x + between(r, -28, 28), p.y + between(r, -28, 28)]; }
   let d = r() * 8 | 0, dur = between(r, .25, 1.7);
   if (m.goal) {
     const gx = m.goal[0] - x, gy = m.goal[1] - y, ax = Math.abs(gx), ay = Math.abs(gy);
@@ -256,30 +260,27 @@ function crowd(n, seed) {
   const r = rng(seed), k = [0, 1, 2, 3, 4];
   for (let i = 4; i; i--) { const j = r() * (i + 1) | 0; [k[i], k[j]] = [k[j], k[i]]; }
   dips = SPOTS.map(([x, y], i) => ({ x: Math.round(x * W), y: Math.round(y * H), k: k[i] }));
+  order = [0, 1, 2, 3, 4]; for (let i = 4; i; i--) { const j = r() * (i + 1) | 0; [order[i], order[j]] = [order[j], order[i]]; }
   const spot = q => [between(q, 60, W - 60), between(q, 70, H - 60)];
-  mobs = Array.from({ length: n - 2 }, (_, i) => { const q = rng(seed + (i + 1) * 7919); return mandu(q, ...spot(q)); });
-  let a = spot(r), b = spot(r);
-  for (let i = 0; i < 200 && Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) < W * .5; i++) b = spot(r);
-  me = [mandu(r, ...a, 0), mandu(r, ...b, 1)]; falls = [];
-  if (mode === 'menu') { mobs.push(...[1, 2].map(i => { const q = rng(seed - i); return mandu(q, ...spot(q)); })); me = [null, null]; }
-  else mobs.push(...me);
+  mobs = Array.from({ length: mode === 'menu' ? n : n - 1 }, (_, i) => { const q = rng(seed + (i + 1) * 7919); return mandu(q, ...spot(q)); });
+  me = [null, null]; falls = [];
+  if (mode !== 'menu') mobs.push(me[duck()] = mandu(r, ...spot(r), duck()));
   return r;
 }
 
 /* ---------- 판 ---------- */
 const now = () => Date.now();
-function newSt() {                        // 방장이 새 판을 정함
-  const champ = st && Math.max(...st.wi) >= opts.w, first = !st?.sd || champ;
-  const wi = !st || champ ? [0, 0] : st.wi;
-  const kinds = ['steam', 'oil', 'stop'].filter(x => x !== st?.tw);
-  return { r: (st?.r || 0) + 1, sd: Math.random() * 1e9 | 0, tw: opts.t && !first ? kinds[Math.random() * kinds.length | 0] : 'none',
-    t0: now() + COUNT * 1000 + (local ? 0 : 500), n: opts.n, w: opts.w, wi, res: null, g: st?.g || null };
+function newSt() {                        // 방장이 새 판을 정함. h: 이번에 젓가락을 든 사람(0 빨강, 1 파랑)
+  const cont = st?.sd && !st.done, rn = cont ? st.rn + 1 : 0, kinds = ['steam', 'oil', 'stop'].filter(x => x !== st?.tw);
+  return { r: (st?.r || 0) + 1, rn, sd: Math.random() * 1e9 | 0, h: st?.sd ? 1 - st.h : Math.random() * 2 | 0,
+    tw: opts.t && rn > 1 ? (rn % 2 ? st.tw : kinds[Math.random() * kinds.length | 0]) : 'none',      // 한 바퀴 안에서는 같은 조건
+    t0: now() + COUNT * 1000 + (local ? 0 : 500), n: opts.n, w: opts.w, sc: cont ? st.sc : [0, 0], done: false, res: null, g: st?.g || null };
 }
 function startRound(s) {
   st = s; mode = 'play'; paused = false; result = null; over = 0; say = null; frozen = wasFrozen = false; thinN = 0;
   $('#end').hidden = $('#start').hidden = $('#hold').hidden = $('#wait').hidden = true;
   const c = document.body.classList; c.remove('menu'); c.toggle('local', local); c.toggle('online', !local);
-  [0, 1].forEach(i => { const e = $('#p' + i); e.classList.toggle('me', !local && i === seat); e.classList.toggle('opp', !local && i !== seat); e.querySelector('h2').textContent = NAMES[i] + (local ? '' : i === seat ? ' 나' : ' 상대'); });
+  [0, 1].forEach(i => { const e = $('#p' + i); e.classList.toggle('me', !local && i === seat); e.classList.toggle('opp', !local && i !== seat); e.classList.toggle('hunter', i === s.h); e.classList.toggle('dump', i !== s.h); e.querySelector('h2').textContent = NAMES[i] + (local ? '' : i === seat ? ' 나' : ' 상대'); });
   $('#p' + (1 - seat)).append($('#acts'));
   document.activeElement?.blur(); clearInput();
   const b = $('#stage').getBoundingClientRect(); W = H = 820;
@@ -288,34 +289,38 @@ function startRound(s) {
   if (local) { const q = $('#pause').getBoundingClientRect(); nookX = q.width / 2 / b.width * W + 26; nookY = (q.bottom - b.top) / b.height * H + 28; }
   const r = crowd(s.n, s.sd); twist = s.tw in TWISTS ? s.tw : 'none';
   freezes = []; if (twist === 'stop') for (let f = between(r, 5, 7), i = 0; i < 60; i++) { freezes.push(f); f += FREEZE + between(r, 6, 10); }
-  thin = mobs.slice(0, s.n - 2); for (let i = thin.length - 1; i > 0; i--) { const j = r() * (i + 1) | 0; [thin[i], thin[j]] = [thin[j], thin[i]]; }
+  thin = mobs.slice(0, s.n - 1); for (let i = thin.length - 1; i > 0; i--) { const j = r() * (i + 1) | 0; [thin[i], thin[j]] = [thin[j], thin[i]]; }
   thin.length = Math.max(0, thin.length - 6);
   clouds = twist === 'steam' ? Array.from({ length: 5 }, (_, i) => ({ x: r() * W, y: H * (i + .5) / 5, v: between(r, 18, 42) * (i % 2 ? 1 : -1), r: between(r, 105, 150) })) : [];
   roundOff = clockOff; t = clock();
-  pl = [0, 1].map(i => ({ sticks: 3, got: 0, hold: 0, on: null, cool: 0, lastPk: -99, pk: [], ev: [[-COUNT - 1, Math.round(me[i].x), Math.round(me[i].y), -1]] }));
-  if (!local && t > 0) pl[seat].ev[0][0] = t;              // 새로고침으로 돌아온 경우
+  pl = [0, 1].map(i => ({ hits: 0, got: 0, hold: 0, on: null, cool: 0, lastPk: -99, pk: [], ev: me[i] ? [[-COUNT - 1, Math.round(me[i].x), Math.round(me[i].y), -1]] : [] }));
+  cur = { x: W / 2, y: H / 2, sel: -1, tx: W / 2, ty: H / 2, at: 0 };
+  if (!local && t > 0 && me[seat]) pl[seat].ev[0][0] = t;              // 새로고침으로 돌아온 경우
   panels(); push();
 }
 const clock = () => local ? t : (now() + roundOff - st.t0) / 1000;
-function decide(w, y) {                   // 승패는 방장 쪽에서만 정한다
+function decide(y) {                      // 승패는 방장 쪽에서만 정한다. y: 'c' 잡힘, 'e' 탈출
   if (result || !(local || seat === 0)) return;
-  const wi = [...st.wi]; wi[w]++; st = { ...st, wi, res: { w, y } }; push(); finish();
+  const n = pl[st.h].hits + (y === 'e' ? MISS : 0), sc = [...st.sc]; sc[st.h] += n;
+  const done = st.rn % 2 === 1 && st.rn + 1 >= st.w * 2 && sc[0] !== sc[1];           // 비기면 한 바퀴 더
+  st = { ...st, sc, done, res: { y, n } }; push(); finish();
 }
 function finish() {
   if (result) return;
-  const { w, y } = st.res; result = st.res; mode = 'over'; over = 0; panels();
-  const why = y === 'p' ? `${josa(NAMES[w])} ${NAMES[1 - w]} 만두를 찔렀어요.` : `${josa(NAMES[w])} 양념 다섯 가지를 다 찍었어요.`;
-  const good = local || w === seat;
+  const { y, n } = result = st.res, h = st.h; mode = 'over'; over = 0; panels();
+  const best = st.sc[0] < st.sc[1] ? 0 : 1, win = st.done ? best : y === 'c' ? h : 1 - h, good = local || win === seat;
   (good ? [523, 659, 784, 1047] : [440, 392, 330, 262]).forEach((f, i) => beep(f, .16, 'triangle', f, .12, i * .1));
-  const r = st.r;
+  const id = st.r, last = st.rn % 2 === 1 && st.rn + 1 >= st.w * 2;
   setTimeout(() => {
-    if (mode !== 'over' || st.r !== r) return;
-    const champ = st.wi[w] >= st.w, e = $('#end');
-    e.firstElementChild.className = 'slip r' + w;
-    e.querySelector('h2').textContent = local ? NAMES[w] + (champ ? ' 우승!' : ' 승리!') : good ? (champ ? '내가 우승!' : '이겼어요!') : (champ ? '상대가 우승했어요' : '졌어요');
-    e.querySelector('p').textContent = `${why} ${local ? `${st.wi[0]} 대 ${st.wi[1]}` : `나 ${st.wi[seat]} 대 상대 ${st.wi[1 - seat]}`}`;
-    $('#next').disabled = false; $('#next').textContent = champ ? '다시 붙기' : '다음 판'; e.hidden = false;
-    setTimeout(() => mode === 'over' && $('#next').focus(), 500);
+    if (mode !== 'over' || st.r !== id) return;
+    const e = $('#end'), who = i => local ? NAMES[i] : i === seat ? '나' : '상대';
+    e.firstElementChild.className = 'slip r' + win;
+    e.querySelector('h2').textContent = st.done ? (local ? NAMES[best] + ' 우승!' : good ? '내가 우승!' : '상대가 우승했어요')
+      : y === 'c' ? (!local && seat !== h ? '잡혔어요' : `${n}번 만에 잡았어요!`) : (!local && seat === h ? '놓쳤어요' : '만두 탈출 성공!');
+    const [a, b] = local ? [0, 1] : [seat, 1 - seat];
+    e.querySelector('p').textContent = `${y === 'e' ? `놓쳐서 ${MISS}번이 더해졌어요. ` : ''}찌른 횟수 합계: ${who(a)} ${st.sc[a]}번, ${who(b)} ${st.sc[b]}번. ${st.done ? '적은 쪽이 우승이에요.' : last ? '비겨서 한 바퀴 더 해요.' : '다음 판은 역할을 바꿔요.'}`;
+    $('#next').disabled = false; $('#next').textContent = st.done ? '다시 붙기' : '다음 판'; e.hidden = false;
+    setTimeout(() => mode === 'over' && document.activeElement !== $('#msg') && $('#next').focus(), 500);
   }, 2200);
 }
 function toMenu() {
@@ -326,27 +331,25 @@ function toMenu() {
 function lobbyCrowd() { const b = $('#stage').getBoundingClientRect(); if (!b.width) return; nookX = nookY = 0; const a = b.width * b.height < 260000 ? 430000 : 640000; W = Math.sqrt(a * b.width / b.height); H = a / W; t = 0; crowd(opts.n, Math.random() * 1e9 | 0); size(); }
 function hold(on) { if (mode !== 'play' || !local) return; paused = on; $('#hold').hidden = !on; clearInput(); if (on) $('#resume').focus(); else document.activeElement?.blur(); }
 
-/* ---------- 찌르기 ---------- */
+/* ---------- 젓가락 ---------- */
+function nearest(x, y) {
+  let best = -1, bd = PICK;
+  mobs.forEach((o, k) => { const d = Math.hypot(o.x - x, o.y - y); if (!o.dead && d < bd) { bd = d; best = k; } });
+  return best;
+}
+function aim(x, y) { cur.x = clamp(x, 20, W - 20); cur.y = clamp(y, 20, H - 20); cur.sel = nearest(cur.x, cur.y); }
 function poke(i) {
-  if (mode !== 'play' || paused || t < 0) return;
-  const p = pl[i], m = me[i];
-  if (p.cool > 0 || !p.sticks) return;
-  let best = -1, bs = 1e9;
-  mobs.forEach((o, k) => {
-    if (o === m || o.dead) return;
-    const x = o.x - m.x, y = o.y - m.y, d = Math.hypot(x, y);
-    if (d > REACH) return;
-    const s = d - 18 * ((x * m.dx + y * m.dy) / (d || 1));         // 바라보는 쪽 우선
-    if (s < bs) { bs = s; best = k; }
-  });
-  if (best < 0) { beep(170, .08, 'sine', 120, .08); return; }       // 닿는 만두가 없으면 젓가락은 그대로
-  p.pk.push([t, best]); p.cool = .7; applyPoke(i, t, best); push();
+  if (mode !== 'play' || paused || t < 0 || i !== st.h) return;
+  const p = pl[i]; if (p.cool > 0) return;
+  const m = mobs[cur.sel];
+  if (!m || m.dead) { beep(170, .08, 'sine', 120, .08); return; }          // 고른 만두가 없으면 횟수에 안 들어감
+  p.pk.push([t, cur.sel]); if (p.pk.length > 12) p.pk.shift(); applyPoke(i, t, cur.sel); push();
 }
 function applyPoke(i, time, k) {
-  const p = pl[i], m = mobs[k]; if (!m || time <= p.lastPk || mode !== 'play') return;
-  p.lastPk = time; p.sticks = Math.max(0, p.sticks - 1); stab(m); panels();
-  if (m.who === 1 - i) decide(i, 'p');
-  else if (m.who < 0) { say = { s: local || i === seat ? '땡! 그냥 만두였어요' : '상대가 엉뚱한 만두를 찔렀어요', t: 1.6 }; beep(240, .25, 'sawtooth', 90, .07, .08); }
+  const p = pl[i], m = mobs[k]; if (!m || i !== st.h || time <= p.lastPk || mode !== 'play') return;
+  p.lastPk = time; p.hits++; p.cool = .7; stab(m); panels();
+  if (m.who >= 0) decide('c');
+  else { say = { s: `땡! 그냥 만두 (${p.hits}번)`, t: 1.6 }; beep(240, .25, 'sawtooth', 90, .07, .08); }
 }
 function stab(m) { if (!m.dead) m.dead = .001; falls.push({ x: m.x, y: m.y, t: 0 }); beep(900, .09, 'square', 200, .07); }
 
@@ -356,9 +359,8 @@ const KEYS = [{ KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] }, { Ar
 const POKE = { KeyF: 0, Enter: 1, NumpadEnter: 1, Slash: 1 };
 function clearInput() { down.clear(); touch[0] = touch[1] = null; document.querySelectorAll('.stick i').forEach(e => e.style.transform = ''); }
 addEventListener('keydown', e => {
-  if (!$('#chat').hidden && e.code === 'Escape') return chatOpen(false);
-  if (e.target.closest?.('#chat')) return;                                // 글 쓰는 중에는 만두가 안 움직임
-  if (room && e.code === 'KeyT' && !e.ctrlKey && !e.metaKey && document.body.classList.contains('online')) { e.preventDefault(); return chatOpen(true); }
+  if (e.target.closest?.('#chat')) { if (e.code === 'Escape') chatFocus(false); return; }                               // 글 쓰는 중에는 만두가 안 움직임
+  if (room && e.code === 'KeyT' && !e.ctrlKey && !e.metaKey && document.body.classList.contains('online')) { e.preventDefault(); return chatFocus(true); }
   if (e.code === 'Escape' && mode === 'play') return hold(!paused);
   if (mode !== 'play' || paused || e.ctrlKey || e.metaKey) return;
   if (e.code in POKE || (!local && e.code === 'Space')) { e.preventDefault(); if (!e.repeat) poke(local ? POKE[e.code] : seat); }
@@ -384,6 +386,14 @@ addEventListener('contextmenu', e => e.target.closest('.pad') && e.preventDefaul
   const end = e => { if (e.pointerId === id) { id = null; touch[i] = null; knob.style.transform = ''; } };
   pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
 });
+{                                         // 접시 위에서 직접 고르기: 마우스는 클릭하면 찌르고, 손가락은 고르기만
+  const move = e => {
+    if (mode !== 'play' || paused || !mine(st.h)) return false;
+    const b = cv.getBoundingClientRect(), k = cv.width / b.width; aim(((e.clientX - b.left) * k - offX) / scale, ((e.clientY - b.top) * k - offY) / scale); return true;
+  };
+  cv.addEventListener('pointermove', move);
+  cv.addEventListener('pointerdown', e => { if (move(e) && e.pointerType === 'mouse' && e.button === 0) poke(st.h); });
+}
 function wish(i) {                        // 지금 누르고 있는 방향 (0~7, 없으면 -1)
   let x = 0, y = 0;
   for (const set of local ? [KEYS[i]] : KEYS) for (const k in set) if (down.has(k)) { x += set[k][0]; y += set[k][1]; }
@@ -436,35 +446,43 @@ function step(dt) {
     if (Math.abs(vx) > 8) m.face = Math.sign(vx);
     m.ph = v > 14 ? m.ph + dt * 13 : 0;
   }
+  if (play) {
+    const h = st.h, d = mine(h) ? wish(h) : -1, k = Math.min(1, dt * 12);
+    if (mobs[cur.sel]?.dead) cur.sel = -1;
+    if (d >= 0) aim(cur.x + DX[d] * 340 * dt, cur.y + DY[d] * 340 * dt);
+    else { const m = mobs[cur.sel], x = m ? m.x : mine(h) ? cur.x : cur.tx, y = m ? m.y : mine(h) ? cur.y : cur.ty; cur.x += (x - cur.x) * k; cur.y += (y - cur.y) * k; }   // 고른 만두를 따라감
+    if (room && mine(h) && now() - cur.at > 200) { const v = Math.round(cur.x) + ',' + Math.round(cur.y) + ',' + cur.sel; if (v !== cur.v && (cur.sel < 0 || cur.sel !== cur.vs)) push(); cur.v = v; cur.vs = cur.sel; cur.at = now(); }
+  }
   for (const c of clouds) { c.x += c.v * dt; if (c.x > W + c.r) c.x = -c.r; if (c.x < -c.r) c.x = W + c.r; }
   if (play && t >= 0) [0, 1].forEach(i => {
     const p = pl[i], m = me[i]; p.cool -= dt;
-    if (!mine(i) || mode !== 'play' || m.dead) return;
-    const d = dips.find(d => !(p.got >> d.k & 1) && Math.hypot(d.x - m.x, d.y - m.y) < DIP_R);
-    if (d !== p.on) { p.on = d; p.hold = 0; }
-    if (d && (p.hold += dt) >= DIP_TIME) {
-      p.got |= 1 << d.k; p.on = null; panels(); push(); beep(660, .1, 'triangle', 990, .12);
-      if (p.got === 31) decide(i, 'd');
-    }
+    if (!m || !mine(i) || mode !== 'play' || m.dead) return;
+    const d = dips.find(d => d.k === order[p.got]), on = d && Math.hypot(d.x - m.x, d.y - m.y) < DIP_R;
+    p.hold = on ? p.hold + dt : 0;
+    if (p.hold >= DIP_TIME) { p.hold = 0; dipped(i, p.got + 1); push(); }
   });
 }
 
+function dipped(i, n) {
+  const p = pl[i]; if (n <= p.got || n > 5 || mode !== 'play') return;
+  p.got = n; panels(); beep(660, .1, 'triangle', 990, .12); say = { s: `${n}번 ${DIPS[order[n - 1]][0]} 찍힘!`, t: 1.8 };
+  if (n === 5) decide('e');
+}
+
 /* ---------- 채팅 ---------- */
-const QUICK = ['안녕!', '너 찾았다', '나 아닌데?', '헉', 'ㅋㅋㅋ', '한 판 더!'];
+const QUICK = ['안녕!', '너지?', '나 아닌데?', '헉', 'ㅋㅋㅋ', '한 판 더!'];
 let sent = [], heard = 0, talker = '';                    // 내가 보낸 최근 말, 마지막으로 읽은 말, 지금 상대
-function chatOpen(on) { $('#chat').hidden = !on; clearInput(); $('#talk').classList.remove('new'); if (on) { $('#log').scrollTop = 1e6; if (matchMedia('(pointer:fine)').matches) $('#msg').focus(); } else $('#msg').blur(); }
-function chatClear() { sent = []; heard = 0; talker = ''; $('#log').textContent = $('#bubbles').textContent = ''; $('#chat').hidden = true; $('#talk').classList.remove('new'); }
+function chatFocus(on) { clearInput(); if (on) $('#msg').focus(); else $('#msg').blur(); }
+function chatClear() { sent = []; heard = 0; talker = ''; $('#log').textContent = ''; }
 function addLine(who, text, pop) {
-  const line = () => { const p = document.createElement('p'); p.className = 'c' + who + (who === seat ? ' mine' : ''); p.textContent = text; return p; };
-  const log = $('#log'); log.append(line()); if (log.childElementCount > 60) log.firstChild.remove(); log.scrollTop = 1e6;
-  if (!pop) return;
-  if (who !== seat) { beep(700, .07, 'sine', 900, .12); if ($('#chat').hidden) $('#talk').classList.add('new'); }
-  if ($('#chat').hidden || who === seat) { const b = line(), box = $('#bubbles'); box.append(b); if (box.childElementCount > 3) box.firstChild.remove(); setTimeout(() => b.remove(), 4000); }
+  const p = document.createElement('p'), log = $('#log'); p.className = 'c' + who + (who === seat ? ' mine' : ''); p.textContent = text;
+  log.append(p); if (log.childElementCount > 60) log.firstChild.remove(); log.scrollTop = 1e6;
+  if (pop && who !== seat) { beep(700, .07, 'sine', 900, .12); const c = $('#chat').classList; c.remove('ping'); void $('#chat').offsetWidth; c.add('ping'); }
 }
 function chatSend(text) {
   text = text.trim().slice(0, 60); if (!text || !room) return;
   sent.push([Math.max(now(), (sent.at(-1)?.[0] || 0) + 1), text]); sent = sent.slice(-8); push();
-  if (mode === 'play') chatOpen(false);                                    // 게임 중이면 바로 돌아가기
+  if (mode === 'play') chatFocus(false);                                   // 게임 중이면 바로 돌아가기
   addLine(seat, text, true);
 }
 function chatHear(o) {
@@ -509,7 +527,7 @@ function push() {                         // 내 상태 전체를 보냄 (메시
   if (!room) return;
   const p = pl[seat], r = mode === 'play' || mode === 'over' ? st.r : 0;
   room.presence({ k: seat ? 'g' : 'h', id: myId, v: document.hidden ? 0 : 1, rd, q: now(), ec: echo, ok: pings >= 3 ? 1 : 0,
-    r, ev: r ? p.ev : [], pk: r ? p.pk : [], b: r ? p.got : 0, c: sent, st: seat ? null : st }).catch(() => {});
+    r, ev: r ? p.ev : [], pk: r ? p.pk : [], b: r ? p.got : 0, cu: r && seat === st.h ? [Math.round(cur.x), Math.round(cur.y), cur.sel] : null, c: sent, st: seat ? null : st }).catch(() => {});
 }
 function hear(peers) {
   const all = peers.filter(p => !p.isMe && p.presence && typeof p.presence.id === 'string' && p.presence.k === (seat ? 'h' : 'g')).map(p => p.presence);
@@ -518,7 +536,7 @@ function hear(peers) {
   else {
     o = all.find(p => p.id === st?.g);
     if (!o && all.length && (!opp || now() - oppAt > 8000)) {            // 새 손님
-      o = all[0]; st = { r: st?.r || now() / 1000 | 0, wi: [0, 0], g: o.id, res: null };   // 새로고침해도 판 번호가 겹치지 않게 시각에서 시작
+      o = all[0]; st = { r: st?.r || now() / 1000 | 0, sc: [0, 0], g: o.id, res: null };   // 새로고침해도 판 번호가 겹치지 않게 시각에서 시작
       rd = st.r; mode = 'wait'; opp = null; push();
     }
   }
@@ -532,17 +550,18 @@ function hear(peers) {
   const p = pl[1 - seat];
   if (!st || o.r !== st.r || !p || (mode !== 'play' && mode !== 'over')) return;
   if (Array.isArray(o.ev)) { const ev = o.ev.filter(e => Array.isArray(e) && e.length === 4 && e.every(num) && e[3] >= -1 && e[3] < 8 && e[3] % 1 === 0); if (ev.length) p.ev = ev; }
-  if (num(o.b) && o.b !== p.got) { p.got = o.b & 31; panels(); beep(520, .07, 'triangle', 620, .08); if (p.got === 31) decide(1 - seat, 'd'); }
-  if (Array.isArray(o.pk)) for (const k of o.pk.slice(0, 3)) if (Array.isArray(k) && k.every(num)) applyPoke(1 - seat, k[0], k[1]);
+  if (num(o.b) && me[1 - seat]) dipped(1 - seat, o.b | 0);
+  if (seat !== st.h && Array.isArray(o.cu) && o.cu.length === 3 && o.cu.every(num)) { cur.tx = clamp(o.cu[0], 0, W); cur.ty = clamp(o.cu[1], 0, H); cur.sel = mobs[o.cu[2]] ? o.cu[2] : -1; }
+  if (Array.isArray(o.pk)) for (const k of o.pk.slice(-12)) if (Array.isArray(k) && k.every(num)) applyPoke(1 - seat, k[0], k[1]);
 }
 function follow(s) {                      // 손님: 방장이 정한 대로
   if (!s || typeof s !== 'object') return;
   if (s.g && s.g !== myId) { if (mode === 'wait') wmsg('이미 둘이 하고 있는 방이에요. 자리가 나면 시작해요.'); return; }
-  if (!Array.isArray(s.wi) || !s.wi.every(num)) return;
+  if (!Array.isArray(s.sc) || s.sc.length !== 2 || !s.sc.every(num)) return;
   if (mode !== 'wait' && !s.sd) { mode = 'wait'; st = null; }                 // 방장이 방을 새로 열었음
   if (mode === 'wait' && (s.res || !s.sd)) { if (rd !== s.r) { rd = s.r; push(); } if (s.g) wmsg('곧 시작해요!'); return; }
-  if (s.sd && num(s.r) && num(s.t0) && num(s.sd) && num(s.n) && pings && (!st || mode === 'wait' || s.r !== st.r) && !s.res) startRound({ ...s, n: clamp(s.n | 0, 10, 60), w: clamp(s.w | 0, 1, 9) });
-  else if (st && s.r === st.r && s.res && !result && (s.res.w === 0 || s.res.w === 1)) { st = { ...st, wi: s.wi, res: s.res }; finish(); }
+  if (s.sd && num(s.r) && num(s.t0) && num(s.sd) && num(s.n) && num(s.rn) && (s.h === 0 || s.h === 1) && pings && (!st || mode === 'wait' || s.r !== st.r) && !s.res) startRound({ ...s, n: clamp(s.n | 0, 10, 60), w: clamp(s.w | 0, 1, 9) });
+  else if (st && s.r === st.r && s.res && !result && num(s.res.n)) { st = { ...st, sc: s.sc, done: !!s.done, res: s.res }; finish(); }
 }
 function tryStart() {                     // 방장: 둘 다 화면을 보고 있고 준비됐으면 시작
   if (seat || local || !opp || !opp.v || !opp.ok || document.hidden || !st || st.g !== opp.id) return;
@@ -552,7 +571,7 @@ function tryStart() {                     // 방장: 둘 다 화면을 보고 �
 function beat() {
   push(); tryStart();
   if (opp && now() - oppAt > 20000 && mode !== 'wait') {                   // 오래 끊기면 대기실로
-    mode = 'wait'; opp = null; chatClear(); if (seat) st = null; else { st = { r: st.r, wi: [0, 0], g: null, res: null }; rd = st.r; }
+    mode = 'wait'; opp = null; chatClear(); if (seat) st = null; else { st = { r: st.r, sc: [0, 0], g: null, res: null }; rd = st.r; }
     document.body.className = 'menu'; $('#end').hidden = true; $('#wait').hidden = false; $('#invite').hidden = !!seat;
     $('#wait h2').textContent = '상대가 나갔어요'; wmsg('다시 들어오면 새로 시작해요.'); clouds = []; size();
   }
@@ -562,6 +581,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) hold(
 /* ---------- 그리기 ---------- */
 function size() {
   const b = $('#stage').getBoundingClientRect(); if (b.width < 10 || b.height < 10) return;
+  if (document.body.classList.contains('online')) document.body.style.setProperty('--ct', $('.opp').getBoundingClientRect().bottom + 4 + 'px');
   const dpr = Math.min(2, devicePixelRatio || 1); cv.width = b.width * dpr; cv.height = b.height * dpr;
   scale = Math.min(cv.width / W, cv.height / H); offX = (cv.width - W * scale) / 2; offY = (cv.height - H * scale) / 2;
   plate = document.createElement('canvas'); plate.width = Math.ceil(W * scale); plate.height = Math.ceil(H * scale);
@@ -609,8 +629,26 @@ function draw() {
     c.fillStyle = col; c.beginPath(); c.arc(d.x, d.y, 34, 0, 7); c.fill();
     c.strokeStyle = '#ffffff80'; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath(); c.arc(d.x, d.y, 26, 3.5, 4.4); c.stroke();
     label(n, d.x, d.y + 58, 24, '#fff');
+    if (mode === 'menu' || mode === 'wait') continue;
+    const no = order.indexOf(d.k), got = pl[duck()].got;                    // 찍을 순서
+    if (no === got) { c.strokeStyle = '#ffcf33'; c.lineWidth = 6; c.beginPath(); c.arc(d.x, d.y, 50, 0, 7); c.stroke(); }
+    c.fillStyle = no < got ? '#ffcf33' : '#fff'; c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); c.arc(d.x - 38, d.y - 34, 18, 0, 7); c.fill(); c.stroke();
+    c.fillStyle = INK; c.font = '26px "Do Hyeon","Malgun Gothic",sans-serif'; c.fillText(no + 1, d.x - 38, d.y - 33);
   }
   mobs.filter(m => m.dead < 3 || m.who >= 0).sort((a, b) => a.y - b.y).forEach(drawMandu);
+  if (mode === 'play') {
+    const m = me[duck()], o = mobs[cur.sel];
+    if (!local && seat === duck()) {                                       // 내 만두 표시는 내 화면에만
+      const y = m.y - 40 + Math.sin(performance.now() / 160) * 4; c.fillStyle = COL[seat]; c.strokeStyle = '#fff'; c.lineWidth = 4; c.lineJoin = 'round';
+      c.beginPath(); c.moveTo(m.x - 13, y - 16); c.lineTo(m.x + 13, y - 16); c.lineTo(m.x, y); c.closePath(); c.stroke(); c.fill();
+    }
+    if (o && !o.dead) { c.strokeStyle = INK; c.lineWidth = 9; c.beginPath(); c.arc(o.x, o.y, 37, 0, 7); c.stroke(); c.strokeStyle = COL[st.h]; c.lineWidth = 5; c.stroke(); }
+    if (pl[st.h].cool < .25) {                                             // 들고 있는 젓가락
+      c.save(); c.translate(cur.x + 10, cur.y - 26); c.rotate(.5);
+      for (const x of [-12, 6]) { c.fillStyle = '#b8bec4'; c.strokeStyle = INK; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 5, 0); c.lineTo(x + 9, -170); c.lineTo(x - 3, -170); c.closePath(); c.fill(); c.stroke(); }
+      c.restore();
+    }
+  }
   for (const f of falls) {                                                 // 위에서 내려오는 젓가락
     const k = f.t < .07 ? 1 - f.t / .07 : f.t > .45 ? (f.t - .45) / .45 : 0;
     c.save(); c.translate(f.x, f.y); c.rotate(.32); c.translate(0, -k * H * 1.2);
@@ -625,26 +663,25 @@ function draw() {
   c.globalCompositeOperation = 'source-over';
   if (mode === 'play' && t < 0) {
     if (twist !== 'none') { fit(TWISTS[twist][0], H * .27, 72, '#ffcf33'); fit(TWISTS[twist][1], H * .27 + 58, 32, '#fff'); }
-    else fit('움직여서 내 만두를 찾으세요', H * .27, 54, '#fff');
+    else fit(local ? `${josa(NAMES[st.h])} 젓가락, ${josa(NAMES[duck()])} 만두` : seat === st.h ? '상대 만두를 찾아 찌르세요' : '번호 순서대로 양념을 찍으세요', H * .27, 54, '#fff');
     fit(String(Math.ceil(-t)), H * .56, 130, '#fff');
   } else if (mode === 'play' && t < .8) fit('시작!', H * .5, 120, '#ffcf33');
   else if (frozen && mode === 'play') fit('동작 그만!', H * .3, 96, '#ffcf33');
   else if (say && mode === 'play') fit(say.s, Math.max(70, nookY + 14), 44, '#fff');
   if (room && mode !== 'wait' && now() - oppAt > 4000) fit('상대 연결을 기다리는 중이에요', H - 80, 38, '#fff');
-  if (mode === 'over') me.forEach((m, i) => {                              // 정체 공개
-    const p = Math.min(1, over * 3), r = 46 + (1 - p) * 220;
+  if (mode === 'over') {                                                   // 정체 공개
+    const i = duck(), m = me[i], p = Math.min(1, over * 3), r = 46 + (1 - p) * 220;
     c.strokeStyle = INK; c.lineWidth = 13; c.beginPath(); c.arc(m.x, m.y, r, 0, 7); c.stroke();
     c.strokeStyle = COL[i]; c.lineWidth = 7; c.stroke();
-    if (p === 1) label(NAMES[i], m.x, m.y < 110 || (Math.hypot(me[0].x - me[1].x, me[0].y - me[1].y) < 170 && m.y >= me[1 - i].y && (i || m.y > me[0].y || m.y > me[1].y)) ? m.y + 70 : m.y - 68, 38, COL[i], '#fff');
-  });
+    if (p === 1) label(NAMES[i] + ' 만두', m.x, m.y < 110 ? m.y + 70 : m.y - 68, 38, COL[i], '#fff');
+  }
 }
 function panels() {
   [0, 1].forEach(i => {
-    const e = $('#p' + i), p = pl[i];
-    e.querySelector('.wins').innerHTML = Array.from({ length: st?.w || opts.w }, (_, k) => `<i class="${k < (st?.wi[i] || 0) ? 'on' : ''}"></i>`).join('');
-    e.querySelector('.wins').setAttribute('aria-label', (st?.wi[i] || 0) + '승');
-    e.querySelector('.sticks').innerHTML = [0, 1, 2].map(k => `<i class="${k < p.sticks ? '' : 'off'}"></i>`).join('');
-    e.querySelector('.dips').innerHTML = DIPS.map(([n], k) => `<li class="${p.got >> k & 1 ? 'on' : ''}">${n}</li>`).join('');
+    const e = $('#p' + i), h = i === st.h;
+    e.querySelector('.total').textContent = `합계 ${st.sc[i]}번`;
+    e.querySelector('.role').textContent = h ? `젓가락 ${pl[i].hits}번 찌름` : '만두';
+    e.querySelector('.dips').innerHTML = order.map((k, n) => `<li class="${n < pl[duck()].got ? 'on' : n === pl[duck()].got ? 'nx' : ''}"><b>${n + 1}</b>${DIPS[k][0]}</li>`).join('');
   });
 }
 
@@ -664,10 +701,17 @@ $('#next').onclick = e => {
 };
 $('#retry').onclick = () => { $('#retry').hidden = true; enter(code, seat === 0); };
 $('#home').onclick = $('#quit').onclick = $('#cancel').onclick = $('#leave').onclick = toMenu;
-$('#talk').onclick = () => chatOpen($('#chat').hidden);
-$('#shut').onclick = () => chatOpen(false);
+{                                         // 채팅창은 손잡이를 끌어 옮길 수 있음
+  const c = $('#chat'), g = $('#grip'); let o = null, dx = 0, dy = 0;
+  const put = (x, y) => { const b = c.getBoundingClientRect(); dx += clamp(b.left + x, 4, innerWidth - b.width - 4) - b.left; dy += clamp(b.top + y, 4, innerHeight - b.height - 4) - b.top; c.style.transform = `translate(${dx}px,${dy}px)`; };
+  g.addEventListener('pointerdown', e => { o = [e.clientX, e.clientY]; g.setPointerCapture(e.pointerId); });
+  g.addEventListener('pointermove', e => { if (o) { put(e.clientX - o[0], e.clientY - o[1]); o = [e.clientX, e.clientY]; } });
+  for (const n of ['pointerup', 'pointercancel']) g.addEventListener(n, () => o = null);
+  addEventListener('resize', () => { dx = dy = 0; c.style.transform = ''; });
+}
 $('#say').onsubmit = e => { e.preventDefault(); chatSend($('#msg').value); $('#msg').value = ''; };
 $('#quick').innerHTML = QUICK.map(q => `<button type="button">${q}</button>`).join('');
+$('#quick').addEventListener('pointerdown', e => e.preventDefault());       // 글 칸의 초점을 뺏지 않게
 $('#quick').onclick = e => e.target.closest('button') && chatSend(e.target.textContent);
 $('#pause').onclick = () => hold(true);
 $('#resume').onclick = () => hold(false);
