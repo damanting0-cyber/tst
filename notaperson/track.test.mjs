@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import { Track } from './track.js';
 import { rng, WALK, GRACE, FREEZE } from './sim.js';
 function run(seed, net, stopAt) { // stopAt: 번개 뒤 멈추는 데 걸린 시간
-  const R = rng(seed), S = [20], T = new Track(S, 22), out = [], q = []; let x = -10, z = 0, a = 1.5, hist = [], sent = 0, arrive = 0, wait = 0, walk = 3;
+  const R = rng(seed), S = [20], T = new Track(S, 14), out = [], q = []; let x = -10, z = 0, a = 1.5, hist = [], sent = 0, arrive = 0, wait = 0, walk = 3;
   const h = { x, z, yaw: 0, mv: 0 }; let caught = false;
   for (let t = 0; t < 40; t += 1 / 60) {
     if (walk > 0) walk -= 1 / 60; else if (wait > 0) wait -= 1 / 60; else if (R() < .5) { wait = 1 + R() * 3; walk = 0; if (R() < .6) walk = 2 + R() * 3; a = Math.atan2(-x, -z) + R() - .5; }
