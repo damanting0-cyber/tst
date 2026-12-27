@@ -3,145 +3,154 @@
 <head>
 <meta charset="utf-8">
 <title>누가 내 만두야?</title>
-<meta name="claude:search" content="방을 만들거나 목록에서 골라 들어가 둘이 하는 온라인 파티 게임. 링크로 친구를 부를 수도 있다. 한 명은 똑같이 생긴 만두 무리에 숨어 양념 다섯 가지를 순서대로 찍고, 한 명은 젓가락으로 진짜를 골라 찌른다. 역할을 바꿔 가며 더 적게 찔러 잡은 쪽이 우승. 채팅창이 있는 초록 접시 분식집 그림. Online two-player hidden-in-a-crowd dumpling game.">
+<meta name="claude:search" content="방을 만들거나 목록에서 골라 들어가 둘이 하는 온라인 파티 게임. 링크로 친구를 부를 수도 있다. 한 명은 똑같이 생긴 만두 무리에 숨어 양념 다섯 가지를 순서대로 찍고, 한 명은 젓가락으로 진짜를 골라 찌른다. 역할을 바꿔 가며 더 적게 찔러 잡은 쪽이 우승. 채팅창이 있는 단순한 선 그림. Online two-player hidden-in-a-crowd dumpling game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Gothic+A1:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
-:root{color-scheme:light;--yellow:#ffcf33;--mint:#58b98b;--ink:#2b1a12;--red:#d02f1c;--blue:#1f4fc4;--paper:#fff}
+:root{color-scheme:light;--ink:#1d211f;--sub:#69716d;--line:#e2e6e3;--soft:#f3f5f4;--board:#e4ebe6;--red:#d93d42;--blue:#3e63dd}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--yellow);color:var(--ink);font:500 16px/1.5 "Gothic A1","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-h1,h2,b,button,.key{font-family:"Do Hyeon","Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-weight:400}
-h1,h2,p{margin:0}
-button{font-size:20px;min-height:44px;padding:6px 18px;border:3px solid var(--ink);border-radius:12px;background:var(--paper);color:var(--ink);cursor:pointer;touch-action:manipulation}
-button:focus-visible,label:focus-within{outline:4px solid var(--blue);outline-offset:3px}
-.main{background:var(--red);color:#fff;font-size:26px;padding:10px 24px;box-shadow:0 5px 0 var(--ink)}
-.main:active{transform:translateY(4px);box-shadow:0 1px 0 var(--ink)}
+body{margin:0;background:#fff;color:var(--ink);font:500 16px/1.5 "Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;letter-spacing:-.01em;word-break:keep-all;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+h1,h2,p,ul{margin:0;padding:0}ul{list-style:none}
+h1{font-size:38px;font-weight:800;line-height:1.15;letter-spacing:-.035em}
+h2{font-size:18px;font-weight:700;line-height:1.3;letter-spacing:-.02em}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit;letter-spacing:inherit}
+button{min-height:44px;padding:0 16px;border:0;border-radius:12px;background:var(--soft);font-weight:600;cursor:pointer;touch-action:manipulation;white-space:nowrap}
+button:disabled{color:#8a928e;cursor:default}
+.main{background:var(--ink);color:#fff}.main:disabled{background:var(--soft)}
+button:active:not(:disabled){opacity:.7}
+button:focus-visible,label:focus-within,input:focus-visible,summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+input:not([type=radio]){height:48px;width:100%;font-size:16px;border:1px solid var(--line);border-radius:12px;padding:0 14px;background:#fff;-webkit-user-select:text;user-select:text}
+input::placeholder{color:#7b837f}
 
-#game{height:100vh;height:100dvh;display:grid;gap:12px;padding:12px;grid-template:minmax(0,1fr)/200px minmax(0,1fr) 200px;grid-template-areas:"a s b"}
+/* 게임 화면 */
+#game{height:100vh;height:100dvh;display:grid;gap:20px;padding:20px;grid-template:minmax(0,1fr)/190px minmax(0,1fr) 190px;grid-template-areas:"a s b"}
 #stage{grid-area:s;position:relative}
-#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-#tools{position:absolute;left:0;right:0;top:10px;display:flex;justify-content:center;pointer-events:none}
-#tools button{pointer-events:auto}
-.menu #tools{justify-content:flex-end;padding:12px 22px}
-#tools button{font-size:16px;padding:2px 12px;border-width:2px}
-.menu #game{grid-template:minmax(0,1fr)/minmax(0,1fr);grid-template-areas:"s"}
-.menu .pad,.menu #pause,body:not(.menu) #tools .mute{display:none}
-
-.pad{color:#fff;border-radius:22px;padding:18px 16px;display:flex;flex-direction:column;gap:14px;touch-action:none;position:relative;overflow:hidden}
-#p0{grid-area:a;background:var(--red)}#p1{grid-area:b;background:var(--blue)}
-.pad h2{font-size:34px;line-height:1}
-.dips{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0;font-size:14px;font-weight:700;line-height:1}
-.dips li{padding:7px 9px;border-radius:20px;border:2px solid #ffffff90}
-.dips li.on{background:var(--yellow);border-color:var(--yellow);color:var(--ink)}
-.keys{margin-top:auto;display:grid;gap:10px;font-size:15px}
-.keys div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.key{background:#fff;color:var(--ink);border-radius:7px;padding:2px 9px;font-size:18px;box-shadow:0 3px 0 #0005}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#tools{position:absolute;left:0;right:0;top:12px;display:flex;justify-content:center;pointer-events:none}
+#tools button{pointer-events:auto;background:#fff;font-size:15px}
+body:not(.menu) #tools .mute,.menu .pad,.menu #pause,.menu #acts,.local #acts,.online #tools{display:none}
+.menu #tools{justify-content:flex-start;left:16px;top:16px}
+.menu #game{padding:0;gap:0;grid-template:minmax(0,1fr)/minmax(0,1fr) 440px;grid-template-areas:"s ."}
+.pad{--c:var(--red);display:flex;flex-direction:column;gap:14px;touch-action:none;position:relative}
+#p0{grid-area:a}#p1{grid-area:b;--c:var(--blue)}
+.pad h2{font-size:20px;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.pad h2::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--c)}
+.total{color:var(--sub);font-size:15px;white-space:nowrap}
+.role{font-weight:600;white-space:nowrap}
+.dips{display:grid;gap:2px;font-size:15px;color:var(--sub)}
+.dips li{padding:5px 10px;border-radius:9px;white-space:nowrap}
+.dips b{display:inline-block;min-width:18px;font-weight:700}
+.dips .on{text-decoration:line-through;color:#8a928e}.dips .nx{background:var(--soft);color:var(--ink);font-weight:700}
+.keys{margin-top:auto;display:grid;gap:10px;font-size:14px;color:var(--sub)}
+.keys div{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.key{min-width:28px;text-align:center;background:var(--soft);color:var(--ink);border-radius:7px;padding:3px 8px;font-weight:600;font-size:14px}
+.key+:not(.key){margin-left:4px}
 .stick,.poke{display:none}
-.poke{background:var(--yellow);font-size:24px;border-radius:50%;width:92px;height:92px;padding:0;touch-action:none}
-.poke:active,.poke.dn{transform:scale(.92)}
-.stick{position:relative;width:104px;height:104px;border-radius:50%;border:3px dashed #ffffffa0;pointer-events:none}
-.stick i{position:absolute;left:28px;top:28px;width:42px;height:42px;border-radius:50%;background:#fff}
+.poke{background:var(--c);color:#fff;font-size:18px;font-weight:700;border-radius:50%;width:92px;height:92px;padding:0;touch-action:none;flex:none}
+.stick{position:relative;width:104px;height:104px;border-radius:50%;background:#e9edeb;pointer-events:none;flex:none}
+.stick i{position:absolute;inset:0;margin:auto;width:42px;height:42px;border-radius:50%;background:#fff}
+.online #game{grid-template-columns:190px minmax(0,1fr) 260px}
+.online #game .me{grid-area:a}.online #game .opp{grid-area:b}
+.online #acts{position:absolute;right:0;top:-6px}#acts button{font-size:15px}
+.local .tk,.dump .poke,.dump .kp,.dump .mo,.local .mo,.online .opp :is(.keys,.stick,.poke,.dips){display:none}
 
-.over{position:fixed;inset:0;display:grid;place-items:center;padding:20px;overflow:auto}
-.over[hidden]{display:none}
-#start{padding:36px}
-.open{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,400px);gap:48px;align-items:center;width:min(1080px,100%)}
-h1{font-size:clamp(58px,9.4vw,132px);line-height:.95;color:#fff;-webkit-text-stroke:14px var(--ink);paint-order:stroke fill;stroke-linejoin:round;word-break:keep-all}
-.lead{display:inline-block;margin-top:22px;background:var(--yellow);border:3px solid var(--ink);border-radius:12px;padding:10px 16px;font-weight:700;font-size:18px;word-break:keep-all}
-.slip{background:var(--paper);border:3px solid var(--ink);border-radius:6px;padding:22px 24px 26px;display:grid;gap:14px;word-break:keep-all}
-.slip h2{font-size:30px;line-height:1.1}
-#how ul{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:6px}
-#how li{padding-left:20px;position:relative}#how li::before{content:"";position:absolute;left:0;top:.45em;width:10px;height:10px;border-radius:50%;background:var(--mint)}
-fieldset{border:0;border-top:2px dashed #2b1a1255;margin:0;padding:12px 0 0;display:grid;gap:8px}
-.row{display:flex;align-items:center;gap:6px}
-.row>span{flex:1;font-weight:700}
-.row label{position:relative;display:grid;place-items:center;min-width:52px;height:44px;padding:0 10px;border-radius:10px;font-weight:700;cursor:pointer}
-.row input{position:absolute;opacity:0;font-size:16px}
-.row label:has(:checked){background:var(--ink);color:#fff}
-#end{pointer-events:none;align-items:end}
-#end .slip{pointer-events:auto;text-align:center;justify-items:center;width:min(440px,100%);margin-bottom:3vh}
-#end h2{font-size:44px}
-#end .r0 h2{color:var(--red)}#end .r1 h2{color:var(--blue)}
-.btns{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
-#hold{background:#2b1a1299}#hold .slip{justify-items:center;text-align:center}
+/* 첫 화면, 대기실 */
+#start,#wait{position:fixed;right:0;top:0;bottom:0;width:440px;background:#fff;overflow-y:auto;padding:44px 40px;display:flex;flex-direction:column;gap:18px}
+.lead{color:var(--sub);margin-top:8px}
+#how{margin-top:10px;font-size:15px}#how summary{cursor:pointer;font-weight:600;padding:6px 0}
+#how ul{display:grid;gap:6px;color:var(--sub);padding:4px 0 0}
+#lmsg{background:var(--soft);border-radius:12px;padding:12px 14px;font-size:15px}#lmsg:empty{display:none}
+#rooms{height:172px;overflow-y:auto;overscroll-behavior:contain;border-block:1px solid var(--line);margin-top:-8px;flex:none}
+#rooms li{display:flex;align-items:center;gap:12px;padding:6px 0}#rooms li+li{border-top:1px solid var(--line)}
+#rooms b{flex:1;font-weight:600;overflow-wrap:anywhere}#rooms span{font-size:14px;color:var(--sub);white-space:nowrap}
+#rooms button{font-size:15px;padding:0 13px}
+#rooms .none{height:100%;flex-direction:column;justify-content:center;color:var(--sub);font-size:15px}
+#make{display:flex;gap:8px}#make input{flex:1}#make .main{height:48px}
+fieldset{border:0;margin:0;padding:0;display:grid;gap:4px;font-size:15px}
+.row{display:flex;align-items:center;gap:2px}.row>span{flex:1;color:var(--sub)}
+.row label{position:relative;display:grid;place-items:center;min-width:54px;height:44px;padding:0 10px;border-radius:10px;color:var(--sub);cursor:pointer}
+.row input{position:absolute;opacity:0}.row label:has(:checked){background:var(--soft);color:var(--ink);font-weight:700}
+#wait{justify-content:center}#wait h2{font-size:28px;font-weight:800;overflow-wrap:anywhere}#wmsg{color:var(--sub)}
+#invite{display:grid;gap:10px}#link{color:var(--sub)}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
 
-#how{margin-top:14px;max-width:470px;background:#fff;border:3px solid var(--ink);border-radius:12px;padding:10px 16px;word-break:keep-all}
-#how summary{cursor:pointer;font:400 20px/1.5 "Do Hyeon","Malgun Gothic",sans-serif}
-#rooms{margin:0;padding:0;list-style:none;display:grid;gap:8px;align-content:start;height:178px;overflow-y:auto;overscroll-behavior:contain}
-#rooms li{display:flex;align-items:center;gap:10px;background:#e3f4ea;border-radius:10px;padding:6px 6px 6px 14px}
-#rooms b{flex:1;font-size:20px;line-height:1.2;overflow-wrap:anywhere}#rooms span{font-size:14px;white-space:nowrap}
-#rooms button{font-size:17px;padding:2px 12px;border-width:2px}
-#rooms .none{background:none;padding:0;height:170px;justify-content:center;text-align:center;flex-direction:column}
-#make{display:flex;gap:8px}#make input{flex:1;height:58px;font:500 17px "Gothic A1",sans-serif;border:3px solid var(--ink);border-radius:12px;padding:0 14px;background:#fff;color:var(--ink);-webkit-user-select:text;user-select:text}
-#make .main{flex:none;font-size:22px;padding:8px 16px}
-#lmsg{background:var(--yellow);border-radius:10px;padding:8px 12px;font-weight:700}
-#wait .slip{justify-items:center;text-align:center;width:min(460px,100%)}
-#invite{display:grid;gap:14px;width:100%}#invite[hidden]{display:none}
-#link{width:100%;height:48px;font:500 16px "Gothic A1",sans-serif;text-align:center;border:3px solid var(--ink);border-radius:12px;background:#fff7da;color:var(--ink);padding:0 10px;-webkit-user-select:text;user-select:text}
-button:disabled{opacity:.6;cursor:default}[hidden]{display:none!important}#lmsg:empty{display:none}
-.menu #acts,.local #acts,.online #tools{display:none}
-#acts{display:flex;gap:6px}#acts button{font-size:16px;border-width:2px;padding:2px 10px;position:relative}
-#chat{display:none;position:fixed;z-index:5;right:22px;bottom:22px;width:236px;background:#fffffff2;border:3px solid var(--ink);border-radius:14px;padding:0 8px 8px;flex-direction:column;gap:6px}
+/* 알림창 */
+.over{position:fixed;inset:0;display:grid;place-items:center;padding:20px}
+.card{background:#fff;border-radius:20px;padding:26px 28px;display:grid;gap:12px;box-shadow:0 12px 40px #1d211f24}
+.card p{color:var(--sub);font-size:15px}
+#end{pointer-events:none;align-items:end;padding-bottom:6vh}#end .card{pointer-events:auto;width:min(400px,100%)}
+#end h2{font-size:28px;font-weight:800}
+#hold{background:#ffffffb8}#hold h2{font-size:24px}
+#gone{position:fixed;z-index:6;left:50%;bottom:28px;transform:translateX(-50%);width:min(400px,calc(100% - 24px));padding:20px 22px}
+
+/* 채팅 */
+#chat{display:none;position:fixed;z-index:5;right:20px;bottom:20px;width:260px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:0 10px 10px;flex-direction:column;gap:8px}
 .online #chat{display:flex}
-#chat.ping{animation:ping .7s}@keyframes ping{30%{background:var(--yellow)}}
-#grip{height:20px;margin:0 -8px;display:grid;place-items:center;cursor:grab;touch-action:none}#grip i{width:44px;height:5px;border-radius:3px;background:#2b1a1255}
-#log{height:150px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;overscroll-behavior:contain;font-size:15px;line-height:1.35}
-#log:empty::before{content:"한마디 건네 보세요.";margin:auto;font-size:14px}
-#log p{max-width:90%;padding:4px 10px;border-radius:14px;color:#fff;font-weight:700;overflow-wrap:anywhere;align-self:flex-start}
-#log .mine{align-self:flex-end}.c0{background:var(--red)}.c1{background:var(--blue)}
-#quick{display:flex;gap:5px;overflow-x:auto;flex:none;scrollbar-width:none}#quick button{flex:none;font-size:15px;border-width:2px;padding:2px 9px}
-#say{display:flex;gap:6px}#say input{flex:1;height:44px;font:500 16px "Gothic A1",sans-serif;border:3px solid var(--ink);border-radius:12px;padding:0 12px;background:#fff;color:var(--ink);-webkit-user-select:text;user-select:text}
-#say button{flex:none;padding:2px 9px;font-size:16px}
-#stage canvas{touch-action:none}
-.online #game .me{grid-area:a}.online #game .opp{grid-area:b}.pad h2,.total,.role{white-space:nowrap}
-.local .tk,.online .opp .keys,.online .opp .stick,.online .opp .poke{display:none}
-.online .opp #acts{position:absolute;right:12px;top:12px}
-.role{font:400 20px/1.2 "Do Hyeon","Malgun Gothic",sans-serif}.total{font-weight:700;font-size:15px}
-.dips li b{margin-right:4px;font-size:16px}.dips li.nx{background:#fff;color:var(--ink);border-color:#fff}
-.dump .poke,.dump .kp,.dump .mo,.local .mo,.online .opp .dips{display:none}
-@media(min-aspect-ratio:1/1){.online #game{grid-template-columns:200px minmax(0,1fr) 260px}}
+#chat.ping{animation:ping .8s}@keyframes ping{30%{border-color:var(--ink);background:var(--soft)}}
+#grip{height:20px;display:grid;place-items:center;cursor:grab;touch-action:none}#grip i{width:32px;height:4px;border-radius:2px;background:#cfd5d1}
+#log{height:170px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;overscroll-behavior:contain;font-size:15px;line-height:1.35}
+#log:empty::before{content:"한마디 건네 보세요.";margin:auto;font-size:14px;color:var(--sub)}
+#log p{max-width:88%;padding:6px 11px;border-radius:13px;background:var(--soft);overflow-wrap:anywhere;align-self:flex-start}
+#log .mine{align-self:flex-end;background:var(--ink);color:#fff}
+#quick{display:flex;gap:5px;overflow-x:auto;flex:none;scrollbar-width:none}#quick button{flex:none;font-size:14px;padding:0 12px}
+#say{display:flex;gap:6px}#say input{flex:1;height:44px;padding:0 12px}#say button{padding:0 12px;font-size:15px}
 
 /* 손가락으로 하는 기기 */
 @media(pointer:coarse){
- .keys{display:none}
- .stick{display:block}.poke{display:block}
- .stick{margin-top:auto;align-self:center}.poke{align-self:center;flex:none}
- .pad{gap:9px;padding:12px}
+ .keys{display:none}.stick,.poke{display:block}
+ .stick{margin-top:auto;align-self:center}.poke{align-self:center}
 }
-@media(pointer:coarse) and (min-aspect-ratio:1/1) and (max-height:520px){
- #game{grid-template-columns:150px minmax(0,1fr) 150px;gap:8px;padding:8px}
- .pad h2{font-size:24px}.dips{gap:3px;font-size:13px}.dips li{padding:4px 6px}
- 
- .stick{width:70px;height:70px;flex:none}.stick i{left:14px;top:14px;width:36px;height:36px}.poke{width:70px;height:70px;font-size:20px}
- #chat{right:8px;bottom:128px;width:166px;padding:0 5px 5px;gap:3px}#log{height:24px}#log p{padding:1px 8px;font-size:14px}#log:empty::before{font-size:13px}#quick{display:none}#say input{height:40px;padding:0 6px}#say button{min-height:40px;padding:0 6px}#say{gap:3px}
- .online #game{grid-template-columns:150px minmax(0,1fr) 166px}.pad .role{font-size:17px}
- .pad{gap:5px;padding:9px}
- #start{align-items:start;padding:20px 26px}.open{gap:24px;align-items:start}h1{font-size:60px;-webkit-text-stroke-width:10px;padding-top:14px}.slip{padding:16px 18px;gap:10px}
+@media(pointer:coarse) and (min-aspect-ratio:1/1){
+ .online .me .poke{position:fixed;right:44px;bottom:22px;width:96px;height:96px;z-index:2}
+ .online .me .stick{width:112px;height:112px;margin-bottom:8px}
 }
-@media(pointer:coarse) and (min-aspect-ratio:1/1){.online .me .poke{position:fixed;right:44px;bottom:26px;width:96px;height:96px;font-size:24px;z-index:2}.online .me .stick{width:112px;height:112px;margin-bottom:16px}.online .me .stick i{left:32px;top:32px;width:42px;height:42px}}
-/* 세로 화면 */
+@media(min-aspect-ratio:1/1) and (max-height:520px){
+ #game{gap:12px;padding:12px;grid-template-columns:140px minmax(0,1fr) 140px}
+ .online #game{grid-template-columns:140px minmax(0,1fr) 172px}
+ .menu #game{grid-template-columns:minmax(0,1fr) 400px}#start,#wait{width:400px;padding:22px 24px;gap:12px}h1{font-size:28px}
+ .pad{gap:6px}.pad h2{font-size:17px}.dips{gap:0;font-size:14px}.dips li{padding:2px 8px}
+ .local .stick,.local .poke{width:76px;height:76px;font-size:16px}
+ #chat{right:12px;bottom:126px;width:172px;padding:0 6px 6px;gap:4px}#grip{height:14px}#log{height:26px}#log p{padding:2px 9px}#quick{display:none}#say button{padding:0 8px}
+ #end{padding-bottom:14px}#acts button{padding:0 10px}
+ .online:has(.me.dump) #chat{bottom:12px}.online:has(.me.dump) #log{height:96px}
+}
+/* 세로 화면: 접시를 폭에 꽉 채우고 나머지는 한 줄씩 */
 @media(max-aspect-ratio:1/1){
- #game{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);grid-template-areas:"b" "s" "a";gap:8px;padding:8px}
- .pad{display:grid;grid-template-columns:104px minmax(0,1fr) 92px;gap:6px 12px;align-items:center;padding:12px;min-height:150px}
+ #game{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);grid-template-areas:"b" "s" "a";gap:8px;padding:8px 10px max(10px,env(safe-area-inset-bottom))}
+ .menu #game{grid-template:19vh minmax(0,1fr)/minmax(0,1fr);grid-template-areas:"s" "."}
+ .menu #tools{left:auto;right:10px;top:10px;width:auto}
+ #start,#wait{width:auto;left:0;top:19vh;padding:20px 20px max(24px,env(safe-area-inset-bottom));gap:14px}#wait{justify-content:flex-start}
+ h1{font-size:30px}.lead{margin-top:4px;font-size:15px}#how{margin-top:0}#how summary{padding:10px 0}
+ #rooms{height:115px}#start .main{padding:0 18px}#solo{min-height:48px}
+ .btns button{flex:1}
+ .pad{display:grid;grid-template-columns:112px minmax(0,1fr) 96px;grid-template-rows:auto auto auto;gap:2px 14px;align-items:center;align-content:center;padding:10px;background:var(--soft);border-radius:22px;min-height:132px}
  .local #p1{transform:rotate(180deg)}
- .online .opp{display:flex;flex-direction:row;flex-wrap:wrap;gap:8px 14px;min-height:0;padding:10px 12px;border-radius:16px}.online .opp #acts{position:static;order:3;margin:0 0 0 auto}.online .me h2{font-size:22px}.online .opp .dips{gap:3px}.online .opp .dips li{font-size:12px;padding:4px 5px}.online .opp .dips li b{font-size:13px;margin-right:2px}
- .online .opp .dips{display:flex;flex:1 0 100%;order:4}.online .me .dips{display:none}.online .me{min-height:128px}.online .opp{column-gap:8px}.online .opp h2{font-size:18px}.online .opp .who{gap:7px}.online .opp .role{font-size:16px}.online #game{grid-template-rows:auto 104px minmax(0,1fr) auto;grid-template-areas:"b" "c" "s" "a"}
- #chat{left:8px;right:8px;bottom:auto;top:var(--ct,113px);width:auto;padding:0 6px 6px;gap:4px}#grip{height:14px}#log{height:26px}#log p{padding:1px 10px}#quick{display:none}#chat:focus-within #log{height:90px}#chat:focus-within #quick{display:flex}.online .opp #acts{gap:5px}.online .opp #acts button{font-size:15px;padding:2px 7px}
- .pad .who{grid-area:1/2;display:flex;align-items:center;gap:10px}.pad h2{font-size:26px}
- .role{grid-area:2/2;font-size:18px}
- .dips{grid-area:3/2;gap:4px;font-size:13px}.dips li{padding:4px 7px}
- .stick{grid-area:1/1/4/2;margin:0}.poke{grid-area:1/3/4/4}
- .keys{grid-area:4/1/5/4;margin:0}
- .menu #tools{padding:4px 14px}
- #start .open{gap:16px}
- #end .slip{gap:6px;padding:12px}#end h2{font-size:34px}
- #start{padding:20px 20px 28px;align-items:start}
- .open{grid-template-columns:minmax(0,1fr);gap:20px;max-width:520px;padding-top:44px}
- h1{font-size:clamp(56px,17vw,110px);-webkit-text-stroke-width:11px}.lead{display:none}
- .slip{padding:18px}
- #end{align-items:center}
+ .pad h2{font-size:18px}.who{grid-area:1/2;display:flex;align-items:center;flex-wrap:wrap;gap:0 8px}.total{font-size:14px}.role{grid-area:2/2;font-size:15px}
+ .stick{grid-area:1/1/4/2;margin:0;width:112px;height:112px;background:#e2e7e4}.poke{grid-area:1/3/4/4;width:96px;height:96px}
+ .keys{grid-area:4/1/5/4;margin:0}.keys .key{background:#fff}
+ .hunter .dips{display:none}
+ .dump .who{grid-area:1/2/2/4}
+ .dump .dips{grid-area:3/2/4/4;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 4px;font-size:14px}.dips li{padding:3px 8px}.dips .nx{background:#fff}.dips b{min-width:14px}
+ .online #game .opp{display:flex;flex-flow:row;min-height:44px;padding:0 0 0 6px;gap:10px;background:none;border-radius:0}
+ .online .opp .who{flex-wrap:nowrap}.online .opp h2{font-size:16px}.online .opp .role{font-size:14px}.online .opp .dips{display:none}
+ .online #acts{position:static;margin-left:auto}.online #acts button{background:none;color:var(--sub);padding:0 8px}
+ .online #game{grid-template:auto 62px minmax(0,1fr) auto/minmax(0,1fr);grid-template-areas:"b" "c" "s" "a"}
+ .online:has(#log p) #game{grid-template-rows:auto 94px minmax(0,1fr) auto}
+ #chat{left:10px;right:10px;bottom:auto;top:var(--ct,60px);width:auto;padding:12px 6px 6px;gap:4px;border:0;background:var(--soft)}
+ #grip{position:absolute;left:50%;top:0;width:80px;height:12px;margin-left:-40px;z-index:1}#grip i{height:3px;width:26px}
+ #log{height:26px;font-size:14px;margin-top:2px}#log:empty,#quick{display:none}#log p{padding:3px 10px;background:#fff}#log .mine{background:var(--ink)}#quick button{background:#fff}
+ #say input{border:0}#say button{background:none}
+ #chat:focus-within{box-shadow:0 12px 40px #1d211f24}#chat:focus-within #log:not(:empty){height:96px}#chat:focus-within #quick{display:flex}
+ #end{align-items:end;padding:0 10px max(10px,env(safe-area-inset-bottom))}#end .card{padding:20px;gap:8px;width:100%}#end h2{font-size:26px}
+ #gone{bottom:max(10px,env(safe-area-inset-bottom));width:calc(100% - 20px)}
 }
+@media(max-aspect-ratio:1/1) and (min-height:760px){                      /* 긴 휴대폰: 남는 자리에 채팅 몇 줄 */
+ .online #game,.online:has(#log p) #game{grid-template-rows:auto 150px minmax(0,1fr) auto}
+ #log,#log:empty{display:flex;height:84px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body class="menu">
@@ -152,7 +161,7 @@ button:disabled{opacity:.6;cursor:default}[hidden]{display:none!important}#lmsg:
     <div class="stick"><i></i></div><button class="poke" tabindex="-1">찌르기</button>
     <div class="keys"><div><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span>이동</div><div class="kp"><span class="key">F</span>찌르기</div><div class="mo">마우스로 고르고 클릭해도 돼요</div><div class="tk"><span class="key">T</span>채팅</div></div>
   </section>
-  <section id="stage"><canvas id="cv" role="img" aria-label="만두들이 돌아다니는 초록 접시"></canvas>
+  <section id="stage"><canvas id="cv" role="img" aria-label="만두들이 돌아다니는 접시"></canvas>
     <div id="tools"><button id="pause">잠깐</button><span id="acts"><button id="leave">나가기</button></span><button class="mute">소리 끄기</button></div></section>
   <section class="pad" id="p1" aria-label="파랑">
     <div class="who"><h2>파랑</h2><div class="total"></div></div>
@@ -162,13 +171,12 @@ button:disabled{opacity:.6;cursor:default}[hidden]{display:none!important}#lmsg:
   </section>
 </main>
 
-<div class="over" id="start"><div class="open">
-  <div><h1>누가 내 만두야?</h1><p class="lead">이 중 하나는 진짜 사람이에요. 젓가락으로 찾아내세요.</p>
-    <details id="how"><summary>둘이서 이렇게 해요</summary><ul><li>한 명은 만두, 한 명은 젓가락을 든 사람이에요.</li>
+<section id="start">
+  <div><h1>누가 내 만두야?</h1><p class="lead">한 명은 만두 무리에 숨고, 한 명은 젓가락으로 찾아요.</p>
+    <details id="how"><summary>규칙 보기</summary><ul><li>한 명은 만두, 한 명은 젓가락을 든 사람이에요.</li>
     <li>만두는 다른 만두인 척하며 양념 다섯 가지를 번호 순서대로 1초씩 찍어요.</li>
     <li>사람은 젓가락을 옮겨 만두를 고르고 찔러요. 놓치면 5번이 더해져요.</li>
     <li>역할을 바꿔 가며, 더 적게 찔러 잡은 쪽이 우승해요.</li></ul></details></div>
-  <div class="slip">
     <p id="lmsg" role="status"></p>
     <h2>방 목록</h2>
     <ul id="rooms" aria-live="polite"></ul>
@@ -179,20 +187,22 @@ button:disabled{opacity:.6;cursor:default}[hidden]{display:none!important}#lmsg:
       <div class="row"><span>돌발 상황</span><label><input type="radio" name="t" id="t1" value="1" checked>켜기</label><label><input type="radio" name="t" id="t0" value="0">끄기</label></div>
     </fieldset>
     <button id="solo">한 기기에서 둘이 하기</button>
-  </div></div></div>
+</section>
 
-<div class="over" id="wait" hidden><div class="slip"><h2></h2>
+<section id="wait" hidden><h2></h2>
+  <p id="wmsg" role="status"></p>
   <div id="invite"><input id="link" readonly aria-label="초대 링크"><div class="btns"><button class="main" id="copy">링크 복사</button><button id="send">보내기</button></div></div>
-  <p id="wmsg" role="status"></p><div class="btns"><button id="retry" hidden>다시 연결</button><button id="cancel">처음으로</button></div></div></div>
-<div class="over" id="end" hidden><div class="slip"><h2></h2><p></p><div class="btns"><button class="main" id="next"></button><button id="home">처음으로</button></div></div></div>
+  <div class="btns"><button id="retry" hidden>다시 연결</button><button id="cancel">처음으로</button></div></section>
+<section class="card" id="gone" role="alert" hidden><h2></h2><p></p><div class="btns"><button class="main" id="again">새 상대 기다리기</button><button id="out">나가기</button></div></section>
+<div class="over" id="end" hidden><div class="card"><h2></h2><p></p><div class="btns"><button class="main" id="next"></button><button id="home">처음으로</button></div></div></div>
 <section id="chat" aria-label="채팅"><div id="grip" title="끌어서 옮기기"><i></i></div><div id="log" role="log"></div><div id="quick"></div>
 <form id="say"><input id="msg" maxlength="60" autocomplete="off" enterkeyhint="send" placeholder="메시지" aria-label="메시지"><button>전송</button></form></section>
-<div class="over" id="hold" hidden><div class="slip"><h2>잠깐 멈췄어요</h2><div class="btns"><button class="main" id="resume">계속하기</button><button class="mute">소리 끄기</button><button id="quit">처음으로</button></div></div></div>
+<div class="over" id="hold" hidden><div class="card"><h2>잠깐 멈췄어요</h2><div class="btns"><button class="main" id="resume">계속하기</button><button class="mute">소리 끄기</button><button id="quit">처음으로</button></div></div></div>
 
 <script>
 const $ = s => document.querySelector(s), cv = $('#cv'), cx = cv.getContext('2d');
-const NAMES = ['빨강', '파랑'], COL = ['#d02f1c', '#1f4fc4'], INK = '#2b1a12';
-const DIPS = [['간장', '#5a2c14'], ['단무지', '#ffd329'], ['김치', '#dd4a2c'], ['고추기름', '#f2811d'], ['깨소금', '#f3e3b8']];
+const NAMES = ['빨강', '파랑'], COL = ['#d93d42', '#3e63dd'], INK = '#1d211f', BOARD = '#e4ebe6';
+const DIPS = [['간장', '#6b4a3a'], ['단무지', '#f3cd4b'], ['김치', '#d9603f'], ['고추기름', '#f0a04b'], ['깨소금', '#cdc2a3']];
 const SPOTS = [[.16, .19], [.82, .25], [.5, .52], [.18, .79], [.82, .79]];
 const SPEED = 118, PICK = 70, MISS = 5, DIP_R = 48, DIP_TIME = 1, COUNT = 4, THIN_AT = 60, FREEZE = 2.4;
 const DELAY = .35;                        // 상대 만두는 이만큼 늦게 그려서, 통신이 출렁여도 티가 안 나게 함
@@ -210,7 +220,7 @@ const portrait = () => matchMedia('(max-aspect-ratio:1/1)').matches;
 let order = [0, 1, 2, 3, 4], cur = { x: 0, y: 0, sel: -1, tx: 0, ty: 0, at: 0 };   // 양념 순서, 젓가락
 const duck = () => 1 - st.h;             // 만두 역할
 let nookX = 0, nookY = 0;                 // 한 기기 모드의 '잠깐' 단추 자리: 만두가 들어가 숨지 못하게
-let W = 820, H = 820, scale = 1, offX = 0, offY = 0, plate = null;
+let W = 820, H = 820, scale = 1, offX = 0, offY = 0;
 let mode = 'menu', local = false, seat = 0, paused = false, t = 0, last = 0, over = 0;
 let opts = { n: 36, w: 3, t: 1 }, st = null;             // st: 방장이 정하는 판 정보
 let mobs = [], dips = [], clouds = [], falls = [], me = [null, null], pl = [], twist = 'none';
@@ -274,19 +284,20 @@ function crowd(n, seed) {
   dips = SPOTS.map(([x, y], i) => ({ x: Math.round(x * W), y: Math.round(y * H), k: k[i] }));
   order = [0, 1, 2, 3, 4]; for (let i = 4; i; i--) { const j = r() * (i + 1) | 0; [order[i], order[j]] = [order[j], order[i]]; }
   const spot = q => [between(q, 60, W - 60), between(q, 70, H - 60)];
-  mobs = Array.from({ length: mode === 'menu' ? n : n - 1 }, (_, i) => { const q = rng(seed + (i + 1) * 7919); return mandu(q, ...spot(q)); });
+  mobs = Array.from({ length: /menu|wait/.test(mode) ? n : n - 1 }, (_, i) => { const q = rng(seed + (i + 1) * 7919); return mandu(q, ...spot(q)); });
   me = [null, null]; falls = [];
-  if (mode !== 'menu') mobs.push(me[duck()] = mandu(r, ...spot(r), duck()));
+  if (!/menu|wait/.test(mode)) mobs.push(me[duck()] = mandu(r, ...spot(r), duck()));
   return r;
 }
 
 /* ---------- 판 ---------- */
 const now = () => Date.now();
 function newSt() {                        // 방장이 새 판을 정함. h: 이번에 젓가락을 든 사람(0 빨강, 1 파랑)
-  const cont = st?.sd && !st.done, rn = cont ? st.rn + 1 : 0, kinds = ['steam', 'oil', 'stop'].filter(x => x !== st?.tw);
-  return { r: (st?.r || 0) + 1, rn, sd: Math.random() * 1e9 | 0, h: st?.sd ? 1 - st.h : Math.random() * 2 | 0,
-    tw: opts.t && rn > 1 ? (rn % 2 ? st.tw : kinds[Math.random() * kinds.length | 0]) : 'none',      // 한 바퀴 안에서는 같은 조건
-    t0: now() + COUNT * 1000 + (local ? 0 : 500), n: opts.n, w: opts.w, sc: cont ? st.sc : [0, 0], done: false, res: null, g: st?.g || null };
+  const pre = back || st, cont = pre?.sd && !pre.done, redo = !!(cont && back && !back.res), rn = cont ? pre.rn + (redo ? 0 : 1) : 0;   // redo: 새로고침으로 끊긴 판을 다시
+  const kinds = ['steam', 'oil', 'stop'].filter(x => x !== pre?.tw); back = null;
+  return { r: (st?.r || 0) + 1, rn, sd: Math.random() * 1e9 | 0, h: redo ? pre.h : pre?.sd ? 1 - pre.h : Math.random() * 2 | 0,
+    tw: opts.t && rn > 1 ? (rn % 2 || redo ? pre.tw : kinds[Math.random() * kinds.length | 0]) : 'none',      // 한 바퀴 안에서는 같은 조건
+    t0: now() + COUNT * 1000 + (local ? 0 : 500), n: opts.n, w: opts.w, sc: cont ? pre.sc : [0, 0], pz: 0, done: false, res: null, g: st?.g || null };
 }
 function startRound(s) {
   st = s; mode = 'play'; paused = false; result = null; over = 0; say = null; frozen = wasFrozen = false; thinN = 0;
@@ -308,14 +319,19 @@ function startRound(s) {
   pl = [0, 1].map(i => ({ hits: 0, got: 0, hold: 0, on: null, cool: 0, lastPk: -99, pk: [], ev: me[i] ? [[-COUNT - 1, Math.round(me[i].x), Math.round(me[i].y), -1]] : [] }));
   cur = { x: W / 2, y: H / 2, sel: -1, tx: W / 2, ty: H / 2, at: 0 };
   if (!local && t > 0 && me[seat]) pl[seat].ev[0][0] = t;              // 새로고침으로 돌아온 경우
-  panels(); push(); if (!local) post(true);
+  if (!local && seat && t > 0 && Array.isArray(opp?.og) && opp.og.every(num)) {             // 돌아온 손님: 하던 데서 이어서
+    const [g, h, x, y] = opp.og, p = pl[1]; p.got = clamp(g | 0, 0, 4); p.hits = Math.max(0, h | 0);
+    if (me[1]) { p.ev = [[t, clamp(x, 44, W - 44), clamp(y, 50, H - 44), -1]]; me[1].x = me[1].rx = p.ev[0][1]; me[1].y = me[1].ry = p.ev[0][2]; }
+  }
+  panels(); push(); keep(); if (!local) { post(true); notice(); }
 }
+const keep = () => { if (!local && seat === 0) store.set('mandu-st', JSON.stringify({ c: code, ...st })); };
 const clock = () => local ? t : (now() + roundOff - st.t0) / 1000;
 function decide(y) {                      // 승패는 방장 쪽에서만 정한다. y: 'c' 잡힘, 'e' 탈출
   if (result || !(local || seat === 0)) return;
   const n = pl[st.h].hits + (y === 'e' ? MISS : 0), sc = [...st.sc]; sc[st.h] += n;
   const done = st.rn % 2 === 1 && st.rn + 1 >= st.w * 2 && sc[0] !== sc[1];           // 비기면 한 바퀴 더
-  st = { ...st, sc, done, res: { y, n } }; push(); finish();
+  st = { ...st, sc, done, res: { y, n } }; push(); keep(); finish();
 }
 function finish() {
   if (result) return;
@@ -326,7 +342,7 @@ function finish() {
   setTimeout(() => {
     if (mode !== 'over' || st.r !== id) return;
     const e = $('#end'), who = i => local ? NAMES[i] : i === seat ? '나' : '상대';
-    e.firstElementChild.className = 'slip r' + win;
+    e.querySelector('h2').style.color = COL[win]; e.firstElementChild.style.setProperty('--c', COL[win]);
     e.querySelector('h2').textContent = st.done ? (local ? NAMES[best] + ' 우승!' : good ? '내가 우승!' : '상대가 우승했어요')
       : y === 'c' ? (!local && seat !== h ? '잡혔어요' : `${n}번 만에 잡았어요!`) : (!local && seat === h ? '놓쳤어요' : '만두 탈출 성공!');
     const [a, b] = local ? [0, 1] : [seat, 1 - seat];
@@ -337,7 +353,7 @@ function finish() {
 }
 function toMenu(msg) {
   leaveRoom(); mode = 'menu'; local = false; paused = false; st = null; result = null; clouds = []; twist = 'none'; frozen = false; say = null;
-  $('#end').hidden = $('#hold').hidden = $('#wait').hidden = true; $('#start').hidden = false; $('#lmsg').textContent = typeof msg === 'string' ? msg : '';
+  $('#end').hidden = $('#hold').hidden = $('#wait').hidden = $('#gone').hidden = true; $('#start').hidden = false; $('#lmsg').textContent = typeof msg === 'string' ? msg : '';
   document.body.className = 'menu'; lobbyCrowd(); drawRooms();
 }
 function lobbyCrowd() { const b = $('#stage').getBoundingClientRect(); if (!b.width) return; nookX = nookY = 0; const a = b.width * b.height < 260000 ? 430000 : 640000; W = Math.sqrt(a * b.width / b.height); H = a / W; t = 0; crowd(opts.n, Math.random() * 1e9 | 0); size(); }
@@ -352,7 +368,7 @@ function nearest(x, y) {
 function aim(x, y) { cur.x = clamp(x, 20, W - 20); cur.y = clamp(y, 20, H - 20); cur.sel = nearest(cur.x, cur.y); }
 function poke(i) {
   if (mode !== 'play' || paused || t < 0 || i !== st.h) return;
-  const p = pl[i]; if (p.cool > 0) return;
+  const p = pl[i]; if (p.cool > 0 || stalled()) return;
   const m = mobs[cur.sel];
   if (!m || m.dead) { beep(170, .08, 'sine', 120, .08); return; }          // 고른 만두가 없으면 횟수에 안 들어감
   p.pk.push([t, cur.sel]); if (p.pk.length > 12) p.pk.shift(); applyPoke(i, t, cur.sel); push();
@@ -420,8 +436,9 @@ function at(ev, time) {                   // 조작 기록으로 계산한 위�
 
 /* ---------- 한 프레임 ---------- */
 function step(dt) {
-  const was = t, play = mode === 'play';
-  if (mode === 'menu') t += dt; else if (play) t = local ? t + dt : Math.max(t, clock());
+  const was = t, play = mode === 'play', idle = document.body.classList.contains('menu');
+  if (mode === 'wait' && !idle || play && stalled()) return;             // 상대가 끊겼으면 게임을 멈춰 둠
+  if (idle) t += dt; else if (play) t = local ? t + dt : Math.max(t, clock());
   if (play) {
     if (t < 0) { if (Math.ceil(-was) !== Math.ceil(-t)) beep(440, .07); } else if (was < 0) beep(880, .25);
     frozen = freezes.some(f => t >= f && t < f + FREEZE);
@@ -505,7 +522,23 @@ function chatHear(o) {
 /* ---------- 온라인 방 ---------- */
 let lobby = null, rname = '', joinAt = 0, offAt = 0, hub = null, room = null, code = '', opp = null, oppAt = 0, rd = 0, echo = null, clockOff = 0, bestRtt = 1e9, pings = 0, seenQ = 0, tick = 0;
 const store = { get(k) { try { return sessionStorage.getItem(k); } catch { return null; } }, set(k, v) { try { sessionStorage.setItem(k, v); } catch {} } };
-const myId = store.get('mandu-id') || Math.random().toString(36).slice(2, 12); store.set('mandu-id', myId);
+const myId = (() => { let v; try { v = localStorage.getItem('mandu-id'); } catch {} v ||= Math.random().toString(36).slice(2, 12); try { localStorage.setItem('mandu-id', v); } catch {} return v; })();   // 창을 닫았다 와도 같은 사람
+const AWAY = 4000;                        // 이만큼 소식이 없으면 끊긴 것으로 봄
+let gone = false, bye = false, back = null;                // 상대가 방에서 사라짐, 스스로 나감, 새로고침 전 판
+const away = () => !!room && (gone || bye || now() - oppAt > AWAY), stalled = () => !local && (away() || !!st?.pz);
+function notice() {                       // 끊겼다고 알려만 주고, 나갈지는 본인이 정함
+  const on = !local && !!room && (mode === 'play' || mode === 'over'), off = on && offAt && now() - offAt > 1500, show = on && (off || away());
+  const e = $('#gone'); e.hidden = !show; if (!show) { notice.at = 0; return; }
+  if (!notice.at) { notice.at = now(); beep(330, .2, 'sine', 220, .1); }
+  e.querySelector('h2').textContent = off ? '내 인터넷 연결이 끊겼어요' : bye ? '상대가 방을 나갔어요' : '상대 연결이 끊겼어요';
+  e.querySelector('p').textContent = off ? '다시 연결하는 중이에요. 연결되면 이어서 해요.' : bye ? '이 판은 여기서 끝났어요.' : `게임을 멈춰 뒀어요. 돌아오면 이어서 해요. ${Math.round((now() - notice.at) / 1000)}초째 기다리는 중`;
+  $('#again').hidden = seat !== 0 || !!off;
+}
+function waitAgain() {                    // 방장: 방은 그대로 두고 새 상대를 받음
+  st = { r: st.r + 1, sc: [0, 0], g: null, res: null }; rd = st.r; mode = 'wait'; opp = null; gone = bye = false; back = null; store.set('mandu-st', '');
+  chatClear(); document.body.className = 'menu'; $('#end').hidden = $('#gone').hidden = true; $('#wait').hidden = false; $('#wait h2').textContent = rname; $('#invite').hidden = false;
+  wmsg(WAIT); clouds = []; lobbyCrowd(); post(false); push();
+}
 const WAIT = '방 목록에 올라갔어요. 누가 들어오면 바로 시작해요. 링크를 보내서 친구를 불러도 돼요.';
 const num = v => typeof v === 'number' && isFinite(v), wmsg = s => { $('#wmsg').textContent = s; };
 
@@ -536,7 +569,7 @@ function drawRooms(fail) {
   }
 }
 async function enter(c, host, listed) {      // listed: 목록에서 고른 방
-  $('#lmsg').textContent = ''; joinAt = 0; offAt = 0;
+  $('#lmsg').textContent = ''; joinAt = 0; offAt = 0; gone = bye = false; back = null;
   code = c; seat = host ? 0 : 1; local = false; st = null; opp = null; rd = 0; bestRtt = 1e9; pings = 0; clockOff = 0; mode = 'wait';
   $('#start').hidden = true; $('#wait').hidden = false; $('#invite').hidden = !host;
   $('#wait h2').textContent = host ? rname : '방에 들어가는 중';
@@ -554,38 +587,42 @@ async function enter(c, host, listed) {      // listed: 목록에서 고른 방
   room.onPeers(({ peers }) => hear(peers)); push(); clearInterval(tick); tick = setInterval(beat, 500);
 }
 function leaveRoom() {
-  chatClear(); clearInterval(tick); if (room && seat === 0) lobby?.presence({ c: null, nm: null, s: null }).catch(() => {}); room?.leave(); room = null; opp = null; code = ''; store.set('mandu-host', '');
+  chatClear(); clearInterval(tick); if (room && seat === 0) lobby?.presence({ c: null, nm: null, s: null }).catch(() => {}); const old = room; if (old) { old.presence({ bye: 1 }).catch(() => {}); setTimeout(() => old.leave(), 500); } room = null; store.set('mandu-st', ''); opp = null; code = ''; store.set('mandu-host', '');
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
 }
 function push() {                         // 내 상태 전체를 보냄 (메시지가 빠져도 다음 것으로 복구)
   if (!room) return;
   const p = pl[seat], r = mode === 'play' || mode === 'over' ? st.r : 0;
   room.presence({ k: seat ? 'g' : 'h', nm: seat ? null : rname, id: myId, v: document.hidden ? 0 : 1, rd, q: now(), ec: echo, ok: pings >= 3 ? 1 : 0,
-    r, ev: r ? p.ev : [], pk: r ? p.pk : [], b: r ? p.got : 0, cu: r && seat === st.h ? [Math.round(cur.x), Math.round(cur.y), cur.sel] : null, c: sent, st: seat ? null : st }).catch(() => {});
+    r, ev: r ? p.ev : [], pk: r ? p.pk : [], b: r ? p.got : 0, cu: r && seat === st.h ? [Math.round(cur.x), Math.round(cur.y), cur.sel] : null, og: r && !seat ? [pl[1].got, pl[1].hits, me[1] ? Math.round(me[1].rx) : 0, me[1] ? Math.round(me[1].ry) : 0] : null, c: sent, st: seat ? null : st }).catch(() => {});
 }
 function hear(peers) {
   const all = peers.filter(p => !p.isMe && p.presence && typeof p.presence.id === 'string' && p.presence.k === (seat ? 'h' : 'g')).map(p => p.presence);
   let o;
-  if (seat) o = all[0];
+  if (seat) o = all.find(p => !p.bye) || all[0];
   else {
     o = all.find(p => p.id === st?.g);
     if (!o && all.length && mode === 'wait') {                           // 새 손님
-      o = all[0]; st = { r: st?.r || now() / 1000 | 0, sc: [0, 0], g: o.id, res: null };   // 새로고침해도 판 번호가 겹치지 않게 시각에서 시작
+      o = all.find(p => !p.bye); if (!o) return;
+      let sv = null; try { sv = JSON.parse(store.get('mandu-st')); } catch {}
+      back = sv && sv.c === code && sv.g === o.id && sv.sd && Array.isArray(sv.sc) ? sv : null;             // 방장이 새로고침한 경우
+      st = { r: st?.r || now() / 1000 | 0, sc: [0, 0], g: o.id, res: null };   // 새로고침해도 판 번호가 겹치지 않게 시각에서 시작
       rd = st.r; mode = 'wait'; opp = null; push();
     }
   }
   if (!o && opp) {                                                         // 상대가 방에서 사라짐
-    if (mode !== 'wait') return toMenu('상대 연결이 끊겨서 방을 나왔어요.');
+    if (mode !== 'wait') { gone = true; notice(); return; }
     opp = null; wmsg(seat ? '방장이 잠깐 자리를 비웠어요.' : WAIT);
   }
   if (!o || o === opp) return;
-  opp = o; if (!seat || o.st?.g === myId) chatHear(o);
+  gone = false; bye = !!o.bye; opp = o; if (bye) { if (mode === 'wait') { opp = null; wmsg(seat ? '방장이 방을 닫았어요.' : WAIT); } notice(); return; }
+  if (!seat || o.st?.g === myId) chatHear(o);
   if (num(o.q) && o.q !== seenQ) { seenQ = o.q; oppAt = now(); echo = [o.q, now()]; if (!seat && !o.ok) push(); }
   if (seat && Array.isArray(o.ec) && o.ec.every(num)) {                    // 방장 시계에 맞추기
     const rtt = now() - o.ec[0]; if (rtt >= 0 && rtt < 5000 && o.ec[0] !== hear.q) { hear.q = o.ec[0]; pings++; if (rtt < bestRtt) { bestRtt = rtt; clockOff = o.ec[1] + rtt / 2 - now(); } if (pings < 4) push(); }
   }
   if (seat && mode === 'wait' && roomName(o.nm)) $('#wait h2').textContent = roomName(o.nm);
-  if (seat) follow(o.st); else tryStart();
+  if (seat) follow(o.st); else { pauseSync(); tryStart(); }
   const p = pl[1 - seat];
   if (!st || o.r !== st.r || !p || (mode !== 'play' && mode !== 'over')) return;
   if (Array.isArray(o.ev)) { const ev = o.ev.filter(e => Array.isArray(e) && e.length === 4 && e.every(num) && e[3] >= -1 && e[3] < 8 && e[3] % 1 === 0); if (ev.length) p.ev = ev; }
@@ -599,7 +636,8 @@ function follow(s) {                      // 손님: 방장이 정한 대로
   if (!Array.isArray(s.sc) || s.sc.length !== 2 || !s.sc.every(num)) return;
   if (mode !== 'wait' && !s.sd) { mode = 'wait'; st = null; }                 // 방장이 방을 새로 열었음
   if (mode === 'wait' && (s.res || !s.sd)) { if (rd !== s.r) { rd = s.r; push(); } if (s.g) wmsg('곧 시작해요!'); return; }
-  if (s.sd && num(s.r) && num(s.t0) && num(s.sd) && num(s.n) && num(s.rn) && (s.h === 0 || s.h === 1) && pings && (!st || mode === 'wait' || s.r !== st.r) && !s.res) startRound({ ...s, n: clamp(s.n | 0, 10, 60), w: clamp(s.w | 0, 1, 9) });
+  if (s.sd && num(s.r) && num(s.t0) && num(s.sd) && num(s.n) && num(s.rn) && (s.h === 0 || s.h === 1) && pings && !s.pz && (!st || mode === 'wait' || s.r !== st.r) && !s.res) startRound({ ...s, n: clamp(s.n | 0, 10, 60), w: clamp(s.w | 0, 1, 9) });
+  else if (st && s.r === st.r && num(s.t0) && !s.res && (s.t0 !== st.t0 || !!s.pz !== !!st.pz)) st = { ...st, t0: s.t0, pz: s.pz ? 1 : 0 };
   else if (st && s.r === st.r && s.res && !result && num(s.res.n)) { st = { ...st, sc: s.sc, done: !!s.done, res: s.res }; finish(); }
 }
 function tryStart() {                     // 방장: 둘 다 화면을 보고 있고 준비됐으면 시작
@@ -607,111 +645,95 @@ function tryStart() {                     // 방장: 둘 다 화면을 보고 �
   if (mode === 'wait') wmsg('친구가 들어왔어요!');
   if ((mode === 'wait' || mode === 'over') && rd === st.r && opp.rd === st.r) startRound(newSt());
 }
+function pauseSync() {                    // 방장: 상대가 끊기면 멈추고, 돌아오면 멈춘 데서 이어감
+  if (seat || mode !== 'play' || !st) return;
+  if (away() && !st.pz) { st = { ...st, pz: 1 }; push(); }
+  else if (!away() && st.pz) { st = { ...st, pz: 0, t0: Math.round(now() + roundOff - t * 1000 + 700) }; push(); }
+}
 function beat() {                         // 0.5초마다: 내 상태 보내기, 끊김 확인
-  push(); tryStart();
-  if (mode === 'wait') { if (joinAt && !opp && now() - joinAt > 8000) toMenu('방장이 없는 방이에요. 다른 방을 골라 주세요.'); return; }
   offAt = room.connected() ? 0 : offAt || now();
-  if (offAt && now() - offAt > 3000) toMenu('내 인터넷 연결이 끊겨서 방을 나왔어요.');
-  else if (now() - oppAt > 6000) toMenu('상대 연결이 끊겨서 방을 나왔어요.');
+  pauseSync(); push(); tryStart(); notice();
+  if (mode === 'wait' && joinAt && !opp && now() - joinAt > 8000) toMenu('방장이 없는 방이에요. 다른 방을 골라 주세요.');
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) hold(true); push(); tryStart(); });
 
 /* ---------- 그리기 ---------- */
 function size() {
   const b = $('#stage').getBoundingClientRect(); if (b.width < 10 || b.height < 10) return;
-  if (document.body.classList.contains('online')) document.body.style.setProperty('--ct', $('.opp').getBoundingClientRect().bottom + 4 + 'px');
+  if (document.body.classList.contains('online')) document.body.style.setProperty('--ct', $('.opp').getBoundingClientRect().bottom + 6 + 'px');
   const dpr = Math.min(2, devicePixelRatio || 1); cv.width = b.width * dpr; cv.height = b.height * dpr;
   scale = Math.min(cv.width / W, cv.height / H); offX = (cv.width - W * scale) / 2; offY = (cv.height - H * scale) / 2;
-  plate = document.createElement('canvas'); plate.width = Math.ceil(W * scale); plate.height = Math.ceil(H * scale);
-  const g = plate.getContext('2d'); g.scale(scale, scale);
-  const box = (i, r, c) => { g.fillStyle = c; g.beginPath(); g.roundRect(i, i, W - 2 * i, H - 2 * i, r); g.fill(); };
-  box(0, 46, INK); box(4, 43, '#83d3ab'); box(18, 32, '#3f9c71'); box(22, 30, '#58b98b');
-  let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647;    // 멜라민 접시의 점무늬
-  for (let i = 0; i < 900; i++) {
-    g.fillStyle = r() < .6 ? '#ffffffb0' : '#1f6b4aa0'; g.beginPath();
-    g.ellipse(10 + r() * (W - 20), 10 + r() * (H - 20), .8 + r() * 2.2, .6 + r() * 1.2, r() * 3, 0, 7); g.fill();
-  }
 }
+const FONT = '"Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 function drawMandu(m) {
   const c = cx, sq = m.dead ? Math.min(1, m.dead * 12) : 0;
   c.save(); c.translate(m.x, m.y);
   if (m.dead > 2.4 && m.who < 0) c.globalAlpha = Math.max(0, (3 - m.dead) / .6);
-  c.fillStyle = '#1f6b4a66'; c.beginPath(); c.ellipse(0, 17, 25, 7, 0, 0, 7); c.fill();
   c.translate(0, 16 - Math.abs(Math.sin(m.ph)) * 5); c.rotate(Math.sin(m.ph) * .13); c.scale(m.face * (1 + sq * .3), 1 - sq * .5); c.translate(0, -16);
-  c.lineWidth = 3; c.lineJoin = c.lineCap = 'round'; c.strokeStyle = INK; c.fillStyle = '#fff3d6';
-  c.beginPath(); c.moveTo(-26, 10);                                       // 반달 몸통과 주름
-  c.quadraticCurveTo(-29, -4, -20, -9); c.quadraticCurveTo(-17, -20, -9, -17); c.quadraticCurveTo(-1, -26, 7, -18);
-  c.quadraticCurveTo(16, -21, 19, -10); c.quadraticCurveTo(29, -5, 26, 10); c.quadraticCurveTo(24, 18, 0, 18); c.quadraticCurveTo(-24, 18, -26, 10);
-  c.fill(); c.stroke();
-  c.lineWidth = 2; c.strokeStyle = '#c9975a'; c.beginPath();
-  for (const [x, y, u, v] of [[-18, -8, -13, -3], [-8, -15, -6, -7], [6, -16, 5, -7], [17, -9, 13, -3]]) { c.moveTo(x, y); c.lineTo(u, v); }
+  c.lineWidth = 2.2; c.lineJoin = c.lineCap = 'round'; c.strokeStyle = c.fillStyle = INK;
+  c.beginPath(); c.moveTo(-25, 17); c.bezierCurveTo(-29, -7, -15, -20, 0, -20); c.bezierCurveTo(15, -20, 29, -7, 25, 17); c.closePath();   // 반달 하나
+  c.fillStyle = '#fff'; c.fill(); c.stroke();
+  c.beginPath(); for (const [x, y, u, v] of [[-10, -17, -7, -9], [0, -20, 0, -11], [10, -17, 7, -9]]) { c.moveTo(x, y); c.lineTo(u, v); }    // 주름 셋
+  if (m.dead) for (const x of [-3, 12]) { c.moveTo(x - 3, 1); c.lineTo(x + 3, 7); c.moveTo(x + 3, 1); c.lineTo(x - 3, 7); }
   c.stroke();
-  c.fillStyle = '#ff9c7d'; c.beginPath(); c.ellipse(-8, 9, 4, 2.5, 0, 0, 7); c.ellipse(19, 9, 4, 2.5, 0, 0, 7); c.fill();
-  c.strokeStyle = c.fillStyle = INK;
-  if (m.dead) { c.beginPath(); for (const x of [-2, 13]) { c.moveTo(x - 3, 1); c.lineTo(x + 3, 7); c.moveTo(x + 3, 1); c.lineTo(x - 3, 7); } c.stroke(); }
-  else { c.beginPath(); c.arc(-2, 4, 2.8, 0, 7); c.arc(13, 4, 2.8, 0, 7); c.fill(); c.beginPath(); c.arc(5.5, 7, 3, .2, 2.9); c.stroke(); }
+  if (!m.dead) { c.fillStyle = INK; c.beginPath(); c.arc(-3, 4, 2.6, 0, 7); c.arc(12, 4, 2.6, 0, 7); c.fill(); }
   c.restore();
 }
-function label(s, x, y, px, fill, line = INK) {
-  cx.font = `${px}px "Do Hyeon","Malgun Gothic",sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
-  cx.lineJoin = 'round'; cx.lineWidth = px * .22; cx.strokeStyle = line; cx.strokeText(s, x, y); cx.fillStyle = fill; cx.fillText(s, x, y);
+function label(s, x, y, px, fill, weight = 600) { cx.font = `${weight} ${px}px ${FONT}`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = fill; cx.fillText(s, x, y); }
+function pill(s, x, y, px, fill = INK) {      // 흰 바탕 위의 한 줄
+  cx.font = `700 ${px}px ${FONT}`; const w = cx.measureText(s).width, k = Math.min(1, (W - 80) / (w + px * 1.4)), h = px * 1.8 * k, bw = (w + px * 1.4) * k;
+  cx.fillStyle = '#fffffff0'; cx.beginPath(); cx.roundRect(x - bw / 2, y - h / 2, bw, h, h / 2); cx.fill(); label(s, x, y + px * .04, px * k, fill, 700);
 }
-function fit(s, y, px, fill) { cx.font = `${px}px "Do Hyeon",sans-serif`; label(s, W / 2, y, Math.min(px, px * (W - 90) / cx.measureText(s).width), fill); }
+function sticks(len) {                        // 젓가락 한 쌍
+  for (const x of [-9, 6]) { cx.beginPath(); cx.moveTo(x, 0); cx.lineTo(x + 3, 0); cx.lineTo(x + 6, -len); cx.lineTo(x - 3, -len); cx.closePath(); cx.fillStyle = INK; cx.fill(); }
+}
 function draw() {
-  const c = cx; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
-  if (plate) c.drawImage(plate, offX, offY); c.translate(offX, offY); c.scale(scale, scale);
+  const c = cx, idle = mode === 'menu' || mode === 'wait'; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
+  c.translate(offX, offY); c.scale(scale, scale);
+  c.fillStyle = BOARD; c.beginPath(); c.roundRect(0, 0, W, H, document.body.classList.contains('menu') ? 0 : 36); c.fill();
   for (const d of dips) {
-    const [n, col] = DIPS[d.k];
-    c.fillStyle = '#1f6b4a66'; c.beginPath(); c.arc(d.x, d.y + 6, 46, 0, 7); c.fill();
-    c.fillStyle = '#fff'; c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); c.arc(d.x, d.y, 44, 0, 7); c.fill(); c.stroke();
-    c.fillStyle = col; c.beginPath(); c.arc(d.x, d.y, 34, 0, 7); c.fill();
-    c.strokeStyle = '#ffffff80'; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath(); c.arc(d.x, d.y, 26, 3.5, 4.4); c.stroke();
-    label(n, d.x, d.y + 58, 24, '#fff');
-    if (mode === 'menu' || mode === 'wait') continue;
-    const no = order.indexOf(d.k), got = pl[duck()].got;                    // 찍을 순서
-    if (no === got) { c.strokeStyle = '#ffcf33'; c.lineWidth = 6; c.beginPath(); c.arc(d.x, d.y, 50, 0, 7); c.stroke(); }
-    c.fillStyle = no < got ? '#ffcf33' : '#fff'; c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); c.arc(d.x - 38, d.y - 34, 18, 0, 7); c.fill(); c.stroke();
-    c.fillStyle = INK; c.font = '26px "Do Hyeon","Malgun Gothic",sans-serif'; c.fillText(no + 1, d.x - 38, d.y - 33);
+    const col = DIPS[d.k][1], no = order.indexOf(d.k), got = idle ? -1 : pl[duck()].got;
+    c.globalAlpha = no < got ? .3 : 1;
+    c.fillStyle = col; c.beginPath(); c.arc(d.x, d.y, 40, 0, 7); c.fill();
+    c.globalAlpha = 1;
+    if (no === got) { c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); c.arc(d.x, d.y, 48, 0, 7); c.stroke(); }                     // 다음 차례
   }
   mobs.filter(m => m.dead < 3 || m.who >= 0).sort((a, b) => a.y - b.y).forEach(drawMandu);
+  for (const d of dips) {                                                  // 번호와 이름은 만두에 가리지 않게 위에
+    const n = DIPS[d.k][0], no = order.indexOf(d.k), s = idle ? n : `${no + 1} ${n}`;
+    c.globalAlpha = !idle && no < pl[duck()].got ? .4 : 1; c.font = `700 24px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.lineJoin = 'round'; c.lineWidth = 7; c.strokeStyle = BOARD; c.strokeText(s, d.x, d.y + 60); label(s, d.x, d.y + 60, 24, INK, 700); c.globalAlpha = 1;
+  }
   if (mode === 'play') {
     const m = me[duck()], o = mobs[cur.sel];
     if (!local && seat === duck()) {                                       // 내 만두 표시는 내 화면에만
-      const y = m.y - 40 + Math.sin(performance.now() / 160) * 4; c.fillStyle = COL[seat]; c.strokeStyle = '#fff'; c.lineWidth = 4; c.lineJoin = 'round';
-      c.beginPath(); c.moveTo(m.x - 13, y - 16); c.lineTo(m.x + 13, y - 16); c.lineTo(m.x, y); c.closePath(); c.stroke(); c.fill();
+      const y = m.y - 32 + Math.sin(performance.now() / 160) * 3; c.fillStyle = COL[seat]; c.beginPath(); c.moveTo(m.x - 10, y - 13); c.lineTo(m.x + 10, y - 13); c.lineTo(m.x, y); c.closePath(); c.fill();
     }
-    if (o && !o.dead) { c.strokeStyle = INK; c.lineWidth = 9; c.beginPath(); c.arc(o.x, o.y, 37, 0, 7); c.stroke(); c.strokeStyle = COL[st.h]; c.lineWidth = 5; c.stroke(); }
-    if (pl[st.h].cool < .25) {                                             // 들고 있는 젓가락
-      c.save(); c.translate(cur.x + 10, cur.y - 26); c.rotate(.5);
-      for (const x of [-12, 6]) { c.fillStyle = '#b8bec4'; c.strokeStyle = INK; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 5, 0); c.lineTo(x + 9, -170); c.lineTo(x - 3, -170); c.closePath(); c.fill(); c.stroke(); }
-      c.restore();
-    }
+    if (o && !o.dead) { c.strokeStyle = COL[st.h]; c.lineWidth = 4; c.beginPath(); c.arc(o.x, o.y, 37, 0, 7); c.stroke(); }
+    if (pl[st.h].cool < .25) { c.save(); c.translate(cur.x + 12, cur.y - 28); c.rotate(.5); sticks(160); c.restore(); }
   }
   for (const f of falls) {                                                 // 위에서 내려오는 젓가락
     const k = f.t < .07 ? 1 - f.t / .07 : f.t > .45 ? (f.t - .45) / .45 : 0;
-    c.save(); c.translate(f.x, f.y); c.rotate(.32); c.translate(0, -k * H * 1.2);
-    for (const x of [-9, 5]) { c.fillStyle = '#b8bec4'; c.strokeStyle = INK; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x, 4); c.lineTo(x + 5, 4); c.lineTo(x + 9, -H * 1.5); c.lineTo(x - 3, -H * 1.5); c.closePath(); c.fill(); c.stroke(); }
-    c.restore();
+    c.save(); c.translate(f.x, f.y); c.rotate(.32); c.translate(0, -k * H * 1.2); sticks(H * 1.5); c.restore();
   }
   c.globalCompositeOperation = 'source-atop';                              // 김은 접시 안에만
-  for (const o of clouds) {
+  if (mode === 'play') for (const o of clouds) {
     const g = c.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r); g.addColorStop(0, '#fff'); g.addColorStop(.6, '#fffffff0'); g.addColorStop(1, '#fff0');
-    c.fillStyle = mode === 'over' ? '#fff0' : g; c.beginPath(); c.arc(o.x, o.y, o.r, 0, 7); c.fill();
+    c.fillStyle = g; c.beginPath(); c.arc(o.x, o.y, o.r, 0, 7); c.fill();
   }
   c.globalCompositeOperation = 'source-over';
+  const mid = W / 2;
   if (mode === 'play' && t < 0) {
-    if (twist !== 'none') { fit(TWISTS[twist][0], H * .27, 72, '#ffcf33'); fit(TWISTS[twist][1], H * .27 + 58, 32, '#fff'); }
-    else fit(local ? `${josa(NAMES[st.h])} 젓가락, ${josa(NAMES[duck()])} 만두` : seat === st.h ? '상대 만두를 찾아 찌르세요' : '번호 순서대로 양념을 찍으세요', H * .27, 54, '#fff');
-    fit(String(Math.ceil(-t)), H * .56, 130, '#fff');
-  } else if (mode === 'play' && t < .8) fit('시작!', H * .5, 120, '#ffcf33');
-  else if (frozen && mode === 'play') fit('동작 그만!', H * .3, 96, '#ffcf33');
-  else if (say && mode === 'play') fit(say.s, Math.max(70, nookY + 14), 44, '#fff');
-  if (room && mode !== 'wait' && now() - oppAt > 2500) fit('상대 연결을 기다리는 중이에요', H - 80, 38, '#fff');
+    if (twist !== 'none') { pill(TWISTS[twist][0], mid, H * .25, 46); pill(TWISTS[twist][1], mid, H * .25 + 78, 28); }
+    else pill(local ? `${josa(NAMES[st.h])} 젓가락, ${josa(NAMES[duck()])} 만두` : seat === st.h ? '상대 만두를 찾아 찌르세요' : '번호 순서대로 양념을 찍으세요', mid, H * .25, 38);
+    pill(String(Math.ceil(-t)), mid, H * .52, 90);
+  } else if (mode === 'play' && t < .8) pill('시작', mid, H * .52, 70);
+  else if (frozen && mode === 'play') pill('동작 그만!', mid, H * .25, 64, COL[0]);
+  else if (say && mode === 'play') pill(say.s, mid, Math.max(56, nookY + 14), 32);
   if (mode === 'over') {                                                   // 정체 공개
-    const i = duck(), m = me[i], p = Math.min(1, over * 3), r = 46 + (1 - p) * 220;
-    c.strokeStyle = INK; c.lineWidth = 13; c.beginPath(); c.arc(m.x, m.y, r, 0, 7); c.stroke();
-    c.strokeStyle = COL[i]; c.lineWidth = 7; c.stroke();
-    if (p === 1) label(NAMES[i] + ' 만두', m.x, m.y < 110 ? m.y + 70 : m.y - 68, 38, COL[i], '#fff');
+    const i = duck(), m = me[i], p = Math.min(1, over * 3);
+    c.strokeStyle = COL[i]; c.lineWidth = 5; c.beginPath(); c.arc(m.x, m.y, 42 + (1 - p) * 220, 0, 7); c.stroke();
+    if (p === 1) pill(NAMES[i] + ' 만두', clamp(m.x, 100, W - 100), m.y < 110 ? m.y + 76 : m.y - 76, 28, COL[i]);
   }
 }
 function panels() {
@@ -733,14 +755,14 @@ const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b =>
 $('#opts').addEventListener('change', () => { readOpts(); lobbyCrowd(); });
 $('#make').onsubmit = e => { e.preventDefault(); readOpts(); rname = roomName($('#rname').value) || '만두 한 판'; try { localStorage.setItem('mandu-room', $('#rname').value); } catch {} store.set('mandu-name', rname); enter(newCode(), true); };
 try { $('#rname').value = localStorage.getItem('mandu-room') || ''; } catch {}
-rname = roomName(store.get('mandu-name')) || '만두 한 판'; $('#how').open = !portrait() && innerHeight > 600;
+rname = roomName(store.get('mandu-name')) || '만두 한 판'; $('#how').open = !portrait() && innerHeight > 860;
 $('#solo').onclick = () => { readOpts(); local = true; seat = 0; st = null; t = -COUNT; startRound(newSt()); };
 $('#next').onclick = e => {
   if (local) { t = -COUNT; return startRound(newSt()); }
   rd = st.r; e.target.disabled = true; e.target.textContent = '상대를 기다리는 중'; push(); tryStart();
 };
 $('#retry').onclick = () => { $('#retry').hidden = true; enter(code, seat === 0); };
-$('#home').onclick = $('#quit').onclick = $('#cancel').onclick = $('#leave').onclick = toMenu;
+$('#home').onclick = $('#quit').onclick = $('#cancel').onclick = $('#out').onclick = $('#leave').onclick = toMenu;
 {                                         // 채팅창은 손잡이를 끌어 옮길 수 있음
   const c = $('#chat'), g = $('#grip'); let o = null, dx = 0, dy = 0;
   const put = (x, y) => { const b = c.getBoundingClientRect(); dx += clamp(b.left + x, 4, innerWidth - b.width - 4) - b.left; dy += clamp(b.top + y, 4, innerHeight - b.height - 4) - b.top; c.style.transform = `translate(${dx}px,${dy}px)`; };
@@ -753,6 +775,7 @@ $('#say').onsubmit = e => { e.preventDefault(); chatSend($('#msg').value); $('#m
 $('#quick').innerHTML = QUICK.map(q => `<button type="button">${q}</button>`).join('');
 $('#quick').addEventListener('pointerdown', e => e.preventDefault());       // 글 칸의 초점을 뺏지 않게
 $('#quick').onclick = e => e.target.closest('button') && chatSend(e.target.textContent);
+$('#again').onclick = waitAgain;
 $('#pause').onclick = () => hold(true);
 $('#resume').onclick = () => hold(false);
 $('#copy').onclick = async e => {
