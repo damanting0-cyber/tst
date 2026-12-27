@@ -1,6 +1,6 @@
 // node sim.test.mjs : 규칙 검사와 봇끼리 붙인 밸런스 통계
 import assert from 'node:assert';
-import { Round, N, END, OBST, HALF, STAND, NEED, zonePoint, rng, LAST_BUS } from './sim.js';
+import { Round, N, END, OBST, HALF, LAST_BUS } from './sim.js';
 import { Bot } from './bot.mjs';
 
 // 결정성: 사건이 다른 순서로 도착해도 군중 위치가 같다
@@ -30,11 +30,24 @@ for (let s = 1; s < 25; s++) {
 }
 console.log('장애물 관통 비율', (stuck / steps * 100).toFixed(2) + '%');
 assert(stuck / steps < 0.01);
-// 볼일을 다 본 승리
+// 돌아다니거나 서 있기만 해서는 이기지 못하고, 찌르면 이긴다
 {
-  const r = new Round(5), R = rng(3); let t = 0;
-  for (let p = 0; p < NEED; p++) { [r.H[0].x, r.H[0].z] = zonePoint(R, p); for (let k = 0; k < (STAND + .1) * 60; k++) r.move(0, 0, 0, 1 / 60, t += 1 / 60); }
-  assert.deepEqual([r.outcome(t).w, r.outcome(t).why], [0, 'errand']); assert.equal(r.H[0].umb, 3);
+  const r = new Round(5); for (let t = 0; t < END; t += 1 / 30) r.move(0, 0, 0, 1 / 30, t);
+  assert.equal(r.outcome(END - 1), null); assert.equal(r.outcome(END).w, -1);
+  r.addKill({ t: 30, by: 1, target: r.who[0], x: 0, z: 0 }); assert.deepEqual([r.outcome(31).w, r.outcome(31).why], [1, 'kill']);
+}
+// 던지기: 멀리서 맞고, 가로막히면 앞사람이 맞고, 우산을 쓴다. 재채기: 오래 서 있거나 25초마다
+{
+  const r = new Round(5), a = r.H[0], b = r.H[1], go = t0 => { let o = null; for (let t = t0; t < t0 + 2 && !o; t += 1 / 60) o = r.fly(0, t); return o; };
+  r.actorOld = r.actor; r.actor = (i, t) => i === b.id ? { x: b.x, z: b.z, mv: 0 } : { x: 60, z: 60, mv: 0 };
+  Object.assign(a, { x: -12, z: 10 }); Object.assign(b, { x: -4, z: 10 });
+  assert(r.toss(0, 10, 0)); assert.equal(go(10), 'miss'); assert.equal(a.umb, 2); assert(!r.toss(0, 11, 0));
+  assert(r.toss(0, 14, Math.PI / 2)); assert.equal(go(14), 'hit'); assert.equal(r.outcome(16).w, 0);
+}
+{
+  const r = new Round(5), h = r.H[0], at = []; let last = null;
+  for (let t = 0; t < 60; t += 1 / 60) { r.move(0, t > 21 ? Math.sin(t) : 0, t > 21 ? Math.cos(t) : 0, 1 / 60, t); if (h.noise !== last) { last = h.noise; at.push(Math.round(last.t)); } }
+  assert.deepEqual(at, [9, 14, 19, 25, 50]);
 }
 // 봇 대결
 export function play(seed, la, lb) {
@@ -47,5 +60,5 @@ export function play(seed, la, lb) {
 for (const [a, b] of [['easy', 'easy'], ['normal', 'normal'], ['hard', 'hard'], ['easy', 'hard'], ['normal', 'hard']]) {
   const g = []; for (let s = 1; s <= 60; s++) g.push(play(s * 7919, a, b));
   const c = k => g.filter(k).length;
-  console.log(`${a} vs ${b}: 승 ${c(x => x.w === 0)}:${c(x => x.w === 1)} 무 ${c(x => x.w < 0)} | 처치 ${c(x => x.why === 'kill')} 볼일 ${c(x => x.why === 'errand')} 시간 ${c(x => x.why === 'time')} | 평균 ${(g.reduce((s, x) => s + x.t, 0) / 60).toFixed(0)}초, 오인 ${(g.reduce((s, x) => s + x.wrong, 0) / 60).toFixed(1)}`);
+  console.log(`${a} vs ${b}: 승 ${c(x => x.w === 0)}:${c(x => x.w === 1)} 무 ${c(x => x.w < 0)} | 처치 ${c(x => x.why === 'kill')} 시간 ${c(x => x.why === 'time')} | 평균 ${(g.reduce((s, x) => s + x.t, 0) / 60).toFixed(0)}초, 오인 ${(g.reduce((s, x) => s + x.wrong, 0) / 60).toFixed(1)}`);
 }

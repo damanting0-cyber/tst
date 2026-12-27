@@ -3,18 +3,20 @@
 <head>
 <meta charset="utf-8">
 <title>사람 아님</title>
-<meta name="claude:search" content="A 3D hidden-in-plain-sight stealth duel in Korean. First person. Twenty identical yellow raincoats wander a rainy plaza; two are players pretending to be AI. Run errands, freeze when lightning strikes, find the other human and jab them with an umbrella. Online only, one against one in a single shared room, with a world chat for everyone who has the page open. Played in landscape on phones.">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="claude:search" content="A 3D hidden-in-plain-sight stealth duel in Korean. First person. Twenty identical yellow raincoats wander a rainy plaza; two are players pretending to be AI. Just wander like an AI, freeze when lightning strikes, find the other human and jab them with an umbrella. Online only, one against one in a single shared room, with a world chat for everyone who has the page open. Played in landscape on phones.">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dongle:wght@700&family=Gowun+Dodum&family=Jua&display=swap">
 <style>
 :root{color-scheme:light;--ink:#12363d;--wet:#8fb8b6;--coat:#ffcf1a;--red:#d63a28;--paper:#f3faf7;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px)}
 body.rot{--l:env(safe-area-inset-top,0px);--t:env(safe-area-inset-right,0px);--r:env(safe-area-inset-bottom,0px);--b:env(safe-area-inset-left,0px)}
 #app{position:fixed;left:0;top:0;width:100%;height:100%;transform-origin:0 0;container-type:size;overflow:hidden}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0;touch-action:pan-x pan-y}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input{-webkit-user-select:text;user-select:text}
+#hud,#hud *,#touch,#touch *{touch-action:none}
 [hidden]{display:none!important}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--wet);color:var(--ink);font:17px/1.5 Jua,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overscroll-behavior:none;word-break:keep-all}
 canvas#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:0}
-button{font:inherit;color:inherit;border:0;cursor:pointer;min-height:44px;touch-action:manipulation}
+button{font:inherit;color:inherit;border:0;cursor:pointer;min-height:44px;touch-action:pan-x pan-y}
 button:focus-visible{outline:3px solid var(--red);outline-offset:3px}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
 
@@ -51,9 +53,6 @@ claude-share{--claude-color:var(--ink);--claude-height:44px}
 #p0{left:calc(12px + var(--l))}#p1{right:calc(12px + var(--r))}
 .p header{display:flex;justify-content:space-between;align-items:center;font-size:18px;line-height:1.3}
 .wins{display:flex;gap:4px}.wins i{width:12px;height:12px;border-radius:50%;border:2px solid var(--ink)}.wins i.on{background:var(--red)}
-.chips{display:grid;grid-template-columns:repeat(6,1fr);gap:3px;margin-top:5px}
-.chips b{font-weight:400;font-size:13px;line-height:21px;text-align:center;border-radius:6px;background:#cfe0dc;color:#36565b}
-.chips b.on{color:#fff}
 .meter{display:flex;gap:10px;justify-content:space-between;margin-top:5px;font-size:14px;line-height:1.3}
 .bar{height:6px;border-radius:3px;margin-top:6px;background:#cfe0dc;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--red)}
 #clock{position:absolute;top:calc(8px + var(--t));left:50%;transform:translateX(-50%);font:700 74px/.8 Dongle,Jua;color:var(--ink);background:var(--paper);border-radius:24px 24px 10px 10px;padding:14px 20px 6px;text-align:center;font-variant-numeric:tabular-nums}
@@ -63,8 +62,6 @@ claude-share{--claude-color:var(--ink);--claude-height:44px}
 #toast div.hot{background:var(--red);font-size:23px}
 #big{position:absolute;inset:0;display:grid;place-items:center;font:700 min(46cqh,46cqw)/.6 Dongle,Jua;color:var(--ink)}
 #hint{position:absolute;left:50%;bottom:calc(20px + var(--b));transform:translateX(-50%);background:var(--paper);border-radius:18px;padding:5px 16px;text-align:center;font-size:17px;max-width:92cqw}
-.ring{position:absolute;left:50%;bottom:calc(74px + var(--b));transform:translateX(-50%);text-align:center;width:210px}
-.ring span{display:inline-block;background:var(--paper);border-radius:12px;padding:0 12px;margin-bottom:5px}.ring .bar{height:12px;border-radius:6px}
 #bar{position:absolute;pointer-events:auto;left:50%;transform:translateX(-50%);top:calc(110px + var(--t));display:flex;gap:6px}#bar button{background:rgb(243 250 247/.82);border-radius:16px;padding:0 14px;font-size:15px;white-space:nowrap}
 #chat{position:fixed;left:calc(12px + var(--l));top:calc(122px + var(--t));width:min(300px,40cqw);pointer-events:none;font-size:16px}
 #log{display:grid;gap:4px;justify-items:start}#log div{background:rgb(243 250 247/.9);border-radius:4px 14px 14px 14px;padding:3px 12px;max-width:100%;overflow-wrap:anywhere;line-height:1.35}#log div.me{background:var(--coat)}#log b{font-weight:400;color:#a22a1b;margin-right:6px}#log div.sys{background:none;padding-left:2px}
@@ -77,17 +74,17 @@ claude-share{--claude-color:var(--ink);--claude-height:44px}
 #touch .st i{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:#fff}
 #touch .bt{position:absolute;right:calc(var(--x) + var(--r));bottom:calc(var(--y) + var(--b));pointer-events:auto;touch-action:none;width:66px;height:66px;border-radius:50%;background:rgb(243 250 247/.88);font-size:17px;padding:0;user-select:none;-webkit-user-select:none}
 #jab{width:100px!important;height:100px!important;--x:22px;--y:24px;background:rgb(18 54 61/.55)!important;color:#fff;font-size:22px!important}.aim #jab{background:var(--red)!important}
+#toss{width:74px!important;height:74px!important;--x:132px;--y:24px;background:rgb(18 54 61/.55)!important;color:#fff}
 #dot{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgb(18 54 61/.5)}.aim #dot{background:var(--red);width:14px;height:14px;margin:-7px}
 #wait button{margin-top:4px}
-@container(max-width:640px){.p{width:calc(50cqw - 16px);padding:7px 9px 8px;border-radius:20px 20px 8px 8px}.p header{font-size:16px}#p0{left:12px}#p1{right:12px}.chips{gap:2px}.chips b{font-size:12px;line-height:18px;border-radius:4px}#clock{top:calc(100px + var(--t));font-size:42px;padding:8px 14px 4px;display:flex;gap:8px;align-items:center;border-radius:16px}#clock small{font-size:14px}#bar{top:calc(148px + var(--t))}#chat{top:calc(250px + var(--t));width:62cqw}.meter{font-size:13px}#toast{top:200px}#hint{display:none}.coarse .ring{bottom:calc(230px + var(--b))}h1{font-size:min(39cqw,190px)}}
+@container(max-width:640px){.p{width:calc(50cqw - 16px);padding:7px 9px 8px;border-radius:20px 20px 8px 8px}.p header{font-size:16px}#p0{left:12px}#p1{right:12px}#clock{top:calc(100px + var(--t));font-size:42px;padding:8px 14px 4px;display:flex;gap:8px;align-items:center;border-radius:16px}#clock small{font-size:14px}#bar{top:calc(148px + var(--t))}#chat{top:calc(250px + var(--t));width:62cqw}.meter{font-size:13px}#toast{top:200px}#hint{display:none}h1{font-size:min(39cqw,190px)}}
 @container(max-height:480px){
-.p{width:min(196px,29cqw);padding:5px 10px 6px;border-radius:18px 18px 8px 8px;top:calc(6px + var(--t))}.p header{font-size:14px;line-height:1.2}.wins i{width:10px;height:10px}.chips{grid-template-columns:repeat(6,1fr);gap:2px;margin-top:3px}.chips b{font-size:11px;line-height:17px;border-radius:4px}.meter{font-size:12px;margin-top:2px;line-height:1.25}.p .bar{height:4px;margin-top:3px}
+.p{width:min(196px,29cqw);padding:5px 10px 6px;border-radius:18px 18px 8px 8px;top:calc(6px + var(--t))}.p header{font-size:14px;line-height:1.2}.wins i{width:10px;height:10px}.meter{font-size:12px;margin-top:2px;line-height:1.25}.p .bar{height:4px;margin-top:3px}
 #clock{top:calc(6px + var(--t));font-size:36px;display:flex;align-items:center;gap:8px;padding:6px 14px 2px;border-radius:16px 16px 8px 8px}#clock small{font-size:13px;margin-top:-4px}
 #bar{top:calc(44px + var(--t))}#bar button{min-height:34px;font-size:14px;border-radius:12px}
 #toast{top:calc(84px + var(--t));gap:4px;width:min(46cqw,420px)}#toast div{font-size:15px;padding:3px 14px}#toast div.hot{font-size:17px}#hint{display:none}
-.ring,.coarse .ring{bottom:calc(10px + var(--b));width:180px}.ring span{font-size:14px;margin-bottom:3px;padding:0 10px}.ring .bar{height:9px}
 #chat{top:calc(80px + var(--t));width:min(230px,28cqw);font-size:13px}#say{top:calc(5px + var(--t));padding:7px}
-#jab{width:86px!important;height:86px!important;--x:16px;--y:16px;font-size:20px!important}
+#jab{width:86px!important;height:86px!important;--x:16px;--y:16px;font-size:20px!important}#toss{width:66px!important;height:66px!important;--x:112px;--y:16px;font-size:16px!important}
 #menu{padding-block:calc(8px + var(--t)) calc(8px + var(--b));padding-left:calc(18px + var(--l))}#menu>div{width:calc(60cqw - 20px - var(--l))}h1{font-size:min(26cqh,96px);margin-bottom:.1em}#menu p.lead{font-size:15px;padding:5px 14px;margin-bottom:7px;line-height:1.3}
 .modes button{padding:12px 18px;font-size:24px}.foot{margin-top:4px}
 #menuC{right:calc(12px + var(--r));bottom:calc(8px + var(--b));top:calc(8px + var(--t));width:36cqw;padding:6px 10px;border-radius:18px 18px 8px 8px;display:flex;flex-direction:column}#menuC h2{font-size:15px;margin:0}#nick{height:34px;width:96px}#menuC #chat{flex:1;min-height:0}#menuC #log{height:100%;margin:0}#menuC #say{margin-top:6px}
@@ -98,7 +95,7 @@ claude-share{--claude-color:var(--ink);--claude-height:44px}
 @container(max-height:345px){#menuC #sayQ{display:none}}
 .rot #say{left:calc(8px + var(--l));transform:none;width:52cqw}.rot .cbox #say{width:100%}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","./game.js":"./game.js?v=388bc79f","./mq.js":"./mq.js?v=388bc79f","./net.js":"./net.js?v=388bc79f","./sim.js":"./sim.js?v=388bc79f","./sound.js":"./sound.js?v=388bc79f","./track.js":"./track.js?v=388bc79f","./view.js":"./view.js?v=388bc79f","./world.js":"./world.js?v=388bc79f"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","./game.js":"./game.js?v=bf98ca8e","./mq.js":"./mq.js?v=bf98ca8e","./net.js":"./net.js?v=bf98ca8e","./sim.js":"./sim.js?v=bf98ca8e","./sound.js":"./sound.js?v=bf98ca8e","./track.js":"./track.js?v=bf98ca8e","./view.js":"./view.js?v=bf98ca8e","./world.js":"./world.js?v=bf98ca8e"}}</script>
 </head>
 <body>
 <div id="app">
@@ -121,7 +118,7 @@ addEventListener('error', function (e) {
   <div id="toast" role="status"></div>
   <div id="dot"></div>
   <div id="big"></div>
-  <div class="ring" id="ring" hidden><span></span><div class="bar"><i></i></div></div>
+
   <div id="hint"></div>
   <div id="touch"></div>
 </div>
@@ -146,12 +143,14 @@ addEventListener('error', function (e) {
 <div class="sheet" id="rules" hidden><div>
   <h2>들키지 말고, 먼저 찾기</h2>
   <dl>
-    <dt>찌르기</dt><dd>상대를 찌르면 그 판을 이깁니다. AI를 찌르면 우산이 하나 부러지고, 주변 AI가 흩어집니다. 우산은 2개로 시작합니다.</dd>
-    <dt>볼일</dt><dd>장소 6곳 중 4곳에서 5초씩 가만히 서 있으면 찌르지 않아도 이깁니다. 한 곳을 마칠 때마다 우산이 하나 생기지만(최대 3개), 3초 뒤 종이 울려 어디였는지 상대에게 알려집니다.</dd>
+    <dt>숨기</dt><dd>할 일은 따로 없습니다. AI처럼 돌아다니면서 누가 사람인지 살펴보세요.</dd>
+    <dt>찌르기</dt><dd>상대를 찌르면 그 판을 이깁니다. AI를 찌르면 우산이 하나 부러지고, 주변 AI가 흩어집니다. 우산은 3개뿐입니다.</dd>
+    <dt>던지기</dt><dd>멀리 있는 상대에게 우산을 던집니다. 팔을 들어 겨누는 모습과 날아가는 우산이 모두에게 보이고, 빗나가도 우산이 하나 줄어듭니다.</dd>
+    <dt>재채기</dt><dd>9초 동안 가만히 있으면 재채기가 나고, 25초마다 두 사람 모두 재채기를 합니다. 상대는 어느 쪽에서 났는지 듣습니다.</dd>
     <dt>번개</dt><dd>천둥이 우르릉거리면 곧 번개가 칩니다. AI는 모두 얼어붙습니다. 그때 움직이는 사람은 발밑에 물보라가 튑니다.</dd>
     <dt>시선</dt><dd>고개를 돌려 둘러봐도 상대에게는 보이지 않습니다. 몸은 걸을 때만 그 방향으로 돕니다.</dd>
     <dt>막차</dt><dd>1분 뒤부터 AI가 하나씩 버스를 타고 떠납니다. 숨을 곳이 줄어듭니다.</dd>
-    <dt>승부</dt><dd>두 판을 먼저 이기면 끝납니다. 2분 30초가 지나면 볼일을 더 많이 본 쪽이 이깁니다.</dd>
+    <dt>승부</dt><dd>두 판을 먼저 이기면 끝납니다. 2분 30초 안에 아무도 못 찾으면 그 판은 무승부입니다.</dd>
   </dl>
   <p class="keys" id="keys"></p>
   <button class="go" id="rulesX">알겠어요</button>
@@ -168,6 +167,6 @@ addEventListener('error', function (e) {
 </div></div>
 
 </div>
-<script type="module" src="./game.js?v=388bc79f"></script>
+<script type="module" src="./game.js?v=bf98ca8e"></script>
 </body>
 </html>

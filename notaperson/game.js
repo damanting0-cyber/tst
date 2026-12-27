@@ -4,13 +4,13 @@ import { World } from './world.js';
 import { Net } from './net.js';
 import { Track } from './track.js';
 import { wake, mute, sfx } from './sound.js';
-const { Round, PLACES, N, HALF, NEED, STAND, BELL_DELAY, LAST_BUS, END } = Sim;
+const { Round, PLACES, N, HALF, LAST_BUS, END } = Sim;
 
 const $ = i => document.getElementById(i), esc = document.createElement.bind(document);
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('nap.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('nap.' + k, JSON.stringify(v)); } catch { } } };
 const coarse = matchMedia('(pointer:coarse)').matches, calmMotion = matchMedia('(prefers-reduced-motion:reduce)').matches;
 document.body.classList.toggle('coarse', coarse);
-const CHIP = ['분', '어', '자', '꽃', '정', '벤'];
+
 
 await Promise.race([document.fonts.load('40px Jua', '분수어묵트럭'), new Promise(r => setTimeout(r, 2500))]).catch(() => { });
 let W;
@@ -25,14 +25,14 @@ const keys = new Set(), stick = { id: null, x0: 0, y0: 0, dx: 0, dy: 0, el: null
 
 // ───────── 판 시작 / 끝
 function begin(seed, t0) {
-  G = { r: new Round(seed), seed, t0, off: 0, me: net.host ? 0 : 1, over: null, snap: true, last: -3, bells: [0, 0], warned: -1, struck: -1, trail: [[], []], kills: 0, bus: false, splash: {}, tick: 9 };
+  G = { r: new Round(seed), seed, t0, off: 0, me: net.host ? 0 : 1, over: null, snap: true, last: -3, warned: -1, struck: -1, trail: [[], []], kills: 0, bus: false, splash: {}, tick: 9 };
   const h = G.r.H[G.me]; cy = Math.atan2(-h.x, -h.z); h.yaw = cy; pitch = 0;
-  W.bus.position.x = -90; W.reveal.forEach(m => m.visible = false); W.mark.visible = false;
+  W.bus.position.x = -90; W.air.forEach(u => u.visible = false); W.reveal.forEach(m => m.visible = false); W.mark.visible = false;
   for (const id of ['menu', 'res', 'wait', 'pause', 'rules']) $(id).hidden = true;
   $('hud').hidden = false; $('toast').textContent = ''; panels(); touchUI(); chatPlace('game');
-  $('hint').textContent = 'WASD 걷기, 마우스 둘러보기, 클릭이나 F 찌르기, Enter 채팅';
+  $('hint').textContent = 'WASD 걷기, 마우스 둘러보기, 클릭 찌르기, 오른쪽 클릭이나 E 던지기, Enter 채팅';
   $('hint').hidden = coarse; const g = G; setTimeout(() => { if (G === g) $('hint').hidden = true; }, 14000);
-  say(score[0] + score[1] ? `볼일 ${NEED}곳을 보거나, 상대를 먼저 찌르세요` : '둘러보기는 티 나지 않습니다. 걸음걸이로 들키지 마세요', '', 5500);
+  say(score[0] + score[1] ? 'AI인 척 돌아다니다 사람을 찾아 찌르세요' : '둘러보기는 티 나지 않습니다. 걸음걸이로 들키지 마세요', '', 5500);
   if (document.activeElement !== $('sayT')) $('c').focus();
 }
 function start() {
@@ -59,9 +59,9 @@ function result() {
   if (end) net.set({ st: 'end' });             // 자리를 비워 다음 사람이 들어오게
   $('resT').textContent = o.w < 0 ? '무승부' : won ? (end ? '최종 승리!' : '이겼습니다') : (end ? '최종 패배' : '졌습니다');
   $('score').textContent = `${score[G.me]} 대 ${score[1 - G.me]}`;
-  $('resP').textContent = o.why === 'kill' ? (won ? '상대를 찾아 찔렀습니다.' : `${foeName}에게 찔렸습니다.`) : o.w < 0 ? '볼일 수가 같았습니다.' : `${won ? '내가' : ga(foeName)} 볼일 ${o.why === 'errand' ? NEED + '곳을 먼저 마쳤습니다.' : '을 더 많이 봤습니다.'}`.replace('볼일 을', '볼일을');
+  $('resP').textContent = o.why === 'kill' ? (won ? '우산으로 상대를 맞혔습니다.' : `${foeName}의 우산에 맞았습니다.`) : '아무도 상대를 찾지 못했습니다.';
   const ul = $('resL'); ul.textContent = '';
-  for (const k of [G.me, 1 - G.me]) { const li = esc('li'), i = esc('span'); i.textContent = nm(k); i.style.color = COL[k === G.me ? 0 : 1]; const w = r.kills.filter(v => v.by === k && !r.who.includes(v.target)).length; li.append(i, ` : 볼일 ${r.H[k].done.length}, 오인 ${w}`); ul.append(li); }
+  for (const k of [G.me, 1 - G.me]) { const li = esc('li'), i = esc('span'); i.textContent = nm(k); i.style.color = COL[k === G.me ? 0 : 1]; const w = r.kills.filter(v => v.by === k && !r.who.includes(v.target)).length; li.append(i, ` : AI를 ${w}명 맞혔어요`); ul.append(li); }
   if (!end) { const li = esc('li'); li.textContent = '곧 다음 판이 시작됩니다.'; ul.append(li); }
   map(); W.reveal.forEach(m => m.visible = false); $('next').hidden = !end;
   chatPlace('res'); $('res').hidden = false; (end ? $('next') : $('resX')).focus({ preventScroll: true }); $('res').firstElementChild.scrollTop = 0;
@@ -76,7 +76,7 @@ function map() { // 두 사람의 동선 공개
 function home() {
   G = null; active = false; net.stop(); if (document.pointerLockElement) document.exitPointerLock();
   for (const id of ['hud', 'res', 'wait', 'pause']) $(id).hidden = true; $('menu').hidden = false; chatPlace('menu'); if (document.fullscreenElement) document.exitFullscreen().catch(() => { });
-  W.mark.visible = false; W.umb.forEach(u => u.visible = false); W.reveal.forEach(m => m.visible = false); W.bus.position.x = -90; W.A.forEach(a => a.seen = false); netText();
+  W.mark.visible = false; [...W.umb, ...W.air].forEach(u => u.visible = false); W.reveal.forEach(m => m.visible = false); W.bus.position.x = -90; W.A.forEach(a => a.seen = false); netText();
 }
 
 // ───────── 화면 글
@@ -84,20 +84,12 @@ function say(t, cls = '', ms = 3200) { const d = esc('div'); d.textContent = t; 
 function panels() {
   for (const slot of [0, 1]) {
     const k = slot ? 1 - G.me : G.me, p = $('p' + slot);
-    p.innerHTML = `<header><span></span><span class="wins">${[0, 1].map(i => `<i class="${score[k] > i ? 'on' : ''}"></i>`).join('')}</span></header><div class="chips">${CHIP.map(c => `<b>${c}</b>`).join('')}</div><div class="meter"><span class="n"></span><span class="u"></span></div>`;
+    p.innerHTML = `<header><span></span><span class="wins">${[0, 1].map(i => `<i class="${score[k] > i ? 'on' : ''}"></i>`).join('')}</span></header>${slot ? '' : '<div class="meter"></div>'}`;
     p.querySelector('header span').textContent = nm(k); p._k = k; p._s = '';
   }
 }
-const known = (k, t) => { const d = G.r.H[k].done; return k === G.me ? d : d.filter(v => t >= v.t + BELL_DELAY); };
 function hud(t) {
-  for (const slot of [0, 1]) {
-    const p = $('p' + slot), h = G.r.H[p._k], d = known(p._k, t), s = d.map(v => v.p).join() + '|' + h.umb; if (s === p._s) continue;
-    p._s = s; p.querySelectorAll('.chips b').forEach((b, i) => { const on = d.some(v => v.p === i); b.className = on ? 'on' : ''; b.style.background = on ? PLACES[i].c : ''; });
-    p.querySelector('.n').textContent = `볼일 ${d.length}/${NEED}`; p.querySelector('.u').textContent = slot ? '' : `우산 ${h.umb}개`;
-  }
-  const h = G.r.H[G.me];
-  $('ring').hidden = !h.prog; if (h.prog) $('ring').querySelector('span').textContent = `${PLACES[h.zone].name}에서 볼일 보는 중`; $('ring').querySelector('i').style.width = h.prog / STAND * 100 + '%';
-  W.signs.forEach((s, i) => s.material.opacity = h.done.some(d => d.p === i) ? .3 : 1);
+  const u = `우산 ${G.r.H[G.me].umb}개`, m = $('p0').querySelector('.meter'); if (m.textContent !== u) m.textContent = u;
   const left = Math.max(0, Math.ceil(END - Math.max(0, t))), c = $('clock');
   c.firstChild.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; c.lastChild.textContent = t < LAST_BUS ? `막차까지 ${Math.ceil(LAST_BUS - Math.max(0, t))}초` : `남은 AI ${G.r.crowd(t)}명`;
   $('big').textContent = t < 0 ? Math.min(3, Math.ceil(-t)) : '';
@@ -111,17 +103,16 @@ function input() { // 바라보는 방향 기준 → 월드
   return [Math.sin(cy) * y - Math.cos(cy) * x, Math.cos(cy) * y + Math.sin(cy) * x];
 }
 const playing = () => G && !G.over && $('pause').hidden;
-function jab() {
-  if (!playing()) return; const t = time();
-  if (G.r.attack(G.me, t, cy)) sfx.jab(); else if (t > 0 && G.r.H[G.me].umb < 1) say('우산이 없어요. 볼일을 보면 하나 생깁니다', '', 1800);
-}
+const empty = t => { if (t > 0 && G.r.H[G.me].umb < 1) say('우산이 없어요. 막판에 하나 생깁니다', '', 1800); };
+function jab() { if (!playing()) return; const t = time(); if (G.r.attack(G.me, t, cy)) sfx.jab(); else empty(t); }
+function toss() { if (!playing()) return; const t = time(); if (G.r.toss(G.me, t, cy)) sfx.toss(); else empty(t); }
 addEventListener('keydown', e => {
   if (/^(sayT|nick)$/.test(e.target.id)) return;
   if (e.code === 'Escape' && G && !G.over) { pause(); return; }
   if (!playing()) return;
   if (e.code === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); openChat(); return; }
-  if (/^(Arrow|Space|Key[WASDF]$)/.test(e.code) && !e.ctrlKey && !e.metaKey) e.preventDefault();
-  if (e.repeat) return; keys.add(e.code); if (e.code === 'KeyF' || e.code === 'Space') jab();
+  if (/^(Arrow|Space|Key[WASDEF]$)/.test(e.code) && !e.ctrlKey && !e.metaKey) e.preventDefault();
+  if (e.repeat) return; keys.add(e.code); if (e.code === 'KeyF' || e.code === 'Space') jab(); if (e.code === 'KeyE') toss();
 });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 function lock() { if (coarse) return; try { $('c').requestPointerLock()?.catch?.(() => { }); } catch { } }
@@ -132,7 +123,7 @@ const cv = $('c'); let drag = null;
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => {
   if (!playing()) return;
-  if (e.pointerType === 'mouse') { if (document.pointerLockElement) { if (e.button === 0) jab(); return; } lock(); drag = { id: e.pointerId, m: 0 }; cv.setPointerCapture(e.pointerId); return; }
+  if (e.pointerType === 'mouse') { if (document.pointerLockElement) { if (e.button === 0) jab(); else if (e.button === 2) toss(); return; } lock(); drag = { id: e.pointerId, m: 0 }; cv.setPointerCapture(e.pointerId); return; }
   const [ex, ey] = xy(e);
   if (ex < view.w / 2) { const s = stick; if (s.id !== null) return; Object.assign(s, { id: e.pointerId, x0: ex, y0: ey, dx: 0, dy: 0 }); s.el = esc('div'); s.el.className = 'st'; s.el.innerHTML = '<i></i>'; s.el.style.left = ex + 'px'; s.el.style.top = ey + 'px'; $('touch').append(s.el); }
   else drag = { id: e.pointerId, m: 0, x: ex, y: ey };
@@ -149,9 +140,11 @@ const up = e => { if (drag?.id === e.pointerId) drag = null; if (stick.id === e.
 addEventListener('pointerup', up); addEventListener('pointercancel', up);
 function touchUI() {
   const b = $('touch'); drop(); drag = null; b.textContent = ''; if (!coarse) return;
-  const e = esc('button'); e.className = 'bt'; e.id = 'jab'; e.textContent = '찌르기'; b.append(e);
-  // 찌르기 버튼 위에서 끌어도 둘러볼 수 있다
-  e.onpointerdown = v => { v.preventDefault(); e.setPointerCapture(v.pointerId); jab(); if (!drag) { const [x, y] = xy(v); drag = { id: v.pointerId, m: 0, x, y }; } };
+  for (const [id, label, act] of [['jab', '찌르기', jab], ['toss', '던지기', toss]]) {
+    const e = esc('button'); e.className = 'bt'; e.id = id; e.textContent = label; b.append(e);
+    // 버튼 위에서 끌어도 둘러볼 수 있다
+    e.onpointerdown = v => { v.preventDefault(); e.setPointerCapture(v.pointerId); act(); if (!drag) { const [x, y] = xy(v); drag = { id: v.pointerId, m: 0, x, y }; } };
+  }
 }
 function pause() { if (!G || G.over || !$('pause').hidden) return; keys.clear(); $('pause').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); $('resume').focus(); }
 $('resume').onclick = () => { $('pause').hidden = true; lock(); $('c').focus(); };
@@ -159,7 +152,7 @@ $('leave').onclick = $('resX').onclick = $('waitX').onclick = home; $('quit').on
 $('next').onclick = () => { G = null; $('hud').hidden = $('res').hidden = true; go(); };
 $('mNet').onclick = () => { if (net.room && net.state !== 'none') start(); else $('netS').textContent = net.state === 'init' ? '연결하는 중이에요' : '지금은 연결할 수 없어요'; };
 $('mRules').onclick = () => { $('rules').hidden = false; $('rulesX').focus({ preventScroll: true }); }; $('rulesX').onclick = shut;
-$('keys').textContent = coarse ? '왼쪽 화면을 끌어 걷고, 오른쪽 화면을 끌어 둘러봅니다.' : 'WASD로 걷고 마우스로 둘러봅니다. 클릭이나 F는 찌르기, Enter는 채팅입니다.';
+$('keys').textContent = coarse ? '왼쪽 화면을 끌어 걷고, 오른쪽 화면을 끌어 둘러봅니다.' : 'WASD로 걷고 마우스로 둘러봅니다. 클릭이나 F는 찌르기, 오른쪽 클릭이나 E는 던지기, Enter는 채팅입니다.';
 const snd = () => { mute(muted); $('mSnd').textContent = muted ? '소리 켜기' : '소리 끄기'; }; $('mSnd').onclick = () => { muted = !muted; store.set('mute', muted); snd(); }; snd();
 
 function landscape() { if (coarse) document.documentElement.requestFullscreen?.().catch(() => { }); } // 되는 기기에서는 전체 화면. 가로로 돌리는 일은 view.js가 한다
@@ -239,7 +232,7 @@ function netStep(t, dt) {
   }
   if (!G) return;
   const key = net.host ? rd.mid + '/' + rd.n : G.key;
-  if (now - sentAt > 75) { const h = G.r.H[G.me], f = v => Math.round(v * 100) / 100; sentAt = now; G.hist = [...(G.hist || []), [f(t), f(h.x), f(h.z), h.mv]].slice(-14); net.set({ g: { key, s: G.hist, t: f(t), p: [f(h.x), f(h.z), f(h.yaw), h.mv], a: h.atk ? [h.atk.t, h.atk.target] : null, e: h.done.map(v => [v.p, f(v.t)]), k: G.r.kills.filter(v => v.by === G.me).map(v => [v.t, v.target, v.x, v.z]) } }); }
+  if (now - sentAt > 75) { const h = G.r.H[G.me], f = v => Math.round(v * 100) / 100; sentAt = now; G.hist = [...(G.hist || []), [f(t), f(h.x), f(h.z), h.mv]].slice(-14); net.set({ g: { key, s: G.hist, t: f(t), p: [f(h.x), f(h.z), f(h.yaw), h.mv], a: h.atk ? [h.atk.t, h.atk.target] : null, w: h.thr ? [h.thr.t, h.thr.x, h.thr.z, h.thr.yaw, h.thr.end] : null, n: h.noise ? [h.noise.t, h.noise.x, h.noise.z] : null, k: G.r.kills.filter(v => v.by === G.me).map(v => [v.t, v.target, v.x, v.z]) } }); }
   if (d?.g?.key === key) pull(d);
   if (net.host && !G.over) { const o = G.r.outcome(t); if (o && t > o.t + .8) { rd = { ...rd, res: o }; net.set({ rd }); finish(o); } }
   if (net.host && G.over && !(Math.max(...score) >= 2 && score[0] !== score[1]) && now - G.over.at > 9000) hostRound(rd.n + 1);
@@ -248,26 +241,32 @@ function netStep(t, dt) {
 function pull(d) {
   const g = d.g, r = G.r, k = 1 - G.me, h = r.H[k]; if (!g || !Array.isArray(g.p) || !g.p.every(num) || !num(g.t)) return;
   track().push(Array.isArray(g.s) ? g.s : [[g.t, g.p[0], g.p[1], g.p[3]]], time());
-  if (Array.isArray(g.a) && g.a.every(num) && h.atk?.t !== g.a[0]) { h.atk = { t: g.a[0], target: g.a[1], hit: true }; sfx.jab(); }
-  if (Array.isArray(g.e)) for (const v of g.e) if (Array.isArray(v) && PLACES[v[0]] && num(v[1]) && !h.done.some(q => q.p === v[0])) h.done.push({ p: v[0], t: v[1] });
+  if (Array.isArray(g.a) && g.a.every(num) && h.atk?.t !== g.a[0]) { h.atk = { t: g.a[0], target: g.a[1], hit: true, seen: time() }; sfx.jab(); }
+  // 던지기와 재채기는 신호가 늦게 와도 처음부터 보이고 들리게 받은 때부터 재생한다
+  if (Array.isArray(g.w) && g.w.length === 5 && g.w.every(num)) { const [a, x, z, yaw, end] = g.w; if (h.thr?.t !== a) { h.thr = { t: a, x, z, yaw, end, d: 0, seen: time() }; sfx.toss(); } else h.thr.end = end; }
+  if (Array.isArray(g.n) && g.n.length === 3 && g.n.every(num) && h.noise?.t !== g.n[0]) { h.noise = { t: g.n[0], x: g.n[1], z: g.n[2] }; if (!G.over) heard(h.noise); }
   if (Array.isArray(g.k)) for (const v of g.k) if (Array.isArray(v) && v.every(num) && v[1] >= 0 && v[1] < N && !r.kills.some(q => q.by === k && q.target === v[1])) r.addKill({ t: v[0], by: k, target: v[1], x: v[2], z: v[3] });
+}
+
+// 상대의 재채기: 방향과 거리에 맞게 들리고, 무음으로 하는 사람을 위해 글로도 알린다
+function heard(n) {
+  const h = G.r.H[G.me], x = n.x - h.x, z = n.z - h.z, d = Math.hypot(x, z) || .01, f = (Math.sin(cy) * x + Math.cos(cy) * z) / d, s = (-Math.cos(cy) * x + Math.sin(cy) * z) / d;
+  sfx.sneeze(s, Math.max(.35, 1 - d / 34)); const w = Math.abs(s) < .38 ? (f > 0 ? '앞쪽' : '뒤쪽') : Math.abs(f) < .38 ? (s > 0 ? '오른쪽' : '왼쪽') : (s > 0 ? '오른쪽 ' : '왼쪽 ') + (f > 0 ? '앞' : '뒤');
+  say(`에취! ${w} ${d < 7 ? '가까이' : '멀리'}서 재채기`, 'hot', 3200);
 }
 
 // ───────── 매 프레임
 let prev = performance.now(); const cam = { x: 0, z: 0 };
 function events(t, dt) {
   const r = G.r;
-  for (const k of [0, 1]) {
-    const d = r.H[k].done, me = k === G.me;
-    if (me && d.length > (G.my || 0)) { G.my = d.length; sfx.done(); say(`${PLACES[d[d.length - 1].p].name} 볼일 끝. 곧 종이 울립니다`, '', 2600); }
-    const b = d.filter(v => t >= v.t + BELL_DELAY).length;
-    if (b > G.bells[k]) { G.bells[k] = b; sfx.bell(); const last = b === NEED - 1; if (!me) say(`딩동! 상대가 방금 ${PLACES[d[b - 1].p].name}에 있었습니다${last ? '. 한 곳 남았어요!' : ''}`, 'hot', 4200); else if (last) say('나는 한 곳만 더 보면 이깁니다', 'hot', 3500); }
-  }
+  const h = r.H[G.me];
+  if (h.idle > Sim.IDLE - 2.5 && !G.itch && t > 0) { G.itch = true; say('코가 간질간질… 움직이지 않으면 재채기가 나요', '', 2200); } else if (h.idle < Sim.IDLE - 4.5) G.itch = false;
+  if (h.noise && h.noise.t !== G.nz) { G.nz = h.noise.t; sfx.sneeze(0, 1); say(h.noise.idle ? '에취! 너무 오래 서 있었어요. 상대가 들었습니다' : '에취! 상대도 나도 재채기를 했습니다', '', 2800); }
   r.strikes.forEach((s, i) => {
     if (t > s - 2.4 && t < s && G.warned < i) { G.warned = i; sfx.rumble(); say('우르릉… 곧 번개가 칩니다', '', 2300); }
     if (t >= s && t < s + 1 && G.struck < i) { G.struck = i; sfx.crack(); if (!calmMotion) $('flash').animate([{ opacity: .85 }, { opacity: .1, offset: .25 }, { opacity: .5, offset: .35 }, { opacity: 0 }], { duration: 650 }); say('얼음! 움직이지 마세요', 'hot', 1600); }
   });
-  if (r.kills.length > G.kills) { const fresh = r.kills.slice().sort((a, b) => b.t - a.t).slice(0, r.kills.length - G.kills); G.kills = r.kills.length; for (const k of fresh) { sfx.scream(); W.splash(k.x, k.z, 26, 1.6); if (!r.who.includes(k.target)) say(k.by === G.me ? 'AI였습니다. 우산이 부러졌어요' : `비명! 상대가 ${near(k)} 엉뚱한 우비를 찔렀습니다`, 'hot'); } }
+  if (r.kills.length > G.kills) { const fresh = r.kills.slice().sort((a, b) => b.t - a.t).slice(0, r.kills.length - G.kills); G.kills = r.kills.length; for (const k of fresh) { sfx.scream(); W.splash(k.x, k.z, 26, 1.6); if (!r.who.includes(k.target)) say(k.by === G.me ? 'AI였습니다. 우산이 부러졌어요' : `비명! 상대가 ${near(k)} 엉뚱한 우비를 맞혔습니다`, 'hot'); } }
   if (t > LAST_BUS - 5 && !G.bus) { G.bus = true; sfx.bus(); say('막차가 왔습니다. AI가 하나씩 떠납니다', 'hot', 4500); }
   if (G.bus) W.bus.position.x += (1.5 - W.bus.position.x) * (1 - Math.exp(-dt * 1.2));
   const c = Math.ceil(-t); if (t < 0 && c <= 3 && c < G.tick) { G.tick = c; sfx.tick(); }
@@ -286,6 +285,7 @@ function frame(now) {
   const t = time(), r = G.r, h = r.H[G.me], run = !G.over;
   if (run) {
     const [dx, dz] = $('pause').hidden && $('say').hidden ? input() : [0, 0]; r.move(G.me, dx, dz, dt, t); r.resolve(G.me, t);
+    if (r.fly(G.me, t) === 'miss') say('빗나갔습니다', '', 1800);
     if (t > 0 && t - G.last > .4) { G.last = t; [0, 1].forEach(k => G.trail[k].push([r.H[k].x, r.H[k].z])); }
     events(t, dt);
   }
@@ -293,7 +293,9 @@ function frame(now) {
   const tt = G.over ? Math.min(t, G.over.t + 1.5) : t, hot = r.exposed(tt), eye = run ? h : null;
   for (let i = 0; i < N; i++) {
     const k = r.who.indexOf(i), st = r.actor(i, Math.max(0, tt)), mine = i === h.id; if (tt < 0) st.mv = 0;
-    const q = k >= 0 ? r.H[k] : null, p = q?.atk ? tt - q.atk.t : -1, a = W.coat(i, st, dt, G.snap, p >= 0 && p < .8, mine && run, mine ? null : eye);
+    const q = k >= 0 ? r.H[k] : null, p = q?.atk ? tt - (q.atk.seen ?? q.atk.t) : -1, w = q?.thr, wp = w ? tt - (w.seen ?? w.t) : -1, a = W.coat(i, st, dt, G.snap, wp >= 0 && wp < Sim.WIND ? 2 : p >= 0 && p < .8 || wp >= Sim.WIND && wp < Sim.WIND + .25, mine && run, mine ? null : eye);
+    if (w && wp < Sim.WIND + .1 && !(mine && run)) { a.yaw = w.yaw; }
+    if (q) { if (w) w.wind = Sim.WIND; W.toss(k, w, wp, Math.max(0, wp - Sim.WIND) * Sim.FLY, mine && run); }
     if (q && !(mine && run)) W.jab(k, a, p);
     const wet = k === 1 - G.me ? G.trk?.caught : hot && st.mv;
     if (run && wet && now > (G.splash[i] || 0)) { G.splash[i] = now + 140; W.splash(a.x, a.z, 9); sfx.splash(); }
@@ -303,14 +305,15 @@ function frame(now) {
   if (run) { // 1인칭
     cam.x = me.x; cam.z = me.z; const bob = calmMotion ? 0 : Math.abs(Math.cos(me.ph)) * .035 * me.w; W.cam.fov = 66;
     W.cam.position.set(cam.x, 1.42 + bob, cam.z); W.cam.lookAt(cam.x + Math.sin(cy) * Math.cos(pitch), 1.42 + bob - Math.sin(pitch), cam.z + Math.cos(cy) * Math.cos(pitch));
-    W.hand(G.me, h.atk ? t - h.atk.t : -1, h.umb > 0, Math.sin(me.ph) * .012 * me.w);
-    const q = t > 0 && h.umb > 0 && !(h.atk && t < h.atk.t + Sim.COOL) ? r.aim(G.me, t, cy) : -1; W.mark.visible = q >= 0; if (q >= 0) { W.mark.position.x = W.A[q].x; W.mark.position.z = W.A[q].z; }
+    const wp = h.thr ? t - h.thr.t : -1, winding = wp >= 0 && wp < Sim.WIND;
+    W.hand(G.me, h.atk ? t - h.atk.t : -1, h.umb > 0 && !(wp >= Sim.WIND && wp < 1.3) || winding, Math.sin(me.ph) * .012 * me.w + (winding ? Math.min(1, wp / .3) * .3 : 0));
+    const q = t > 0 && r.ready(G.me, t) ? r.aim(G.me, t, cy) : -1; W.mark.visible = q >= 0; if (q >= 0) { W.mark.position.x = W.A[q].x; W.mark.position.z = W.A[q].z; }
     $('hud').classList.toggle('aim', q >= 0); hud(t);
   } else { // 판이 끝나면 밖에서 이긴 사람을 비춘다
     const b = W.A[r.who[Math.max(0, G.over.w)]], a = cy + (now - G.over.at) / 2600, f = 1 - Math.exp(-dt * 5); cam.x += (b.x - cam.x) * f; cam.z += (b.z - cam.z) * f; W.cam.fov = 55;
     W.cam.position.set(cam.x - Math.sin(a) * 5, 3.3, cam.z - Math.cos(a) * 5); W.cam.lookAt(cam.x, 1, cam.z);
     r.who.forEach((id, i) => { const m = W.reveal[i], q = W.A[id]; m.visible = $('res').hidden; m.position.x = q.x; m.position.z = q.z; m.scale.setScalar(1 + Math.sin(now / 160) * .08); });
-    $('big').textContent = ''; $('ring').hidden = true; $('hud').classList.remove('aim');
+    $('big').textContent = ''; $('hud').classList.remove('aim');
   }
   W.cam.updateProjectionMatrix(); W.render(dt, cam);
 }

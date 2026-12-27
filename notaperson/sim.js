@@ -5,15 +5,14 @@
 export const N = 20;            // 전체 인원 (AI 18 + 사람 2)
 export const HALF = 14;         // 광장 반폭
 export const WALK = 2.2;         // AI도 사람도 이 속도로만 걷는다
-export const NEED = 4;          // 볼일을 봐야 하는 장소 수
-export const STAND = 5;         // 볼일에 필요한 정지 시간
-export const BELL_DELAY = 3;    // 볼일 뒤 종이 울리기까지
 export const FREEZE = 2.8;      // 번개 때 AI가 멈추는 시간
 export const GRACE = 0.6;       // 번개 뒤 사람이 멈출 여유
 export const LAST_BUS = 60;     // AI가 떠나기 시작하는 시각
 export const END = 150;
 export const REACH = 2.1, JAB = 0.35, COOL = 2.5;
-export const MAX_UMB = 3;
+export const WIND = 0.5, FLY = 12, RANGE = 11; // 던지기: 겨누는 시간, 날아가는 속도, 거리
+export const IDLE = 9, SNEEZE = 25; // 이만큼 가만히 있으면, 그리고 이 간격마다 사람은 재채기를 한다 (AI는 길어야 8초쯤 서 있다)
+export const UMB = 3;          // 우산 수 (AI를 찌르면 하나씩 부러진다)
 
 export const PLACES = [
   { name: '분수',     x: 0,     z: 0,    or: 2.3, r: 4.2, c: '#2b8fd6' },
@@ -107,8 +106,8 @@ export class Round {
     for (let k = 0; k < 80 && hyp(this.start[a][0] - this.start[b][0], this.start[a][1] - this.start[b][1]) < 13; k++) this.start[b] = randPoint(R);
     this.kills = [];                             // {t, by, target, x, z}
     this.H = this.who.map(id => ({
-      id, x: this.start[id][0], z: this.start[id][1], yaw: R() * 6.28, mv: 0, umb: 2,
-      done: [], prog: 0, zone: -1, atk: null, dead: Infinity, pity: false,
+      id, x: this.start[id][0], z: this.start[id][1], yaw: R() * 6.28, mv: 0, umb: UMB, thr: null, idle: 0, beat: 1, noise: null,
+      atk: null, dead: Infinity, pity: false,
     }));
     this.build();
   }
@@ -204,19 +203,16 @@ export class Round {
   move(k, dx, dz, dt, t) {
     const h = this.H[k]; if (t >= h.dead || t < 0) { h.mv = 0; return; }
     const L = hyp(dx, dz);
-    if (L > 0.15 && !(h.atk && t < h.atk.t + 0.6)) {
+    if (L > 0.15 && !(h.atk && t < h.atk.t + 0.6) && !(h.thr && t < h.thr.t + WIND + .1)) {
       h.x += dx / L * WALK * dt; h.z += dz / L * WALK * dt; h.yaw = Math.atan2(dx, dz); h.mv = 1;
     } else h.mv = 0;
     for (const o of OBST) { const ex = h.x - o.x, ez = h.z - o.z, d = hyp(ex, ez) || 0.01, m = o.r + 0.35; if (d < m) { h.x = o.x + ex / d * m; h.z = o.z + ez / d * m; } }
     h.x = clamp(h.x, -HALF, HALF); h.z = clamp(h.z, -HALF, HALF);
-    // 볼일
-    let p = -1; for (let q = 0; q < PLACES.length; q++) if (inZone(q, h.x, h.z)) p = q;
-    h.zone = p;
-    if (p >= 0 && !h.mv && !h.done.some(d => d.p === p)) {
-      h.prog += dt;
-      if (h.prog >= STAND) { h.done.push({ p, t }); h.umb = Math.min(MAX_UMB, h.umb + 1); h.prog = 0; }
-    } else h.prog = 0;
-    if (t > 105 && !h.pity) { h.pity = true; h.umb = Math.max(1, h.umb); }
+    // 재채기
+    h.idle = h.mv ? 0 : h.idle + dt; const beat = t >= h.beat * SNEEZE;
+    if (beat || h.idle >= IDLE) { const f = v => Math.round(v * 100) / 100; h.noise = { t: f(t), x: f(h.x), z: f(h.z), idle: !beat }; if (beat) h.beat = Math.floor(t / SNEEZE) + 1; else h.idle = IDLE - 5; }
+    // 막판에는 빈손이어도 잠시 뒤 하나 생긴다
+    if (t > 105 && h.umb < 1) { h.refill ??= t + 6; if (t >= h.refill) { h.umb = 1; h.refill = undefined; } }
   }
   // 지금 찌르면 맞을 상대
   // 1인칭이라 몸이 아니라 바라보는 방향(look)을 기준으로 고른다
@@ -232,9 +228,29 @@ export class Round {
     }
     return best;
   }
+  ready(k, t) { const h = this.H[k]; return t >= 0 && t < h.dead && h.umb > 0 && !(h.atk && t < h.atk.t + COOL) && !(h.thr && t < h.thr.t + COOL); }
+  // 던지기: 바라보는 쪽으로 곧게 날아가고, 맞든 빗나가든 우산 하나를 쓴다
+  toss(k, t, look) {
+    if (!this.ready(k, t)) return false; const h = this.H[k], f = v => Math.round(v * 1000) / 1000;
+    h.umb--; h.yaw = look; h.mv = 0; h.thr = { t: f(t), x: f(h.x), z: f(h.z), yaw: f(look), end: -1, d: 0 }; return true;
+  }
+  // 날아가는 우산의 충돌. 끝나면 'npc' | 'hit' | 'miss'
+  fly(k, t) {
+    const h = this.H[k], q = h.thr; if (!q || q.end >= 0 || t < q.t + WIND) return null;
+    if (h.dead < q.t + WIND) { q.end = 0; return null; }
+    const sx = Math.sin(q.yaw), sz = Math.cos(q.yaw), a = q.d, b = Math.min(RANGE, (t - q.t - WIND) * FLY); q.d = b;
+    // [a, b] 구간에서 처음 스치는 거리
+    const touch = (x, z, rad) => { const u = (x - q.x) * sx + (z - q.z) * sz, v = Math.abs((x - q.x) * sz - (z - q.z) * sx); if (v >= rad) return Infinity; const c = Math.sqrt(rad * rad - v * v); return u + c < a || u - c > b || u < 0 ? Infinity : Math.max(a, u - c); };
+    let best = Infinity, who = -1;
+    for (const o of OBST) best = Math.min(best, touch(o.x, o.z, o.r));
+    for (let i = 0; i < N; i++) { if (i === h.id) continue; const p = this.actor(i, t); if (p.dead || p.gone) continue; const d = touch(p.x, p.z, .55); if (d < best) { best = d; who = i; } }
+    if (best === Infinity) { if (b < RANGE) return null; best = RANGE; }
+    q.end = Math.round(best * 100) / 100; if (who < 0) return 'miss';
+    const p = this.actor(who, t), f = v => Math.round(v * 1000) / 1000; this.addKill({ t: f(t), by: k, target: who, x: f(p.x), z: f(p.z) });
+    return this.who.includes(who) ? 'hit' : 'npc';
+  }
   attack(k, t, look) {
-    const h = this.H[k];
-    if (t < 0 || t >= h.dead || h.umb < 1 || (h.atk && t < h.atk.t + COOL)) return false;
+    const h = this.H[k]; if (!this.ready(k, t)) return false;
     const target = this.aim(k, t, look); if (target < 0) return false;
     const a = this.actor(target, t);
     h.yaw = Math.atan2(a.x - h.x, a.z - h.z); h.atk = { t, target, hit: false };
@@ -263,10 +279,8 @@ export class Round {
   outcome(t) {
     const c = [];
     for (const k of this.kills) if (k.target === this.who[1 - k.by]) c.push({ w: k.by, why: 'kill', t: k.t });
-    this.H.forEach((h, k) => { if (h.done.length >= NEED) c.push({ w: k, why: 'errand', t: h.done[NEED - 1].t }); });
     if (c.length) return c.sort((a, b) => a.t - b.t || a.w - b.w)[0];
     if (t < END) return null;
-    const d = this.H[0].done.length - this.H[1].done.length;
-    return { w: d > 0 ? 0 : d < 0 ? 1 : -1, why: 'time', t: END };
+    return { w: -1, why: 'time', t: END };
   }
 }

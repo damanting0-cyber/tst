@@ -33,10 +33,6 @@ export class World {
         const x = (i - n / 2 + .5), z = (j - n / 2 + .5), ring = Math.floor(Math.hypot(x, z) / 3) % 2;
         g.fillStyle = `hsl(${176 + R() * 8} ${18 + R() * 6}% ${(ring ? 56 : 61) + R() * 4}%)`; g.fillRect(i * w + 1, j * w + 1, w - 2, w - 2);
       }
-      for (const p of PLACES) {
-        const x = (p.x + M) * K, y = (p.z + M) * K; g.beginPath(); g.arc(x, y, p.r * K, 0, 7); g.globalAlpha = .3; g.fillStyle = p.c; g.fill();
-        g.globalAlpha = .95; g.lineWidth = 6; g.strokeStyle = p.c; g.setLineDash([26, 16]); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
-      }
       for (let i = 0; i < 18; i++) { // 웅덩이
         const x = R() * 2048, y = R() * 2048, a = 25 + R() * 60; g.fillStyle = 'rgba(214,238,236,.5)'; g.beginPath(); g.ellipse(x, y, a, a * .55, R() * 3, 0, 7); g.ellipse(x + a * .7, y + a * .2, a * .5, a * .3, 0, 0, 7); g.fill();
       }
@@ -103,6 +99,7 @@ export class World {
     this.M = new T.Matrix4(); this.L = new T.Matrix4();
     // 찌를 때만 보이는 우산
     this.umb = [0, 1].map(() => { const g = new T.Group(), c = new T.Mesh(new T.ConeGeometry(.13, 1, 10), red); c.rotation.x = Math.PI / 2; c.position.z = .75; const h = new T.Mesh(new T.CylinderGeometry(.025, .025, .5, 8), lam('#7a4a28')); h.rotation.x = Math.PI / 2; h.castShadow = c.castShadow = true; g.add(c, h); g.visible = false; this.s.add(g); return g; });
+    this.air = this.umb.map(u => { const g = u.clone(); g.visible = false; this.s.add(g); return g; }); // 던진 우산
   }
   put(inst, i, base, x, y, z, rx = 0, ry = 0, rz = 0) { this.L.compose(V.set(x, y, z), Q.setFromEuler(E3.set(rx, ry, rz)), S.set(1, 1, 1)).premultiply(base); inst.setMatrixAt(i, this.L); }
   // st: Round.actor 결과. 사람도 AI도 같은 보간을 거쳐 움직임에 차이가 없다
@@ -124,7 +121,7 @@ export class World {
     this.put(I.body, i, B, 0, y, 0, 0, 0, sw * .06); this.put(I.hem, i, B, 0, .38 + y, 0);
     this.put(I.hood, i, B, 0, 1.33 + y, 0);
     this.put(I.face, i, B, 0, 1.31 + y, .27); this.put(I.eL, i, B, -.085, 1.34 + y, .385); this.put(I.eR, i, B, .085, 1.34 + y, .385);
-    this.put(I.aL, i, B, .3, 1.02 + y, 0, sw, 0, .35); this.put(I.aR, i, B, -.3, 1.02 + y, 0, jab ? -1.5 : -sw, 0, -.35);
+    this.put(I.aL, i, B, .3, 1.02 + y, 0, sw, 0, .35); this.put(I.aR, i, B, -.3, 1.02 + y, 0, jab === 2 ? -2.7 : jab ? -1.5 : -sw, 0, -.35);
     this.put(I.bL, i, B, .15, .38, 0, -sw); this.put(I.bR, i, B, -.15, .38, 0, sw);
     return a;
   }
@@ -133,6 +130,14 @@ export class World {
     const g = this.umb[k]; g.visible = p >= 0 && p < .8; if (!g.visible) return;
     const o = p < .28 ? -p * .9 : p < .4 ? .75 : .75 - (p - .4) * 1.4, y = a.yaw;
     g.scale.setScalar(1); g.position.set(a.x + Math.sin(y) * (.35 + o) - Math.cos(y) * .32, 1.02, a.z + Math.cos(y) * (.35 + o) + Math.sin(y) * .32); g.rotation.set(0, y, 0);
+  }
+  // 던진 우산. p: 던지기 시작한 뒤 초. 겨눌 때는 머리 위로 쳐들어 누구나 볼 수 있다
+  toss(k, q, p, d, mine) {
+    const g = this.air[k]; g.visible = !!q && p >= 0 && p < 7 && !(mine && p < q.wind); if (!g.visible) return;
+    g.scale.setScalar(1.15); const sx = Math.sin(q.yaw), sz = Math.cos(q.yaw);
+    if (p < q.wind) { g.scale.setScalar(1.25); g.position.set(q.x - sz * .42, 1.6, q.z + sx * .42); g.rotation.set(-1.1, q.yaw, 0, 'YXZ'); return; }
+    const down = q.end >= 0 && d >= q.end, u = down ? q.end : d; // 떨어지면 바닥에 남아 있는다
+    g.position.set(q.x + sx * (u + .3), down ? .12 : 1.35, q.z + sz * (u + .3)); g.rotation.set(0, q.yaw + (down ? .7 : 0), 0, 'YXZ');
   }
   hand(k, p, show, walk) { // 내 손의 우산 (1인칭)
     const g = this.umb[k]; g.visible = show; if (!show) return;
