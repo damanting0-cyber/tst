@@ -75,11 +75,22 @@ fieldset{border:0;border-top:2px dashed #2b1a1255;margin:0;padding:12px 0 0;disp
 #invite{display:grid;gap:14px;width:100%}#invite[hidden]{display:none}
 #link{width:100%;height:48px;font:500 16px "Gothic A1",sans-serif;text-align:center;border:3px solid var(--ink);border-radius:12px;background:#fff7da;color:var(--ink);padding:0 10px;-webkit-user-select:text;user-select:text}
 button:disabled{opacity:.6;cursor:default}[hidden]{display:none!important}#lmsg:empty{display:none}
-.menu #leave,.local #leave,.online #tools{display:none}
-#leave{font-size:16px;border-width:2px}
+.menu #acts,.local #acts,.online #tools{display:none}
+#acts{display:flex;gap:6px}#acts button{font-size:16px;border-width:2px;padding:2px 10px;position:relative}
+#talk.new::after{content:"";position:absolute;right:-6px;top:-6px;width:16px;height:16px;border-radius:50%;background:var(--yellow);border:3px solid var(--ink)}
+#chat{position:fixed;z-index:5;top:12px;left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 16px));background:var(--paper);border:3px solid var(--ink);border-radius:14px;padding:12px;display:grid;gap:10px}
+#log{height:min(170px,24vh);overflow-y:auto;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain}
+#log:empty::before{content:"아직 나눈 말이 없어요. 한마디 건네 보세요.";margin:auto}
+#log p,#bubbles p{max-width:85%;padding:5px 12px;border-radius:14px;color:#fff;font-weight:700;overflow-wrap:anywhere;align-self:flex-start}
+#log .mine{align-self:flex-end}.c0{background:var(--red)}.c1{background:var(--blue)}
+#quick{display:flex;flex-wrap:wrap;gap:6px}#quick button{font-size:16px;border-width:2px;padding:2px 11px}
+#say{display:flex;gap:6px}#say input{flex:1;height:46px;font:500 16px "Gothic A1",sans-serif;border:3px solid var(--ink);border-radius:12px;padding:0 12px;background:#fff;color:var(--ink);-webkit-user-select:text;user-select:text}
+#say button{flex:none;padding:2px 12px;font-size:18px}
+#bubbles{position:absolute;left:12px;right:12px;top:12px;z-index:3;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+#bubbles p{align-self:center;border:3px solid var(--ink);font-size:18px}
 .online #game .me{grid-area:a}.online #game .opp{grid-area:b}.pad h2{white-space:nowrap}
-.online .opp .keys,.online .opp .stick,.online .opp .poke{display:none}
-.online .opp #leave{margin-top:auto;align-self:start}
+.local .tk,.online .opp .keys,.online .opp .stick,.online .opp .poke{display:none}
+.online .opp #acts{margin-top:auto;align-self:start}
 
 /* 손가락으로 하는 기기 */
 @media(pointer:coarse){
@@ -97,14 +108,14 @@ button:disabled{opacity:.6;cursor:default}[hidden]{display:none!important}#lmsg:
  .pad{gap:5px;padding:9px}
  #start{align-items:start;padding:20px 26px}.open{gap:24px;align-items:start}h1{font-size:60px;-webkit-text-stroke-width:10px;padding-top:14px}.slip{padding:16px 18px;gap:10px}#start fieldset{order:2}
 }
-@media(pointer:coarse) and (min-aspect-ratio:1/1){.online .me .poke{position:fixed;right:44px;bottom:26px;width:96px;height:96px;font-size:24px;z-index:2}.online .me .stick{width:112px;height:112px;margin-bottom:16px}.online .me .stick i{left:32px;top:32px;width:42px;height:42px}.online .opp #leave{margin:0}}
+@media(pointer:coarse) and (min-aspect-ratio:1/1){.online .me .poke{position:fixed;right:44px;bottom:26px;width:96px;height:96px;font-size:24px;z-index:2}.online .me .stick{width:112px;height:112px;margin-bottom:16px}.online .me .stick i{left:32px;top:32px;width:42px;height:42px}.online .opp #acts{margin:0}}
 /* 세로 화면 */
 @media(max-aspect-ratio:1/1){
  #game{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);grid-template-areas:"b" "s" "a";gap:8px;padding:8px}
  .pad{display:grid;grid-template-columns:104px minmax(0,1fr) 92px;gap:6px 12px;align-items:center;padding:12px;min-height:150px}
  .local #p1{transform:rotate(180deg)}
- .online .opp{display:flex;flex-direction:row;flex-wrap:wrap;gap:8px 14px;min-height:0;padding:10px 12px;border-radius:16px}.online .opp .sticks{margin-left:auto}.online .opp #leave{order:3;margin:0 0 0 auto;padding:2px 10px}
- .online .opp .dips{flex:1 0 100%;order:4}.online .opp h2{font-size:22px}
+ .online .opp{display:flex;flex-direction:row;flex-wrap:wrap;gap:8px 14px;min-height:0;padding:10px 12px;border-radius:16px}.online .opp .sticks{margin-left:auto}.online .opp #acts{order:3;margin:0 0 0 auto;padding:2px 10px}
+ .online .opp .dips{flex:1 0 100%;order:4}.online .opp{column-gap:8px}.online .opp h2{font-size:18px}.online .opp .who{gap:7px}.online .opp .wins{gap:3px}.online .opp .sticks{gap:5px}.online .opp .sticks i{width:12px;border-width:0 3px}.online .opp #acts{gap:5px}.online .opp #acts button{font-size:15px;padding:2px 7px}
  .pad .who{grid-area:1/2;display:flex;align-items:center;gap:10px}.pad .wins{margin:0}.pad h2{font-size:26px}
  .wins i{width:14px;height:14px}
  .sticks{grid-area:2/2;height:28px}.sticks i{height:26px}
@@ -128,15 +139,15 @@ button:disabled{opacity:.6;cursor:default}[hidden]{display:none!important}#lmsg:
     <div class="who"><h2>빨강</h2><div class="wins"></div></div>
     <div class="sticks"></div><ul class="dips"></ul>
     <div class="stick"><i></i></div><button class="poke" tabindex="-1">찌르기</button>
-    <div class="keys"><div><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span>이동</div><div><span class="key">F</span>찌르기</div></div>
+    <div class="keys"><div><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span>이동</div><div><span class="key">F</span>찌르기</div><div class="tk"><span class="key">T</span>채팅</div></div>
   </section>
   <section id="stage"><canvas id="cv" role="img" aria-label="만두들이 돌아다니는 초록 접시"></canvas>
-    <div id="tools"><button id="pause">잠깐</button><button id="leave">나가기</button><button class="mute">소리 끄기</button></div></section>
+    <div id="tools"><button id="pause">잠깐</button><span id="acts"><button id="talk">채팅</button><button id="leave">나가기</button></span><button class="mute">소리 끄기</button></div><div id="bubbles" role="log" aria-label="방금 온 채팅"></div></section>
   <section class="pad" id="p1" aria-label="파랑">
     <div class="who"><h2>파랑</h2><div class="wins"></div></div>
     <div class="sticks"></div><ul class="dips"></ul>
     <div class="stick"><i></i></div><button class="poke" tabindex="-1">찌르기</button>
-    <div class="keys"><div><span class="key">↑</span><span class="key">←</span><span class="key">↓</span><span class="key">→</span>이동</div><div><span class="key">Enter</span>찌르기</div></div>
+    <div class="keys"><div><span class="key">↑</span><span class="key">←</span><span class="key">↓</span><span class="key">→</span>이동</div><div><span class="key">Enter</span>찌르기</div><div class="tk"><span class="key">T</span>채팅</div></div>
   </section>
 </main>
 
@@ -161,6 +172,8 @@ button:disabled{opacity:.6;cursor:default}[hidden]{display:none!important}#lmsg:
   <div id="invite"><input id="link" readonly aria-label="초대 링크"><div class="btns"><button class="main" id="copy">링크 복사</button><button id="send">보내기</button></div></div>
   <p id="wmsg" role="status"></p><div class="btns"><button id="retry" hidden>다시 연결</button><button id="cancel">처음으로</button></div></div></div>
 <div class="over" id="end" hidden><div class="slip"><h2></h2><p></p><div class="btns"><button class="main" id="next"></button><button id="home">처음으로</button></div></div></div>
+<section id="chat" aria-label="채팅" hidden><div id="log"></div><div id="quick"></div>
+<form id="say"><input id="msg" maxlength="60" autocomplete="off" enterkeyhint="send" placeholder="메시지" aria-label="메시지"><button>전송</button><button type="button" id="shut">닫기</button></form></section>
 <div class="over" id="hold" hidden><div class="slip"><h2>잠깐 멈췄어요</h2><div class="btns"><button class="main" id="resume">계속하기</button><button class="mute">소리 끄기</button><button id="quit">처음으로</button></div></div></div>
 
 <script>
@@ -267,7 +280,7 @@ function startRound(s) {
   $('#end').hidden = $('#start').hidden = $('#hold').hidden = $('#wait').hidden = true;
   const c = document.body.classList; c.remove('menu'); c.toggle('local', local); c.toggle('online', !local);
   [0, 1].forEach(i => { const e = $('#p' + i); e.classList.toggle('me', !local && i === seat); e.classList.toggle('opp', !local && i !== seat); e.querySelector('h2').textContent = NAMES[i] + (local ? '' : i === seat ? ' 나' : ' 상대'); });
-  $('#p' + (1 - seat)).append($('#leave'));
+  $('#p' + (1 - seat)).append($('#acts'));
   document.activeElement?.blur(); clearInput();
   const b = $('#stage').getBoundingClientRect(); W = H = 820;
   if (local && b.width) { const area = b.width * b.height < 260000 ? 430000 : 640000; W = Math.round(Math.sqrt(area * b.width / b.height)); H = Math.round(area / W); }
@@ -343,6 +356,9 @@ const KEYS = [{ KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] }, { Ar
 const POKE = { KeyF: 0, Enter: 1, NumpadEnter: 1, Slash: 1 };
 function clearInput() { down.clear(); touch[0] = touch[1] = null; document.querySelectorAll('.stick i').forEach(e => e.style.transform = ''); }
 addEventListener('keydown', e => {
+  if (!$('#chat').hidden && e.code === 'Escape') return chatOpen(false);
+  if (e.target.closest?.('#chat')) return;                                // 글 쓰는 중에는 만두가 안 움직임
+  if (room && e.code === 'KeyT' && !e.ctrlKey && !e.metaKey && document.body.classList.contains('online')) { e.preventDefault(); return chatOpen(true); }
   if (e.code === 'Escape' && mode === 'play') return hold(!paused);
   if (mode !== 'play' || paused || e.ctrlKey || e.metaKey) return;
   if (e.code in POKE || (!local && e.code === 'Space')) { e.preventDefault(); if (!e.repeat) poke(local ? POKE[e.code] : seat); }
@@ -433,6 +449,29 @@ function step(dt) {
   });
 }
 
+/* ---------- 채팅 ---------- */
+const QUICK = ['안녕!', '너 찾았다', '나 아닌데?', '헉', 'ㅋㅋㅋ', '한 판 더!'];
+let sent = [], heard = 0, talker = '';                    // 내가 보낸 최근 말, 마지막으로 읽은 말, 지금 상대
+function chatOpen(on) { $('#chat').hidden = !on; clearInput(); $('#talk').classList.remove('new'); if (on) { $('#log').scrollTop = 1e6; if (matchMedia('(pointer:fine)').matches) $('#msg').focus(); } else $('#msg').blur(); }
+function chatClear() { sent = []; heard = 0; talker = ''; $('#log').textContent = $('#bubbles').textContent = ''; $('#chat').hidden = true; $('#talk').classList.remove('new'); }
+function addLine(who, text, pop) {
+  const line = () => { const p = document.createElement('p'); p.className = 'c' + who + (who === seat ? ' mine' : ''); p.textContent = text; return p; };
+  const log = $('#log'); log.append(line()); if (log.childElementCount > 60) log.firstChild.remove(); log.scrollTop = 1e6;
+  if (!pop) return;
+  if (who !== seat) { beep(700, .07, 'sine', 900, .12); if ($('#chat').hidden) $('#talk').classList.add('new'); }
+  if ($('#chat').hidden || who === seat) { const b = line(), box = $('#bubbles'); box.append(b); if (box.childElementCount > 3) box.firstChild.remove(); setTimeout(() => b.remove(), 4000); }
+}
+function chatSend(text) {
+  text = text.trim().slice(0, 60); if (!text || !room) return;
+  sent.push([Math.max(now(), (sent.at(-1)?.[0] || 0) + 1), text]); sent = sent.slice(-8); push();
+  if (mode === 'play') chatOpen(false);                                    // 게임 중이면 바로 돌아가기
+  addLine(seat, text, true);
+}
+function chatHear(o) {
+  const first = talker !== o.id; if (first) { talker = o.id; heard = 0; }    // 들어오기 전의 말은 말풍선 없이 기록만
+  if (Array.isArray(o.c)) for (const m of o.c.slice(-8)) if (Array.isArray(m) && num(m[0]) && typeof m[1] === 'string' && m[0] > heard) { heard = m[0]; addLine(1 - seat, m[1].slice(0, 60), !first); }
+}
+
 /* ---------- 온라인 방 ---------- */
 let hub = null, room = null, code = '', opp = null, oppAt = 0, rd = 0, echo = null, clockOff = 0, bestRtt = 1e9, pings = 0, seenQ = 0, tick = 0;
 const store = { get(k) { try { return sessionStorage.getItem(k); } catch { return null; } }, set(k, v) { try { sessionStorage.setItem(k, v); } catch {} } };
@@ -463,14 +502,14 @@ async function enter(c, host) {
   room.onPeers(({ peers }) => hear(peers)); push(); clearInterval(tick); tick = setInterval(beat, 500);
 }
 function leaveRoom() {
-  clearInterval(tick); room?.leave(); room = null; opp = null; code = ''; store.set('mandu-host', '');
+  chatClear(); clearInterval(tick); room?.leave(); room = null; opp = null; code = ''; store.set('mandu-host', '');
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
 }
 function push() {                         // 내 상태 전체를 보냄 (메시지가 빠져도 다음 것으로 복구)
   if (!room) return;
   const p = pl[seat], r = mode === 'play' || mode === 'over' ? st.r : 0;
   room.presence({ k: seat ? 'g' : 'h', id: myId, v: document.hidden ? 0 : 1, rd, q: now(), ec: echo, ok: pings >= 3 ? 1 : 0,
-    r, ev: r ? p.ev : [], pk: r ? p.pk : [], b: r ? p.got : 0, st: seat ? null : st }).catch(() => {});
+    r, ev: r ? p.ev : [], pk: r ? p.pk : [], b: r ? p.got : 0, c: sent, st: seat ? null : st }).catch(() => {});
 }
 function hear(peers) {
   const all = peers.filter(p => !p.isMe && p.presence && typeof p.presence.id === 'string' && p.presence.k === (seat ? 'h' : 'g')).map(p => p.presence);
@@ -484,7 +523,7 @@ function hear(peers) {
     }
   }
   if (!o || o === opp) return;
-  opp = o;
+  opp = o; if (!seat || o.st?.g === myId) chatHear(o);
   if (num(o.q) && o.q !== seenQ) { seenQ = o.q; oppAt = now(); echo = [o.q, now()]; if (!seat && !o.ok) push(); }
   if (seat && Array.isArray(o.ec) && o.ec.every(num)) {                    // 방장 시계에 맞추기
     const rtt = now() - o.ec[0]; if (rtt >= 0 && rtt < 5000 && o.ec[0] !== hear.q) { hear.q = o.ec[0]; pings++; if (rtt < bestRtt) { bestRtt = rtt; clockOff = o.ec[1] + rtt / 2 - now(); } if (pings < 4) push(); }
@@ -513,7 +552,7 @@ function tryStart() {                     // 방장: 둘 다 화면을 보고 �
 function beat() {
   push(); tryStart();
   if (opp && now() - oppAt > 20000 && mode !== 'wait') {                   // 오래 끊기면 대기실로
-    mode = 'wait'; opp = null; if (seat) st = null; else { st = { r: st.r, wi: [0, 0], g: null, res: null }; rd = st.r; }
+    mode = 'wait'; opp = null; chatClear(); if (seat) st = null; else { st = { r: st.r, wi: [0, 0], g: null, res: null }; rd = st.r; }
     document.body.className = 'menu'; $('#end').hidden = true; $('#wait').hidden = false; $('#invite').hidden = !!seat;
     $('#wait h2').textContent = '상대가 나갔어요'; wmsg('다시 들어오면 새로 시작해요.'); clouds = []; size();
   }
@@ -625,6 +664,11 @@ $('#next').onclick = e => {
 };
 $('#retry').onclick = () => { $('#retry').hidden = true; enter(code, seat === 0); };
 $('#home').onclick = $('#quit').onclick = $('#cancel').onclick = $('#leave').onclick = toMenu;
+$('#talk').onclick = () => chatOpen($('#chat').hidden);
+$('#shut').onclick = () => chatOpen(false);
+$('#say').onsubmit = e => { e.preventDefault(); chatSend($('#msg').value); $('#msg').value = ''; };
+$('#quick').innerHTML = QUICK.map(q => `<button type="button">${q}</button>`).join('');
+$('#quick').onclick = e => e.target.closest('button') && chatSend(e.target.textContent);
 $('#pause').onclick = () => hold(true);
 $('#resume').onclick = () => hold(false);
 $('#copy').onclick = async e => {
