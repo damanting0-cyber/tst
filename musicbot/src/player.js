@@ -210,6 +210,9 @@ export class GuildPlayer {
 
   // ── 목록 ──
 
+  // 윈도우에서는 ffmpeg가 파일을 놓기 전에 지우면 실패하므로 잠깐 다시 시도한다
+  #deleteFile(id) { fs.rmSync(this.fileOf(id), { force: true, recursive: true, maxRetries: 10 }); }
+
   add(track) {
     this.tracks.push(track);
     this.save();
@@ -225,7 +228,7 @@ export class GuildPlayer {
     }
     this.tracks.splice(i, 1);
     this.save();
-    fs.rmSync(this.fileOf(id), { force: true });
+    this.#deleteFile(id);
   }
 
   clear() {
@@ -233,7 +236,7 @@ export class GuildPlayer {
     this.stop();
     this.tracks = [];
     this.save();
-    for (const id of ids) fs.rmSync(this.fileOf(id), { force: true });
+    for (const id of ids) this.#deleteFile(id);
   }
 
   /** 지금 곡 바로 다음(재생 중이 아니면 맨 앞)으로 옮긴다 */

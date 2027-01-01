@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/index.js",
+    "temp": "node temp.js",
     "test": "node --test"
   },
   "dependencies": {
